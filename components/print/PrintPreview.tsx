@@ -3,7 +3,7 @@
 // Design Ref: §8.8 A4 한 장 인쇄 — 가로 · 세로를 고르는 미리보기. 종이 크기의 지도를 화면에 먼저 그려 타일을 다 받은 뒤 인쇄한다
 // (인쇄 순간에 지도 크기를 바꾸면 타일이 덜 받아진 채 찍힌다). 결과를 다른 곳에 옮겨 담지 않는다.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import KakaoMap from "@/components/map/KakaoMap";
 import PrintSheet from "@/components/print/PrintSheet";
@@ -54,6 +54,23 @@ export default function PrintPreview({
     return () => window.removeEventListener("resize", resize);
   }, []);
 
+  // 모달: 열면 포커스를 안으로 옮기고 뒤 화면은 잠근다(inert — Tab · 화면 낭독기가 가지 않는다). Esc로도 닫고, 닫으면 열기 전 자리로 돌려보낸다
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const escape = useEffectEvent((e: KeyboardEvent) => e.key === "Escape" && onClose());
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const behind = document.querySelector(".print-root");
+    behind?.setAttribute("inert", "");
+    dialogRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => escape(e);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      behind?.removeAttribute("inert");
+      opener?.focus();
+    };
+  }, []);
+
   const dayParcels = useMemo(() => parcels.filter((p) => plan.orderIds.includes(p.id)), [parcels, plan]);
   const drawing = useMemo(() => daysDrawing(settings, [plan], dayParcels, { color, topDay: 0, hiddenDays: [] }), [settings, plan, dayParcels, color]);
   const onReady = useCallback((mpp: number) => setReady({ orientation, mpp }), [orientation]);
@@ -65,7 +82,7 @@ export default function PrintPreview({
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
 
   return createPortal(
-    <div className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700" role="dialog" aria-label="인쇄 미리보기">
+    <div ref={dialogRef} tabIndex={-1} className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700 outline-none" role="dialog" aria-modal="true" aria-label="인쇄 미리보기">
       <style>{`@page { size: A4 ${orientation}; margin: 8mm; }`}</style>
       <div className="no-print flex shrink-0 flex-wrap items-center gap-2 bg-white px-3 py-2">
         <strong className="mr-1">인쇄 미리보기</strong>

@@ -905,6 +905,7 @@ async function checkPrint(browser, folder) {
   }
   for (const count of [1, 18, 30]) {
     const session = await open({ count });
+    if (count === 1) await checkModal(session);
     await session.id("print").click();
     for (const orientation of ["landscape", "portrait"]) {
       const r = await print(session, orientation, `print-${count}`);
@@ -944,6 +945,40 @@ async function checkPrint(browser, folder) {
     await session.id("print-close").click();
   }
   await session.context.close();
+}
+
+/** 인쇄 미리보기는 모달이다: 열면 포커스가 안으로 오고, Tab으로 뒤 화면에 가지 않으며, 닫으면 [인쇄용 화면] 단추로 돌아온다 */
+async function checkModal({ page, id }) {
+  const where = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return a?.closest(".print-preview") ? "미리보기" : a?.closest(".print-root") ? `뒤 화면(${a.textContent.trim().slice(0, 12) || a.tagName})` : "그 밖";
+  });
+  const focused = () => page.evaluate(() => document.activeElement?.dataset?.testid ?? document.activeElement?.tagName);
+  await id("print").click();
+  await id("print-run").and(page.locator(":enabled")).waitFor();
+  const modal = await page.locator(".print-preview").getAttribute("aria-modal");
+  const first = await where();
+  run.check(modal === "true" && first === "미리보기", "[인쇄] 미리보기는 모달이고 열면 포커스가 안으로 옴", `aria-modal ${modal} · 포커스 ${first}`);
+  const places = [];
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(key);
+      places.push(await where());
+    }
+  }
+  const behind = places.filter((p) => p.startsWith("뒤 화면"));
+  run.check(behind.length === 0 && places.includes("미리보기"), "[인쇄] Tab으로 뒤 화면에 가지 않음", behind.length ? `${behind.length}번 · ${behind[0]}` : "0번");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const escaped = (await id("print-sheet").count()) === 0;
+  run.check(escaped && (await focused()) === "print", "[인쇄] Esc로 닫으면 [인쇄용 화면] 단추로 돌아옴", `닫힘 ${escaped} · 포커스 ${await focused()}`);
+  if (!escaped) await id("print-close").click();
+  await id("print").click();
+  await id("print-close").click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Tab");
+  const after = await where();
+  run.check(after.startsWith("뒤 화면"), "[인쇄] 닫은 뒤에는 화면을 다시 키보드로 쓸 수 있음", after);
 }
 
 await run.main(async () => {
