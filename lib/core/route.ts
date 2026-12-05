@@ -41,7 +41,7 @@ export type RoutePlan = {
   totalMinutes: number;
   /** 직선거리 추정 구간이 하나라도 있는지 ("추정값" 표시 대상) */
   estimated: boolean;
-  /** 직선거리로 추정한 구간 수 (전체 구간 수는 legs.length) */
+  /** 길찾기 값을 얻지 못해 직선거리로 추정한 구간 수 (확인 중인 구간은 빼고 센다. 전체 구간 수는 legs.length) */
   estimatedLegCount: number;
   /** true면 최단 순서가 보장됨, false면 근사 순서 (필지 13개 이상) */
   exact: boolean;
@@ -145,7 +145,7 @@ function assemblePlan(settings: RouteSettings, orderIds: string[], legs: Leg[], 
     inspectMinutes,
     totalMinutes: travelMinutes + inspectMinutes,
     estimated: legs.some((l) => l.estimated),
-    estimatedLegCount: legs.filter((l) => l.estimated).length,
+    estimatedLegCount: legs.filter((l) => l.estimated && !l.pending).length,
     exact,
     ...(manual ? { manual: true } : {}),
   };
@@ -203,6 +203,35 @@ export type LegActual =
   | { ok: true; minutes: number; km: number; transfers?: number; lines?: string[]; rides?: Ride[]; walkFallback?: boolean; endGapMeters?: number; path?: Coord[] }
   | { ok: false };
 
+/** 구간 하나에 실제 값을 넣는다. 값을 못 얻었으면 구간을 그대로 돌려준다. */
+export function priceLeg(leg: Leg, actual: LegActual): Leg {
+  if (!actual.ok) return leg;
+  // 자차: 구간의 도착점과 길찾기가 끝난 도로 끝 사이가 멀면(100m 초과) 필지로 가려면 도로 끝에서 걸어야 한다.
+  // 이미 시간표 단계에서 도로 끝으로 옮겨 계산한 필지(roadEndMeters)는 그 거리를 그대로 둔다.
+  const gap = actual.endGapMeters;
+  const walkFromRoadEnd = leg.to !== "origin" && leg.roadEndMeters === undefined && needsRoadEndWalk(gap);
+  const priced: Leg = {
+    ...leg,
+    minutes: Math.round(actual.minutes),
+    distanceKm: Math.round(actual.km * 10) / 10,
+    estimated: false,
+    transfers: actual.transfers,
+    lines: actual.lines,
+    rides: actual.rides,
+    path: actual.path,
+    walkFallback: actual.walkFallback ?? false,
+    roadEndWalk: leg.roadEndWalk || walkFromRoadEnd,
+    ...(walkFromRoadEnd ? { roadEndMeters: Math.round(gap as number) } : {}),
+  };
+  delete priced.pending;
+  return priced;
+}
+
+/** 순서는 그대로 두고 구간만 바꾼 계획 (시각 · 합계를 다시 계산한다) */
+export function withLegs(settings: RouteSettings, plan: RoutePlan, legs: Leg[]): RoutePlan {
+  return assemblePlan(settings, plan.orderIds, legs, plan.exact, plan.manual);
+}
+
 /**
  * 이미 정해진 방문 순서는 그대로 두고, 구간별 실제 값(길찾기 결과)으로 시간·거리·시각·합계를 다시 계산한다.
  * 실제 값을 얻은 구간은 "추정값"이 아니게 되고, 못 얻은 구간은 기존 값(추정)을 유지한다.
@@ -210,28 +239,8 @@ export type LegActual =
  */
 export function repricePlan(settings: RouteSettings, plan: RoutePlan, actuals: readonly LegActual[]): RoutePlan {
   if (actuals.length !== plan.legs.length) return plan;
-  const legs = plan.legs.map((leg, i) => {
-    const actual = actuals[i];
-    if (!actual.ok) return leg;
-    // 자차: 구간의 도착점과 길찾기가 끝난 도로 끝 사이가 멀면(100m 초과) 필지로 가려면 도로 끝에서 걸어야 한다.
-    // 이미 시간표 단계에서 도로 끝으로 옮겨 계산한 필지(roadEndMeters)는 그 거리를 그대로 둔다.
-    const gap = actual.endGapMeters;
-    const walkFromRoadEnd = leg.to !== "origin" && leg.roadEndMeters === undefined && needsRoadEndWalk(gap);
-    return {
-      ...leg,
-      minutes: Math.round(actual.minutes),
-      distanceKm: Math.round(actual.km * 10) / 10,
-      estimated: false,
-      transfers: actual.transfers,
-      lines: actual.lines,
-      rides: actual.rides,
-      path: actual.path,
-      walkFallback: actual.walkFallback ?? false,
-      roadEndWalk: leg.roadEndWalk || walkFromRoadEnd,
-      ...(walkFromRoadEnd ? { roadEndMeters: Math.round(gap as number) } : {}),
-    };
-  });
-  return assemblePlan(settings, plan.orderIds, legs, plan.exact, plan.manual);
+  const legs = plan.legs.map((leg, i) => priceLeg(leg, actuals[i]));
+  return withLegs(settings, plan, legs);
 }
 
 /** 순서 목록에서 from번째 항목을 to번째 자리로 옮긴다 (0부터). 범위를 벗어나면 그대로 돌려준다. */

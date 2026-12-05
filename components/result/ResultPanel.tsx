@@ -74,7 +74,6 @@ export default function ResultPanel({
   records,
   onRecordChange,
   onMove,
-  refreshing,
   days,
   weather,
   stale,
@@ -91,8 +90,6 @@ export default function ResultPanel({
   onRecordChange: (parcelId: string, change: Partial<Omit<SurveyRecord, "parcelId">>) => void;
   /** 방문 순서에서 from번째 필지를 to번째 자리로 옮긴다 (0부터, 출발지 줄 제외) */
   onMove: (from: number, to: number) => void;
-  /** 바꾼 순서의 새 구간 시간을 길찾기로 확인하는 중인지 */
-  refreshing: boolean;
   /** 여러 날로 나눈 경우: 지금 보는 일차(0부터)와 전체 날 수 (나누지 않았으면 null) */
   days: { index: number; count: number } | null;
   /** 조사 지역의 날씨 예보 (가져오는 중이거나 가져오지 못했을 수 있다) */
@@ -103,6 +100,7 @@ export default function ResultPanel({
   const [dragFrom, setDragFrom] = useState<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   const byId = new Map(parcels.map((p) => [p.id, p]));
+  const pending = plan.legs.filter((l) => l.pending).length;
   const parcelCount = plan.orderIds.length;
   const endClock = planEndMinutes(plan, settings.inspectMinutes);
 
@@ -158,6 +156,11 @@ export default function ResultPanel({
           <span className="ml-2 text-xs font-normal text-zinc-600">
             (이동 {formatDuration(plan.travelMinutes)} + 조사 {formatDuration(plan.inspectMinutes)})
           </span>
+          {pending > 0 && (
+            <span data-testid="table-checking-legs" role="status" className="ml-2 text-xs font-normal text-zinc-600">
+              {pending}구간 확인 중
+            </span>
+          )}
         </p>
         <p className="text-xs text-zinc-600 dark:text-zinc-600">
           {days && `${days.index + 1}일차 / 총 ${days.count}일 · `}{settings.date} · {MODE_LABELS[settings.mode]} · {END_MODE_LABELS[settings.endMode]} · 필지당 {settings.inspectMinutes}분
@@ -197,7 +200,6 @@ export default function ResultPanel({
       {plan.manual ? (
         <p className="text-xs text-zinc-600 dark:text-zinc-600">
           방문 순서를 직접 바꿨어요. 최단 순서가 아닐 수 있고, 시각과 총 소요 시간은 바꾼 순서로 다시 계산했어요.
-          {refreshing && " 새 구간의 시간을 확인하는 중이에요…"}
         </p>
       ) : (
         !plan.exact && <p className="text-xs text-zinc-600">필지가 13곳 이상이라 최단에 가까운 순서로 계산했어요. (최단이 아닐 수 있어요)</p>
@@ -249,7 +251,7 @@ export default function ResultPanel({
                   className={`border-b border-zinc-200 align-middle dark:border-zinc-800 ${
                     row.order > 0 && dragOver === row.order - 1 && dragFrom !== null && dragFrom !== row.order - 1 ? "bg-gray-100" : ""
                   }`}
-                  draggable={row.order > 0 && !refreshing}
+                  draggable={row.order > 0}
                   onDragStart={(e) => {
                     if (row.order === 0) return;
                     // 입력 칸 안에서 글자를 끌어 선택하는 동작은 순서 바꾸기로 보지 않는다
@@ -284,7 +286,7 @@ export default function ResultPanel({
                         <button
                           type="button"
                           onClick={() => onMove(row.order - 1, row.order - 2)}
-                          disabled={row.order === 1 || refreshing}
+                          disabled={row.order === 1}
                           aria-label={`${row.label} 한 칸 위로`}
                           className="btn px-0!"
                         >
@@ -293,7 +295,7 @@ export default function ResultPanel({
                         <button
                           type="button"
                           onClick={() => onMove(row.order - 1, row.order)}
-                          disabled={row.order === parcelCount || refreshing}
+                          disabled={row.order === parcelCount}
                           aria-label={`${row.label} 한 칸 아래로`}
                           className="btn ml-1 px-0!"
                         >

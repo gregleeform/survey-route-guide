@@ -5,8 +5,8 @@ import { legPoints, type RoutePlan } from "./route";
 import type { Coord, Parcel, RouteSettings, TravelMode } from "./types";
 
 export type DrawnLine = {
-  /** road: 길찾기 결과 구간(경로 좌표가 있으면 도로를 따라간다), estimated: 추정값 구간, walk: 도로 끝에서 필지까지 걸어서 */
-  kind: "road" | "estimated" | "walk";
+  /** road: 길찾기 결과 구간(경로 좌표가 있으면 도로를 따라간다), estimated: 추정값 구간, pending: 길찾기로 확인 중, walk: 도로 끝에서 필지까지 걸어서 */
+  kind: "road" | "estimated" | "pending" | "walk";
   points: Coord[];
 };
 
@@ -63,7 +63,7 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
   const stops = legPoints(settings, plan, parcels);
   const segments = plan.legs.flatMap((leg, i): DrawnLine[] => {
     const direct = [stops[i], stops[i + 1]];
-    if (leg.estimated) return [{ kind: "estimated", points: direct }];
+    if (leg.estimated) return [{ kind: leg.pending ? "pending" : "estimated", points: direct }];
     const line: DrawnLine = { kind: "road", points: leg.path ?? direct };
     // 차가 필지까지 못 가는 경우: 경로의 마지막 점이 도로 끝이다. 거기서 필지까지는 걷는 선으로 따로 그린다
     const roadEnd = leg.path?.at(-1);
@@ -165,6 +165,7 @@ export function legendItems(mode: TravelMode, lines: readonly DrawnLine[]): Lege
   const all: LegendItem[] = [
     { kind: "road", label: ROAD_LABELS[mode] },
     { kind: "estimated", label: "추정값 (직선거리)" },
+    { kind: "pending", label: "확인 중" },
     { kind: "walk", label: "도로 끝에서 걸어서" },
   ];
   return all.filter((item) => lines.some((line) => line.kind === item.kind));

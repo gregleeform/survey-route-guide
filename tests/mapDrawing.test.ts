@@ -133,3 +133,12 @@ describe("thinPath — 경로 좌표 솎기", () => {
     expect(thinPath([])).toEqual([]);
   });
 });
+
+describe("확인 중인 구간 (04-5-1)", () => {
+  it("추정값 선과 다른 '확인 중' 선이다", () => {
+    const s = settings();
+    const plan = planRoute(s, four);
+    const checking = { ...plan, legs: plan.legs.map((l, i) => (i === 0 ? { ...l, pending: true } : l)) };
+    expect(routeDrawing(s, checking, four).segments.map((x) => x.kind)).toEqual(["pending", "estimated", "estimated", "estimated", "estimated"]);
+  });
+});

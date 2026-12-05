@@ -31,7 +31,7 @@ export function legMarks(leg: Leg | undefined, arrival: Leg | undefined): string
     marks.push(arrival.roadEndMeters !== undefined ? `도로 끝에서 도보 이동 필요 (약 ${arrival.roadEndMeters}m)` : "도로 끝에서 도보 이동 필요");
   }
   if (leg?.walkFallback) marks.push("도보 구간");
-  if (leg?.estimated) marks.push("추정값");
+  if (leg?.estimated) marks.push(leg.pending ? "확인 중" : "추정값");
   return marks.join(", ");
 }
 

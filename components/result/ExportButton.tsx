@@ -15,6 +15,7 @@ export default function ExportButton({
   parcels,
   records,
   excluded,
+  checking,
   onDownloaded,
 }: {
   settings: RouteSettings;
@@ -23,6 +24,8 @@ export default function ExportButton({
   /** 조사 완료라서 이번 계산에서 뺀 필지 (엑셀 맨 아래에 기록과 함께 적는다) */
   excluded: Parcel[];
   records: SurveyRecords;
+  /** 새 구간을 길찾기로 확인하는 중이면 true: 확인 중인 값이 섞인 채 받지 않게 막는다 */
+  checking: boolean;
   /** 내려받기가 끝났을 때 (그 시점의 기록을 "저장함"으로 기억하게 한다) */
   onDownloaded: (records: SurveyRecords) => void;
 }) {
@@ -54,7 +57,7 @@ export default function ExportButton({
         type="button"
         data-testid="export-excel"
         onClick={onClick}
-        disabled={busy || (plan.orderIds.length === 0 && excluded.length === 0)}
+        disabled={busy || checking || (plan.orderIds.length === 0 && excluded.length === 0)}
         className="btn btn-primary whitespace-nowrap"
       >
         {busy ? "만드는 중…" : "엑셀 내려받기"}

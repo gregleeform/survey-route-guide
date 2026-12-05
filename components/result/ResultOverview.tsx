@@ -1,5 +1,6 @@
 import MapLegend from "@/components/map/MapLegend";
 import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
+import { pendingLegCount } from "@/lib/core/legMemory";
 import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { DAY_COLORS, MODE_COLORS, type LegendItem } from "@/lib/core/mapDrawing";
@@ -57,6 +58,7 @@ export default function ResultOverview({
 }) {
   const plans = days ?? [plan];
   const sum = summarizePlans(plans);
+  const pending = pendingLegCount({ plan, days });
   const checks = planChecks(plans);
   const byId = new Map(parcels.map((p) => [p.id, p]));
   const dayName = (day: number) => (days ? `${day + 1}일차 ` : "");
@@ -98,6 +100,11 @@ export default function ResultOverview({
             </p>
             <p data-testid="route-total" className="text-[28px] font-bold leading-tight">
               총 {formatDuration(sum.totalMinutes)}
+              {pending > 0 && (
+                <span data-testid="checking-legs" role="status" className="ml-2 text-xs font-medium text-muted">
+                  {pending}구간 확인 중
+                </span>
+              )}
             </p>
             <p className="text-[13px] text-muted">
               이동 {formatDuration(sum.travelMinutes)} ({sum.km.toFixed(1)}km) + 조사 {formatDuration(sum.inspectMinutes)}
@@ -152,7 +159,7 @@ export default function ResultOverview({
                 전체 최단 순서를 하루 {PARCELS_PER_DAY}곳씩 끊었어요. 하루마다 출발지에서 시작하고, 조사 날짜부터 하루씩 이어서 잡았어요(주말도 건너뛰지 않아요).
                 지도에는 체크한 날을 모두 보여 주고, 순서표 · 엑셀 · 인쇄는 지금 고른 일차 기준이에요.
               </p>
-              <button type="button" onClick={onMerge} className="btn">
+              <button type="button" onClick={onMerge} disabled={refreshing} className="btn">
                 하나로 합치기
               </button>
             </section>
