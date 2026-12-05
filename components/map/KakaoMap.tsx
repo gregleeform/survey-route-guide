@@ -85,9 +85,10 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   map.setBounds(bounds, top, side, side, side);
 }
 
-/** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 그 위에 색선), 추정값은 긴 점선, 걷는 길은 점선. 굵기는 확대 단계에 맞춘다 */
+/** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 그 위에 색선), 추정값은 긴 점선, 확인 중은 흐린 점선, 걷는 길은 점선. 굵기는 확대 단계에 맞춘다 */
 function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
   if (kind === "estimated") return [{ strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.6, strokeStyle: "shortdash", zIndex: 2 }];
+  if (kind === "pending") return [{ strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.55, strokeStyle: "dot", zIndex: 2 }];
   if (kind === "walk") return [{ strokeWeight: scale.walk, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "shortdot", zIndex: 3 }];
   return [
     { strokeWeight: scale.casing, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 1 },

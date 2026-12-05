@@ -47,7 +47,7 @@ export function planChecks(plans: readonly RoutePlan[]): PlanCheck[] {
     plan.legs.flatMap((leg, i): PlanCheck[] => {
       const order = i < plan.orderIds.length ? i + 1 : null;
       const checks: PlanCheck[] = [];
-      if (leg.estimated) checks.push({ kind: "estimated", day, order });
+      if (leg.estimated && !leg.pending) checks.push({ kind: "estimated", day, order });
       if (leg.roadEndWalk && order !== null) {
         checks.push({ kind: "roadEnd", day, order, ...(leg.roadEndMeters !== undefined ? { meters: leg.roadEndMeters } : {}) });
       }

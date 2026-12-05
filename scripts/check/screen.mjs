@@ -317,8 +317,13 @@ async function checkDays(browser, view, folder) {
       const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
       return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
     });
-    await page.route("**/api/route-legs", (r) => {
+    // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
+    let legDelay = 0;
+    let legCalls = 0;
+    await page.route("**/api/route-legs", async (r) => {
       const { points } = r.request().postDataJSON();
+      legCalls += 1;
+      if (legDelay) await new Promise((resolve) => setTimeout(resolve, legDelay));
       return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
     });
     await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
@@ -422,6 +427,43 @@ async function checkDays(browser, view, folder) {
     await page.screenshot({ path: join(folder, `panned-${view.id}.png`) });
     check(bad === 0, "지도를 끈 뒤에도 라벨이 잘리거나 단추에 가리지 않음", `잘리거나 가린 라벨 ${bad}개`);
     check(worstPairs === 0, "지도를 끈 뒤에도 라벨이 겹치지 않음", `겹친 짝 ${worstPairs}개`);
+
+    // 길찾기를 기다리지 않고 계속 바꾼다: 확인 중에도 순서표에서 또 바꿀 수 있고, 엑셀 받기만 확인이 끝난 뒤에 된다
+    await id("export-excel").and(page.locator(":enabled")).waitFor();
+    legDelay = 4000;
+    await id("tab-table").click();
+    const order = () => id("route-row").locator("td:nth-child(3)").allInnerTexts();
+    const start = await order();
+    const down = (row) => id("route-row").nth(row).getByRole("button", { name: /한 칸 아래로/ });
+    const up = (row) => id("route-row").nth(row).getByRole("button", { name: /한 칸 위로/ });
+    await down(2).click();
+    await id("table-checking-legs").waitFor();
+    check(await id("export-excel").isDisabled(), "확인 중에는 엑셀 받기가 막힘");
+    const asked = legCalls;
+    await page.waitForFunction(() => document.querySelector('[data-testid="table-checking-legs"]'));
+    await page.waitForTimeout(1200); // 0.5초를 지나 길찾기에 물은 뒤
+    const inFlight = legCalls - asked;
+    check((await down(6).isEnabled()) && (await up(6).isEnabled()), "확인 중에도 순서 바꾸기 단추가 눌림");
+    await down(6).click();
+    const changed = await order();
+    check(changed.join() !== start.join() && inFlight > 0, "확인 중에 또 바꿀 수 있음", `먼저 물은 구간 ${inFlight}개`);
+    await id("table-checking-legs").waitFor({ state: "detached" });
+    const estimated = await id("route-row").filter({ hasText: /추정값|확인 중/ }).count();
+    check(estimated === 0 && (await id("export-excel").isEnabled()), "확인이 끝나면 추정값 구간이 없고 엑셀 받기가 됨", `추정값 · 확인 중 ${estimated}줄`);
+    // 아는 구간은 다시 묻지 않는다: 두 번 되돌려 처음 순서로
+    const before2 = legCalls;
+    await up(7).click();
+    await up(3).click();
+    await page.waitForTimeout(1500);
+    check((await order()).join() === start.join() && legCalls === before2, "아는 순서로 돌아가면 다시 묻지 않음", `새 조회 ${legCalls - before2}번`);
+    // 빠르게 연달아 바꾸면 마지막 순서만 묻는다
+    legDelay = 0;
+    const before3 = legCalls;
+    await down(10).click();
+    await down(11).click();
+    await down(12).click();
+    await page.waitForTimeout(1500);
+    check(legCalls - before3 > 0 && legCalls - before3 <= 3, "연달아 바꾸면 지나간 순서는 묻지 않음", `조회 ${legCalls - before3}번`);
   } finally {
     await context.close();
   }

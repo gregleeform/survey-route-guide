@@ -1,0 +1,130 @@
+// Design Ref: §8.5 다시 계산하기 — 순서를 바꾼 뒤 길찾기를 기다리지 않고 계속 바꾸기 (순수 계산).
+// 길찾기 결과를 순서 번호가 아니라 "어느 필지 → 어느 필지" 쌍으로 기억한다. 결과가 늦게 와도 그 쌍이 지금 순서에 있으면 넣고, 없으면 기억만 한다.
+// 기억은 결과 하나(계산 번호)가 사는 동안만 화면 상태에 둔다.
+
+import { legPoints, moveInOrder, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, withLegs, type LegActual, type RoutePlan } from "./route";
+import type { Coord, Leg, Parcel, RouteSettings } from "./types";
+
+export type LegMemory = {
+  /** 길찾기로 확인한 구간 */
+  known: ReadonlyMap<string, Leg>;
+  /** 물었지만 값을 얻지 못한 쌍: 추정값으로 두고 스스로 다시 묻지 않는다 */
+  failed: ReadonlySet<string>;
+  /** 걸어 들어가야 하는 필지의 도로 끝 좌표 (필지 id별) */
+  roadEnds: ReadonlyMap<string, Coord>;
+};
+
+/** 기억을 함께 들고 다니는 결과 */
+export type CheckingResult = {
+  /** 계산 번호: 새로 계산하거나 결과를 버릴 때만 바뀐다 (순서 바꾸기 · 나누기 · 합치기로는 바뀌지 않는다) */
+  calc: number;
+  settings: RouteSettings;
+  parcels: Parcel[];
+  plan: RoutePlan;
+  /** 여러 날로 나눈 경우 일차별 동선 */
+  days: RoutePlan[] | null;
+  dayIndex: number;
+  memory: LegMemory;
+};
+
+export type LegRequest = {
+  key: string;
+  /** 값을 채워 넣을 바탕 구간 */
+  leg: Leg;
+  /** 길찾기에 보낼 두 지점 */
+  points: [Coord, Coord];
+};
+
+export type LegAnswer = { request: LegRequest; actual: LegActual };
+
+const legKey = (leg: Pick<Leg, "from" | "to">) => `${leg.from}>${leg.to}`;
+const plansOf = (r: Pick<CheckingResult, "plan" | "days">) => r.days ?? [r.plan];
+
+/** 처음 계산한 결과에서 기억을 만든다. roadEnds는 시간표 단계에서 알아낸 도로 끝(있으면 경로보다 먼저 쓴다) */
+export function initialMemory(plan: RoutePlan, roadEnds: ReadonlyMap<string, Coord> = new Map()): LegMemory {
+  return {
+    known: new Map(plan.legs.filter((l) => !l.estimated).map((l) => [legKey(l), l])),
+    failed: new Set(plan.legs.filter((l) => l.estimated).map(legKey)),
+    roadEnds: new Map([...roadEndsFromPaths(plan), ...roadEnds]),
+  };
+}
+
+/** 계획의 추정값 구간에 기억을 넣는다: 아는 쌍은 그 값으로, 실패한 쌍은 추정값으로, 나머지는 확인 중으로 */
+function fill(settings: RouteSettings, plan: RoutePlan, memory: LegMemory): RoutePlan {
+  let changed = false;
+  const legs = plan.legs.map((leg) => {
+    if (!leg.estimated) return leg;
+    const known = memory.known.get(legKey(leg));
+    const pending = !known && !memory.failed.has(legKey(leg));
+    if (!known && pending === !!leg.pending) return leg;
+    changed = true;
+    if (known) return known;
+    const rest = { ...leg };
+    delete rest.pending;
+    return pending ? { ...rest, pending: true } : rest;
+  });
+  return changed ? withLegs(settings, plan, legs) : plan;
+}
+
+/** 새로 생긴 구간은 전에 실패했더라도 한 번 더 묻는다 */
+function retry(memory: LegMemory, legs: readonly Leg[]): LegMemory {
+  const failed = new Set(memory.failed);
+  legs.forEach((l) => failed.delete(legKey(l)));
+  return { ...memory, failed };
+}
+
+/** 보고 있는 계획(나눴으면 그 일차)에서 from번째 필지를 to번째 자리로 옮긴다. 바뀌는 것이 없으면 그대로 돌려준다 */
+export function reorderResult<T extends CheckingResult>(result: T, from: number, to: number): T {
+  const view = result.days ? result.days[result.dayIndex] : result.plan;
+  const next = reorderPlan(result.settings, view, result.parcels, moveInOrder(view.orderIds, from, to));
+  if (next.freshLegIndexes.length === 0) return result;
+  const memory = retry(result.memory, next.freshLegIndexes.map((i) => next.plan.legs[i]));
+  const plan = fill(result.settings, next.plan, memory);
+  return result.days ? { ...result, memory, days: result.days.map((d, i) => (i === result.dayIndex ? plan : d)) } : { ...result, memory, plan };
+}
+
+/** 하루 18곳씩 나눈다. 하루짜리면 그대로 돌려준다 */
+export function splitResult<T extends CheckingResult>(result: T): T {
+  const split = splitPlanByDay(result.settings, result.plan, result.parcels);
+  if (split.length < 2) return result;
+  const memory = retry(result.memory, split.flatMap((d) => d.freshLegIndexes.map((i) => d.plan.legs[i])));
+  return { ...result, memory, days: split.map((d) => fill(result.settings, d.plan, memory)), dayIndex: 0 };
+}
+
+/** 길찾기에 물어야 할 구간 (같은 쌍은 한 번) */
+export function pendingRequests(result: CheckingResult): LegRequest[] {
+  const out = new Map<string, LegRequest>();
+  for (const plan of plansOf(result)) {
+    const points = legPoints(result.settings, plan, result.parcels, result.memory.roadEnds);
+    plan.legs.forEach((leg, i) => {
+      if (leg.pending) out.set(legKey(leg), { key: legKey(leg), leg, points: [points[i], points[i + 1]] });
+    });
+  }
+  return [...out.values()];
+}
+
+/** 확인 중인 구간 수 */
+export function pendingLegCount(result: Pick<CheckingResult, "plan" | "days">): number {
+  return plansOf(result).reduce((sum, plan) => sum + plan.legs.filter((l) => l.pending).length, 0);
+}
+
+/** 길찾기의 답을 기억하고 지금 순서에 넣는다. calc가 지금 결과의 계산 번호와 다르면(이전 계산의 늦은 응답) 버린다 */
+export function applyAnswers<T extends CheckingResult>(result: T, calc: number, answers: readonly LegAnswer[]): T {
+  if (calc !== result.calc) return result;
+  const known = new Map(result.memory.known);
+  const failed = new Set(result.memory.failed);
+  const roadEnds = new Map(result.memory.roadEnds);
+  for (const { request, actual } of answers) {
+    if (!actual.ok) {
+      failed.add(request.key);
+      continue;
+    }
+    const leg = priceLeg(request.leg, actual);
+    known.set(request.key, leg);
+    failed.delete(request.key);
+    const end = leg.path?.at(-1);
+    if (leg.to !== "origin" && leg.roadEndWalk && end && !roadEnds.has(leg.to)) roadEnds.set(leg.to, end);
+  }
+  const memory = { known, failed, roadEnds };
+  return { ...result, memory, plan: fill(result.settings, result.plan, memory), days: result.days?.map((d) => fill(result.settings, d, memory)) ?? null };
+}

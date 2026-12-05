@@ -1,6 +1,6 @@
 import type { LegendItem } from "@/lib/core/mapDrawing";
 
-const LINE_STYLES: Record<LegendItem["kind"], string> = { road: "", estimated: "border-dashed opacity-60", walk: "border-dotted" };
+const LINE_STYLES: Record<LegendItem["kind"], string> = { road: "", estimated: "border-dashed opacity-60", pending: "border-dotted opacity-30", walk: "border-dotted" };
 
 // Design Ref: §7.3 지도 범례 — 지도를 가리지 않게 왼쪽 패널에 둔다. 날짜별 색은 바로 위의 '날짜별 보기'가 보여 준다.
 export default function MapLegend({

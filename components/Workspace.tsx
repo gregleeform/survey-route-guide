@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
 import LogoutButton from "@/components/LogoutButton";
@@ -16,7 +16,8 @@ import RouteSettingsForm, { type OriginState } from "@/components/settings/Route
 import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
-import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOverrides, roadEndsFromPaths, routePoints, splitPlanByDay, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
+import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
+import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, type LegMemory, type LegRequest } from "@/lib/core/legMemory";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -43,6 +44,8 @@ type Lookup = { working: boolean; done: number; total: number; error: string };
 
 /** 출발지 위치를 지도에서 찍는 중일 때 pickingId에 넣는 값 */
 const ORIGIN_PICK = "__origin__";
+/** 마지막으로 순서를 바꾼 뒤 이만큼 더 바꾸지 않으면 길찾기에 묻는다(ms) */
+const ASK_DELAY_MS = 500;
 
 const EMPTY_ORIGIN: OriginState = { address: "", coord: null, status: "idle", message: "" };
 
@@ -60,6 +63,10 @@ export default function Workspace() {
   const [origin, setOrigin] = useState<OriginState>(EMPTY_ORIGIN);
   /** "동선 만들기"로 계산한 결과 (그때의 설정과 필지 목록, 직선거리로 대신 계산한 이유를 함께 들고 있음) */
   const [result, setResult] = useState<{
+    /** 계산 번호: 이 번호와 다른 계산에서 늦게 온 길찾기 응답은 버린다 */
+    calc: number;
+    /** 길찾기로 확인한 구간의 기억 (이 결과가 사는 동안만) */
+    memory: LegMemory;
     settings: RouteSettings;
     plan: RoutePlan;
     parcels: Parcel[];
@@ -158,7 +165,6 @@ export default function Workspace() {
   function clearResult() {
     routeJob.current += 1;
     setRouting(false);
-    setRefreshing(false);
     setSettingsChanged(false);
     setResult(null);
   }
@@ -200,7 +206,6 @@ export default function Workspace() {
       records,
     );
     const job = ++routeJob.current;
-    setRefreshing(false);
     setSettingsChanged(false);
     setResult(null);
     goToStep(3);
@@ -208,7 +213,8 @@ export default function Workspace() {
     window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
     if (chosen.length === 0) {
       // 남은 필지가 없으면 길찾기 없이 바로 알린다
-      setResult({ settings, plan: planRoute(settings, []), parcels: [], excluded, notice: "", days: null, dayIndex: 0, hiddenDays: [] });
+      const empty = planRoute(settings, []);
+      setResult({ calc: job, settings, plan: empty, memory: initialMemory(empty), parcels: [], excluded, notice: "", days: null, dayIndex: 0, hiddenDays: [] });
     // (이 경우 결과 화면에는 "모두 조사 완료" 안내와 제외 필지 목록만 보인다)
       setRouting(false);
       return;
@@ -218,6 +224,7 @@ export default function Workspace() {
 
     let plan: RoutePlan;
     let notice = "";
+    let roadEnds = new Map<string, Coord>(); // 시간표 단계에서 알아낸 도로 끝 (자차)
     try {
       if (settings.mode === "car") {
         let timetable: Timetable | undefined;
@@ -232,7 +239,8 @@ export default function Workspace() {
         // 확인하지 못해도 시간표의 값은 그대로 쓸 수 있으므로 오류로 보지 않는다.
         if (timetable) {
           try {
-            const points = legPoints(settings, plan, chosen, roadEndOverrides(settings, chosen, timetable));
+            roadEnds = roadEndOverrides(settings, chosen, timetable);
+            const points = legPoints(settings, plan, chosen, roadEnds);
             plan = repricePlan(settings, plan, await fetchCarLegs(points));
           } catch (e) {
             if (e instanceof RouteLegsError && e.unauthorized) throw e;
@@ -266,7 +274,7 @@ export default function Workspace() {
     }
 
     if (job !== routeJob.current) return; // 계산하는 사이에 선택·위치·설정이 바뀌었으면 이 결과는 버린다
-    setResult({ settings, plan, parcels: chosen, excluded, notice, days: null, dayIndex: 0, hiddenDays: [] });
+    setResult({ calc: job, settings, plan, memory: initialMemory(plan, roadEnds), parcels: chosen, excluded, notice, days: null, dayIndex: 0, hiddenDays: [] });
     loadWeather(chosen);
     setRouting(false);
   }
@@ -289,78 +297,54 @@ export default function Workspace() {
     });
   }
 
-  /** 순서를 직접 바꾸는 중에 새 구간의 시간을 길찾기로 확인하고 있는지 */
-  const [refreshing, setRefreshing] = useState(false);
+  /** 순서를 바꾸거나 나눈 뒤 길찾기로 확인 중인 구간 수. 0이 아니면 엑셀 · 나누기 · 합치기를 막는다 (순서 바꾸기는 막지 않는다) */
+  const pendingLegs = result ? pendingLegCount(result) : 0;
+  const refreshing = pendingLegs > 0;
 
-  /**
-   * 새로 생긴 구간(freshLegIndexes)만 길찾기로 확인해 실제 값으로 바꾼다. 못 받은 구간은 추정값으로 남는다.
-   * before는 바꾸기 전의 계획이다. 걸어 들어가야 하는 필지는 거기서 알아낸 도로 끝 좌표로 묻는다.
-   * 접속 코드가 만료됐으면 null을 돌려준다(호출한 쪽에서 다시 입장하게 한다).
-   */
-  async function refreshLegs(settings: RouteSettings, before: RoutePlan, plan: RoutePlan, chosen: Parcel[], fresh: number[]): Promise<RoutePlan | null> {
-    if (fresh.length === 0) return plan;
-    const points = legPoints(settings, plan, chosen, roadEndsFromPaths(before));
+  // 확인 중인 구간을 길찾기에 묻는다. 마지막으로 순서를 바꾼 뒤 0.5초 동안 더 바꾸지 않으면 묻고, 이미 묻고 있는 쌍은 다시 묻지 않는다.
+  const asking = useRef<Set<string>>(new Set());
+  const askPending = useEffectEvent(() => {
+    if (!result) return;
+    const { calc, settings } = result;
     const fetchLegs = settings.mode === "car" ? fetchCarLegs : settings.mode === "walk" ? fetchWalkLegs : fetchTransitLegs;
-    const actuals: LegActual[] = plan.legs.map(() => ({ ok: false }));
-    const settled = await Promise.allSettled(fresh.map((i) => fetchLegs([points[i], points[i + 1]])));
-    if (settled.some((r) => r.status === "rejected" && r.reason instanceof RouteLegsError && r.reason.unauthorized)) return null;
-    settled.forEach((r, k) => {
-      if (r.status === "fulfilled" && r.value[0]) actuals[fresh[k]] = r.value[0];
-    });
-    return repricePlan(settings, plan, actuals);
-  }
+    const receive = (request: LegRequest, actual: LegActual) => setResult((current) => (current ? applyAnswers(current, calc, [{ request, actual }]) : current));
+    for (const request of pendingRequests(result)) {
+      const id = `${calc}|${request.key}`;
+      if (asking.current.has(id)) continue;
+      asking.current.add(id);
+      fetchLegs(request.points)
+        .then(([actual]) => receive(request, actual ?? { ok: false }))
+        .catch((e) => {
+          if (e instanceof RouteLegsError && e.unauthorized) router.replace("/login"); // 접속 시간이 지났다
+          else receive(request, { ok: false }); // 못 받은 구간은 추정값으로 남는다
+        })
+        .finally(() => asking.current.delete(id));
+    }
+  });
+  /** 방문 순서가 바뀔 때마다 달라지는 값 */
+  const orderKey = result ? `${result.calc}:${(result.days ?? [result.plan]).map((p) => p.orderIds.join()).join("/")}` : "";
+  useEffect(() => {
+    if (!orderKey) return;
+    const timer = setTimeout(() => askPending(), ASK_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [orderKey]);
 
-  // 결과표에서 필지 하나를 다른 자리로 옮긴다: 바로 새 순서로 다시 계산하고(새 구간은 추정값),
-  // 새로 생긴 구간만 길찾기로 확인해 실제 값으로 바꾼다. 앞뒤가 그대로인 구간은 다시 조회하지 않는다.
+  // 결과표에서 필지 하나를 다른 자리로 옮긴다: 바로 새 순서로 다시 계산하고, 아는 구간은 그대로 쓰며 새 구간만 확인 중이 된다.
   // 여러 날로 나눈 상태에서는 지금 보고 있는 일차 안에서만 순서가 바뀐다.
-  async function handleMove(from: number, to: number) {
-    if (!result || !viewPlan || routing) return;
-    const { settings, parcels: chosen, dayIndex } = result;
-    const next = reorderPlan(settings, viewPlan, chosen, moveInOrder(viewPlan.orderIds, from, to));
-    if (next.freshLegIndexes.length === 0) return;
-    const job = ++routeJob.current;
-    const put = (plan: RoutePlan) =>
-      setResult((current) => {
-        if (!current) return current;
-        return current.days
-          ? { ...current, days: current.days.map((d, i) => (i === dayIndex ? plan : d)) }
-          : { ...current, plan };
-      });
-    put(next.plan);
-    setRefreshing(true);
-    const repriced = await refreshLegs(settings, viewPlan, next.plan, chosen, next.freshLegIndexes);
-    if (job !== routeJob.current) return; // 그 사이 또 바꿨거나 새로 계산했으면 이 결과는 버린다
-    if (!repriced) {
-      router.replace("/login");
-      return;
-    }
-    put(repriced);
-    setRefreshing(false);
+  function handleMove(from: number, to: number) {
+    if (routing) return;
+    setResult((current) => (current ? reorderResult(current, from, to) : current));
   }
 
-  // 필지가 많을 때 하루 18곳씩 나눈다. 일차마다 새로 생긴 구간만 길찾기로 확인한다.
-  async function handleSplit() {
-    if (!result || result.days || routing) return;
-    const { settings, parcels: chosen } = result;
-    const split = splitPlanByDay(settings, result.plan, chosen);
-    if (split.length < 2) return;
-    const job = ++routeJob.current;
-    setResult({ ...result, days: split.map((d) => d.plan), dayIndex: 0, hiddenDays: [] });
-    setRefreshing(true);
-    const repriced = await Promise.all(split.map((d) => refreshLegs(settings, result.plan, d.plan, chosen, d.freshLegIndexes)));
-    if (job !== routeJob.current) return;
-    if (repriced.some((p) => p === null)) {
-      router.replace("/login");
-      return;
-    }
-    setResult((current) => (current && current.days ? { ...current, days: repriced as RoutePlan[] } : current));
-    setRefreshing(false);
+  // 필지가 많을 때 하루 18곳씩 나눈다. 끊는 자리에서 새로 생긴 구간만 확인한다.
+  function handleSplit() {
+    if (routing || refreshing) return;
+    setResult((current) => (current && !current.days ? { ...splitResult(current), hiddenDays: [] } : current));
   }
 
   /** 나눈 일정을 하나로 되돌린다 (전체 동선은 그대로 남아 있다) */
   function handleMerge() {
-    routeJob.current += 1;
-    setRefreshing(false);
+    if (refreshing) return;
     setResult((current) => (current ? { ...current, days: null, dayIndex: 0, hiddenDays: [] } : current));
   }
 
@@ -738,6 +722,7 @@ export default function Workspace() {
               </button>
               {result && viewPlan && viewSettings ? (
                 <ExportButton
+                  checking={refreshing}
                   settings={viewSettings}
                   plan={viewPlan}
                   parcels={result.parcels}
@@ -793,7 +778,6 @@ export default function Workspace() {
                   records={records}
                   onRecordChange={handleRecordChange}
                   onMove={handleMove}
-                  refreshing={refreshing}
                 />
               </section>
             )}

@@ -58,6 +58,8 @@ export type Leg = {
   lines?: string[]; // 대중교통만: 타는 노선 (예: ["2호선", "버스 402"])
   rides?: Ride[]; // 대중교통만: 노선별 승차·하차 정류장과 정차 수
   estimated: boolean; // "추정값"
+  /** 순서를 바꾼 뒤 길찾기로 확인하는 중인 구간 (그동안 값은 추정값) */
+  pending?: boolean;
   walkFallback: boolean; // "도보 구간"
   roadEndWalk: boolean; // "도로 끝에서 도보 이동 필요" (이 구간의 도착지 필지에 해당)
   /** 도로 끝에서 필지까지의 거리(미터). 모르면 없음 */
