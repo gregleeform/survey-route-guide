@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { initialMemory, applyAnswers, pendingRequests, reorderResult, splitResult, type CheckingResult } from "@/lib/core/legMemory";
 import { daysDrawing } from "@/lib/core/mapDrawing";
-import { dayZone, ZONE_PX } from "@/lib/core/mapFocus";
+import { BAND_PX, dayZone, dimPolygons, ZONE_PX } from "@/lib/core/mapFocus";
 import { offsetCoord } from "@/lib/core/roadEnd";
 import { planRoute, repricePlan, splitPlanByDay, type LegActual, type Timetable } from "@/lib/core/route";
 import { stepInfo } from "@/lib/core/stepView";
@@ -131,3 +131,30 @@ describe("구간 하나씩 보기", () => {
     expect([d.labels[days[1].orderIds[0]].faded, d.labels[days[1].orderIds[1]].faded]).toEqual([false, false]);
   });
 });
+
+describe("PR #22 리뷰", () => {
+  const bearings = Array.from({ length: 72 }, (_, i) => i * 5);
+
+  it("날짜 구역의 둘레는 어느 방향으로도 비지 않는다 (둥근 모서리)", () => {
+    const ring = dayZone([at(0, 0)], 5);
+    for (const b of bearings) expect(inRing(offsetCoord(at(0, 0), ZONE_PX * 5 * 0.95, b), ring), `${b}도`).toBe(true);
+  });
+
+  it("흐리게의 지점 둘레는 어느 방향으로도 밝다", () => {
+    const polygons = dimPolygons([], [at(0, 0)], 5);
+    const dim = (p: Coord) => polygons.some((rings) => rings.filter((r) => inRing(p, r)).length % 2 === 1);
+    for (const b of bearings) expect(dim(offsetCoord(at(0, 0), BAND_PX * 5 * 0.93, b)), `${b}도`).toBe(false);
+  });
+
+  it.each([["길찾기에 실패해 추정값인 구간", { ok: false } as LegActual], ["길 좌표 없이 시간만 받은 구간", { ok: true, minutes: 3, km: 1 } as LegActual]])(
+    "%s이라도 도로 끝을 알면 거기서 필지까지 걷는 선을 그린다",
+    (_, actual) => {
+      const r = carResult(true);
+      const base = planRoute(r.settings, parcels, { minutes: grid(3), km: grid(1), estimated: grid(true), roadEnds: [{ index: 2, coord: road, meters: 400 }] });
+      const plan = repricePlan(r.settings, base, base.legs.map(() => actual));
+      const walk = daysDrawing(r.settings, [plan], parcels, { color: "#000", topDay: 0, hiddenDays: [] }).lines.filter((l) => l.kind === "walk");
+      expect(walk.map((l) => l.points)).toEqual([[road, parcels[1].coord]]);
+    },
+  );
+});
+const grid = <T,>(v: T) => Array.from({ length: parcels.length + 1 }, () => Array.from({ length: parcels.length + 1 }, () => v));

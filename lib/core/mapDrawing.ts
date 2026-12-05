@@ -65,10 +65,12 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
   const stops = legPoints(settings, plan, parcels);
   const segments = plan.legs.flatMap((leg, i): RouteDrawing["segments"] => {
     const direct = [stops[i], stops[i + 1]];
-    if (leg.estimated) return [{ kind: leg.pending ? "pending" : "estimated", points: direct, leg: i }];
-    const line = { kind: "road" as const, points: leg.path ?? direct, leg: i };
-    // 차가 필지까지 못 가는 경우: 경로의 마지막 점이 도로 끝이다. 거기서 필지까지는 걷는 선으로 따로 그린다
-    const roadEnd = leg.path?.at(-1);
+    const line = leg.estimated
+      ? { kind: leg.pending ? ("pending" as const) : ("estimated" as const), points: direct, leg: i }
+      : { kind: "road" as const, points: leg.path ?? direct, leg: i };
+    // 차가 필지까지 못 가는 경우: 도로 끝(경로의 마지막 점, 길 좌표가 없으면 구간에 남은 도로 끝)에서 필지까지 걷는 선을 따로 그린다.
+    // 둘 다 모르면 지어내지 않는다
+    const roadEnd = (leg.estimated ? undefined : leg.path?.at(-1)) ?? leg.roadEndCoord;
     return leg.roadEndWalk && leg.to !== "origin" && roadEnd ? [line, { kind: "walk" as const, points: [roadEnd, stops[i + 1]], leg: i }] : [line];
   });
   const order: Record<string, number> = {};
