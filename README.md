@@ -10,7 +10,7 @@
 
 ## 배포
 
-- 사이트: (준비 중 — 새 Vercel 프로젝트로 배포 예정, 공용 접속 코드가 필요합니다)
+- 사이트: https://gil-jabi.vercel.app (공용 접속 코드가 필요합니다)
 - 저장소: https://github.com/gregleeform/survey-route-guide
 
 ## 문서
