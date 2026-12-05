@@ -746,6 +746,33 @@ async function dragSteps({ page, context, check, touch, legs }) {
   await page.getByRole("button", { name: "여러 날로 나누기" }).click();
   await page.waitForTimeout(1500);
   check(opened === 1 && (await menu.count()) === 0, "합쳤다가 다시 나눠도 옛 작은 창이 뜨지 않음", `창 ${await menu.count()}개`);
+
+  // 작은 창을 연 채 순서표에서 다른 필지를 옮기면, 옛 자리에 남지 않게 닫는다
+  await id("tab-map").click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle();
+  const open1 = await read();
+  await press(open1.labels["1-3"]);
+  const shown = await menu.count();
+  await id("tab-table").click();
+  await id("route-row").nth(10).getByRole("button", { name: /한 칸 아래로/ }).click();
+  await id("tab-map").click();
+  await page.waitForTimeout(900);
+  check(shown === 1 && (await menu.count()) === 0, "순서가 바뀌면 열어 둔 작은 창은 닫힘", `창 ${await menu.count()}개`);
+
+  // 작은 휴대폰(지도 높이 320px)에서 지도 가운데쯤의 번호를 눌러도 창이 지도 안에 있다
+  if (touch) {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await settle();
+    const area2 = await map.boundingBox();
+    const middle = area2.y + area2.height / 2;
+    const near = Object.values((await read()).labels).filter((l) => l.x > area2.x + 20 && l.x < area2.x + area2.width - 20).sort((a, b) => Math.abs(a.y - middle) - Math.abs(b.y - middle))[0];
+    await press(near);
+    const [m, b] = [await menu.boundingBox(), await map.boundingBox()];
+    const out = m ? Math.max(b.y - m.y, m.y + m.height - (b.y + b.height), b.x - m.x, m.x + m.width - (b.x + b.width)) : null;
+    check(out !== null && out <= 1, "작은 화면에서도 작은 창이 지도 안에 있음", out === null ? "창이 열리지 않음" : `벗어난 길이 ${Math.max(0, Math.round(out))}px (지도 높이 ${Math.round(b.height)}px)`);
+  }
 }
 
 /** 지도 보기: 날짜 구역 · 차 세우는 곳 · 구간 하나씩 보기 (가짜 응답, 두 날) */
