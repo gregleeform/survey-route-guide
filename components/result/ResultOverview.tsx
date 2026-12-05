@@ -1,6 +1,7 @@
 import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
 import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
+import { DAY_COLORS } from "@/lib/core/mapDrawing";
 import { planChecks, planEndMinutes, planKm, summarizePlans } from "@/lib/core/summary";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -20,6 +21,10 @@ export default function ResultOverview({
   refreshing,
   onEditSettings,
   onSelectDay,
+  hiddenDays,
+  onShowDay,
+  showArrows,
+  onShowArrows,
   onSplit,
   onMerge,
 }: {
@@ -38,6 +43,11 @@ export default function ResultOverview({
   refreshing: boolean;
   onEditSettings: () => void;
   onSelectDay: (index: number) => void;
+  /** 지도에서 꺼 둔 일차 */
+  hiddenDays: number[];
+  onShowDay: (index: number, shown: boolean) => void;
+  showArrows: boolean;
+  onShowArrows: (shown: boolean) => void;
   onSplit: () => void;
   onMerge: () => void;
 }) {
@@ -105,26 +115,38 @@ export default function ResultOverview({
               <h2 className="section-title">날짜별 보기</h2>
               <div role="tablist" aria-label="일차 선택" className="space-y-2">
                 {days.map((d, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    role="tab"
-                    aria-selected={i === dayIndex}
-                    onClick={() => onSelectDay(i)}
-                    className={`btn w-full flex-col items-start! gap-0! py-2 text-left ${i === dayIndex ? "border-2! border-ink!" : ""}`}
-                  >
-                    <span className="font-bold">
-                      {i + 1}일차 · {shortDate(addDaysToDate(settings.date, i))} · {d.orderIds.length}곳
-                    </span>
-                    <span className="text-xs text-muted">
-                      {formatClock(d.departMinutes)} → {formatClock(planEndMinutes(d, settings.inspectMinutes))} · {formatDuration(d.totalMinutes)} · {planKm(d).toFixed(1)}km
-                    </span>
-                  </button>
+                  <div key={i} className="flex items-stretch gap-1">
+                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                      <input
+                        type="checkbox"
+                        data-testid={`day-visible-${i + 1}`}
+                        checked={!hiddenDays.includes(i)}
+                        onChange={(e) => onShowDay(i, e.target.checked)}
+                        aria-label={`${i + 1}일차 지도에 보이기`}
+                        style={{ accentColor: DAY_COLORS[i % DAY_COLORS.length] }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={i === dayIndex}
+                      onClick={() => onSelectDay(i)}
+                      className={`btn min-w-0 flex-1 flex-col items-start! gap-0! py-2 text-left ${i === dayIndex ? "border-2! border-ink!" : ""}`}
+                    >
+                      <span className="flex items-center gap-2 font-bold">
+                        <span aria-hidden className="inline-block w-5 border-t-4" style={{ borderColor: DAY_COLORS[i % DAY_COLORS.length] }} />
+                        {i + 1}일차 · {shortDate(addDaysToDate(settings.date, i))} · {d.orderIds.length}곳
+                      </span>
+                      <span className="text-xs text-muted">
+                        {formatClock(d.departMinutes)} → {formatClock(planEndMinutes(d, settings.inspectMinutes))} · {formatDuration(d.totalMinutes)} · {planKm(d).toFixed(1)}km
+                      </span>
+                    </button>
+                  </div>
                 ))}
               </div>
               <p className="text-xs text-muted">
                 전체 최단 순서를 하루 {PARCELS_PER_DAY}곳씩 끊었어요. 하루마다 출발지에서 시작하고, 조사 날짜부터 하루씩 이어서 잡았어요(주말도 건너뛰지 않아요).
-                지도 · 순서표 · 엑셀 · 인쇄는 지금 고른 일차 기준이에요.
+                지도에는 체크한 날을 모두 보여 주고, 순서표 · 엑셀 · 인쇄는 지금 고른 일차 기준이에요.
               </p>
               <button type="button" onClick={onMerge} className="btn">
                 하나로 합치기
@@ -142,6 +164,14 @@ export default function ResultOverview({
               </section>
             )
           )}
+
+          <section className="card">
+            <h2 className="section-title">지도 표시</h2>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
+              <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
+              진행 방향 화살표
+            </label>
+          </section>
 
           {checkCount > 0 && (
             <section aria-label="확인할 것" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">

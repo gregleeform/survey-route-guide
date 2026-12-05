@@ -174,6 +174,45 @@ async function checkView(browser, view, folder) {
     const back = await inspectMap();
     check(back.outside.length === 0 && back.lines.length === lineCount, "지도 탭으로 돌아오면 경로 전체가 보임", outsideText(back.outside));
 
+    // 방향 화살표: 있고, 끄면 사라진다
+    const arrows = () => id("route-arrow").count();
+    const shownArrows = await arrows();
+    await id("show-arrows").uncheck();
+    const hiddenArrows = await arrows();
+    await id("show-arrows").check();
+    check(shownArrows > 0 && hiddenArrows === 0 && (await arrows()) > 0, "방향 화살표 켜고 끄기", `${shownArrows}개 → ${hiddenArrows}개`);
+
+    // 확대 단계에 맞춘 크기: 가까이 볼 때의 선과 마커가 멀리 볼 때보다 굵고 크다
+    const sizes_ = () => map.evaluate((el) => ({
+      line: Math.max(...[...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === "rgb(37, 99, 235)").map((p) => parseFloat(p.style.strokeWidth))),
+      marker: Math.max(...[...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml") && />\d+<\/text>/.test(decodeURIComponent(i.src))).map((i) => i.getBoundingClientRect().width)),
+    }));
+    // 1번 마커를 가운데 두고 확대 · 축소한다 (번호 마커가 화면에 남게)
+    const first = () => map.evaluate((el) => {
+      const img = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes(">1</text>"));
+      const r = img?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.bottom } : null;
+    });
+    const zoom = async (direction, times) => {
+      for (let i = 0; i < times; i++) {
+        const box = await map.boundingBox();
+        const at = (await first()) ?? { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.wheel(0, direction * 100);
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 600)));
+      }
+    };
+    await zoom(1, 3);
+    const far = await sizes_();
+    await page.screenshot({ path: join(folder, `zoom-far-${view.id}.png`) });
+    await zoom(-1, 7);
+    const near = await sizes_().catch(() => null);
+    await page.screenshot({ path: join(folder, `zoom-near-${view.id}.png`) });
+    check(near !== null && near.line > far.line && near.marker > far.marker, "확대 단계에 맞춘 선 · 마커 크기", `멀리 선 ${far.line} · 마커 ${far.marker} → 가까이 선 ${near?.line} · 마커 ${near?.marker}`);
+    await id("tab-table").click();
+    await id("tab-map").click();
+
     // 인쇄: 지도 탭에서 눌러도 순서표만 나온다
     await page.emulateMedia({ media: "print" });
     const printed = {
@@ -249,6 +288,72 @@ async function checkView(browser, view, folder) {
   }
 }
 
+/** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
+async function checkDays(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const spot = (n) => ({ lat: 35.15 + (n % 5) * 0.014, lng: 129.04 + Math.floor(n / 5) * 0.016 });
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
+    await page.route("**/api/matrix", (r) => {
+      const { points } = r.request().postDataJSON();
+      const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
+      return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+    });
+    await page.route("**/api/route-legs", (r) => {
+      const { points } = r.request().postDataJSON();
+      return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
+    });
+    await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
+
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    const count = 20;
+    await id("paste-input").fill(Array.from({ length: count }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).click();
+    await id("select-all").click();
+    await id("origin-input").fill("확인용 지점 0");
+    await id("origin-find").click();
+    await id("origin-found").waitFor();
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+    await id("day-visible-2").waitFor();
+    const map = id("map-box");
+    const settle = async () => {
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    };
+    const drawn = () => map.evaluate((el) => {
+      const labels = [...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d-\d+)<\/text>/)?.[1]).filter(Boolean);
+      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color).length;
+      return { day1: labels.filter((l) => l.startsWith("1-")).length, day2: labels.filter((l) => l.startsWith("2-")).length, blue: lines("rgb(29, 78, 216)"), orange: lines("rgb(194, 65, 12)") };
+    });
+    await settle();
+    const all = await drawn();
+    check(all.day1 === 18 && all.day2 === 2, "두 날의 번호를 일차-순번으로 함께 표시", `1일차 ${all.day1} · 2일차 ${all.day2}`);
+    check(all.blue === 19 && all.orange === 3, "날짜별 색의 경로선", `파랑 ${all.blue}구간 · 주황 ${all.orange}구간`);
+    const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
+    const before = await size();
+    await page.screenshot({ path: join(folder, `days-${view.id}.png`) });
+    await id("day-visible-2").uncheck();
+    await settle();
+    const one = await drawn();
+    check(one.day1 === 18 && one.day2 === 0 && one.orange === 0, "날을 끄면 그날의 선과 번호가 사라짐", `2일차 번호 ${one.day2} · 주황 ${one.orange}`);
+    await id("day-visible-2").check();
+    await settle();
+    check((await drawn()).day2 === 2 && (await size()) === before, "다시 켜면 돌아오고 지도 크기는 그대로");
+  } finally {
+    await context.close();
+  }
+}
+
 await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-check-"));
   const browser = await chromium.launch();
@@ -257,6 +362,7 @@ await run.main(async () => {
       run.note(`── ${view.name} ${view.width}×${view.height}`);
       // 한 크기에서 멈춰도 다른 크기는 확인한다
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
+      await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
     }
   } finally {
     await browser.close();

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import type { DrawnLine, RouteDrawing } from "@/lib/core/mapDrawing";
+import { arrowElement, orderMarker, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
+import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
 
 // 카카오 지도 SDK의 필요한 부분만 최소로 선언 (전체 타입 패키지는 쓰지 않음)
@@ -13,9 +14,13 @@ type KakaoMapInstance = {
   setCenter: (latlng: KakaoLatLng) => void;
   setLevel: (level: number) => void;
   setMapTypeId: (id: unknown) => void;
+  getLevel: () => number;
+  getBounds: () => { getSouthWest: () => KakaoPoint; getNorthEast: () => KakaoPoint };
 };
+type KakaoPoint = { getLat: () => number; getLng: () => number };
 type KakaoMarkerImage = unknown;
-type KakaoMarker = { setMap: (map: KakaoMapInstance | null) => void; setImage: (image: KakaoMarkerImage) => void };
+type KakaoMarker = { setMap: (map: KakaoMapInstance | null) => void; setImage: (image: KakaoMarkerImage) => void; setZIndex: (z: number) => void };
+type KakaoOverlay = { setMap: (map: KakaoMapInstance | null) => void };
 type KakaoPolyline = { setMap: (map: KakaoMapInstance | null) => void };
 type KakaoClickHandler = (e: { latLng: { getLat: () => number; getLng: () => number } }) => void;
 type KakaoMapsApi = {
@@ -24,6 +29,7 @@ type KakaoMapsApi = {
   Map: new (el: HTMLElement, opts: { center: KakaoLatLng; level: number }) => KakaoMapInstance;
   Marker: new (opts: { position: KakaoLatLng; title?: string; image?: KakaoMarkerImage }) => KakaoMarker;
   MarkerImage: new (src: string, size: unknown, opts?: { offset?: unknown }) => KakaoMarkerImage;
+  CustomOverlay: new (opts: { position: KakaoLatLng; content: HTMLElement; xAnchor: number; yAnchor: number; zIndex?: number }) => KakaoOverlay;
   MapTypeId: { ROADMAP: unknown; HYBRID: unknown };
   Size: new (w: number, h: number) => unknown;
   Point: new (x: number, y: number) => unknown;
@@ -53,36 +59,6 @@ const DEFAULT_AREA = [
   { lat: 35.39, lng: 129.31 },
 ];
 
-/** 마커 그림: 선택 안 됨(파랑) / 선택됨(초록 + 체크). 그림 파일 없이 SVG로 직접 만든다. */
-function pinSvg(color: string, checked: boolean): string {
-  const check = checked ? `<path d='M11 16l3.5 3.5L21 12.5' stroke='${color}' stroke-width='2.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/>` : "";
-  const dot = checked ? "" : `<circle cx='16' cy='16' r='5' fill='white'/>`;
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='40' viewBox='0 0 32 40'>` +
-    `<path d='M16 1C7.7 1 1 7.7 1 16c0 10.5 15 23 15 23s15-12.5 15-23C31 7.7 24.3 1 16 1z' fill='${color}' stroke='white' stroke-width='1.5'/>` +
-    `<circle cx='16' cy='16' r='9' fill='${checked ? "white" : "none"}'/>${dot}${check}</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-/** 출발지 마커: 빨강 + 흰 네모 (필지 마커와 구별) */
-function originSvg(): string {
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='40' viewBox='0 0 32 40'>` +
-    `<path d='M16 1C7.7 1 1 7.7 1 16c0 10.5 15 23 15 23s15-12.5 15-23C31 7.7 24.3 1 16 1z' fill='#dc2626' stroke='white' stroke-width='1.5'/>` +
-    `<rect x='10' y='10' width='12' height='12' rx='2' fill='white'/></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-/** 방문 순번이 적힌 마커 그림 (순번이 두 자리면 글자를 조금 줄인다) */
-function numberedSvg(n: number, color: string): string {
-  const size = n >= 10 ? 12 : 15;
-  const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='32' height='40' viewBox='0 0 32 40'>` +
-    `<path d='M16 1C7.7 1 1 7.7 1 16c0 10.5 15 23 15 23s15-12.5 15-23C31 7.7 24.3 1 16 1z' fill='${color}' stroke='white' stroke-width='1.5'/>` +
-    `<text x='16' y='${n >= 10 ? 21 : 22}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${n}</text></svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
 /** 주어진 지점이 모두 보이게 지도를 맞춘다. 마커(높이 40px)가 가장자리에 걸리지 않게 여백을 둔다 (처음 화면에는 마커가 없어 여백을 두지 않는다) */
 function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   const maps = window.kakao?.maps;
@@ -99,38 +75,41 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   map.setBounds(bounds, top, side, side, side);
 }
 
-/** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 모든 테두리 위에 색선), 추정값은 긴 점선, 걷는 길은 점선 */
-function lineStyles(kind: DrawnLine["kind"], color: string) {
-  if (kind === "estimated") return [{ strokeWeight: 5, strokeColor: color, strokeOpacity: 0.6, strokeStyle: "shortdash", zIndex: 2 }];
-  if (kind === "walk") return [{ strokeWeight: 4, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "shortdot", zIndex: 3 }];
+/** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 그 위에 색선), 추정값은 긴 점선, 걷는 길은 점선. 굵기는 확대 단계에 맞춘다 */
+function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
+  if (kind === "estimated") return [{ strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.6, strokeStyle: "shortdash", zIndex: 2 }];
+  if (kind === "walk") return [{ strokeWeight: scale.walk, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "shortdot", zIndex: 3 }];
   return [
-    { strokeWeight: 9, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 1 },
-    { strokeWeight: 5, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 2 },
+    { strokeWeight: scale.casing, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 1 },
+    { strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 2 },
   ];
 }
 
-/** 경로선과 번호 마커 색: 이동 수단마다 다르게 */
-export const ROUTE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#ea580c" } as const;
+/** 카카오 지도의 확대 단계 1은 화면 1px이 약 0.25m이고, 한 단계 멀어질 때마다 두 배가 된다 */
+const metersPerPixel = (level: number) => 0.25 * 2 ** (level - 1);
+
+/** 지금 지도의 확대 수준과 보이는 범위 */
+type View = { mpp: number; bounds: Bounds };
 
 // Design Ref: §7.3 지도 — 위치를 찾은 필지를 마커로 표시한다. 마커를 누르면 선택·해제, 찍기 모드에서는 지도 클릭 위치를 알려 준다.
-// 동선 결과가 있으면 방문 순서대로 번호 마커와 경로선(lib/core/mapDrawing의 선 조각)을 그린다.
+// 동선 결과가 있으면 번호 마커 · 경로선 · 방향 화살표(lib/core/mapDrawing의 계산)를 그린다. 크기는 확대 단계에 맞춘다.
 export default function KakaoMap({
   parcels,
   origin,
   route,
-  routeColor,
+  showArrows,
   selectedIds,
   onToggle,
   picking,
   onPick,
 }: {
   parcels: Parcel[];
-  /** 출발지 위치 (정해졌을 때만 빨간 마커로 표시) */
+  /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
   origin: Coord | null;
   /** 동선 결과 (있으면 번호 마커와 경로선을 그린다) */
-  route: RouteDrawing | null;
-  /** 경로선과 번호 마커 색 */
-  routeColor: string;
+  route: DaysDrawing | null;
+  /** 경로선 위에 가는 방향 화살표를 그릴지 */
+  showArrows: boolean;
   selectedIds: string[];
   /** 마커를 눌렀을 때 (동선에 넣을 필지 선택·해제) */
   onToggle: (id: string) => void;
@@ -144,13 +123,14 @@ export default function KakaoMap({
   const markersRef = useRef<Map<string, KakaoMarker>>(new Map());
   const originMarkerRef = useRef<KakaoMarker | null>(null);
   const linesRef = useRef<KakaoPolyline[]>([]);
-  const numberImagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
-  const routeRef = useRef<{ order: Record<string, number>; color: string } | null>(null);
-  const imagesRef = useRef<{ off: KakaoMarkerImage; on: KakaoMarkerImage; origin: KakaoMarkerImage } | null>(null);
+  const arrowsRef = useRef<KakaoOverlay[]>([]);
+  const imagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
+  const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const [skyview, setSkyview] = useState(false);
+  const scale = mapScale(view?.mpp ?? metersPerPixel(10));
 
   // 일반 지도 ↔ 스카이뷰(위성 사진 + 지명) 전환
   useEffect(() => {
@@ -163,59 +143,52 @@ export default function KakaoMap({
   // 최신 값을 이벤트 처리 함수에서 쓰기 위한 보관함
   const onPickRef = useRef(onPick);
   const onToggleRef = useRef(onToggle);
-  const selectedRef = useRef(new Set(selectedIds));
   useEffect(() => {
     onPickRef.current = onPick;
     onToggleRef.current = onToggle;
   }, [onPick, onToggle]);
 
-  // 지도 만들기
+  // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
   useEffect(() => {
     if (!sdkLoaded || !ref.current || !window.kakao) return;
     window.kakao.maps.load(() => {
       const { kakao } = window;
       if (!kakao || !ref.current || mapRef.current) return;
-      const size = new kakao.maps.Size(32, 40);
-      const opts = { offset: new kakao.maps.Point(16, 40) };
-      imagesRef.current = {
-        off: new kakao.maps.MarkerImage(pinSvg("#2563eb", false), size, opts),
-        on: new kakao.maps.MarkerImage(pinSvg("#16a34a", true), size, opts),
-        origin: new kakao.maps.MarkerImage(originSvg(), size, opts),
-      };
-      mapRef.current = new kakao.maps.Map(ref.current, {
+      const map = new kakao.maps.Map(ref.current, {
         center: new kakao.maps.LatLng((DEFAULT_AREA[0].lat + DEFAULT_AREA[1].lat) / 2, (DEFAULT_AREA[0].lng + DEFAULT_AREA[1].lng) / 2),
         level: 10,
       });
-      fitTo(mapRef.current, DEFAULT_AREA);
+      mapRef.current = map;
+      const remember = () => {
+        const bounds = map.getBounds();
+        const [sw, ne] = [bounds.getSouthWest(), bounds.getNorthEast()];
+        setView({ mpp: metersPerPixel(map.getLevel()), bounds: { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() } });
+      };
+      kakao.maps.event.addListener(map, "idle", remember);
+      fitTo(map, DEFAULT_AREA);
+      remember();
       setMapReady(true);
     });
   }, [sdkLoaded]);
 
-  /** 필지 마커 그림: 동선에 들어 있으면 방문 순번, 아니면 선택 여부에 따라 */
-  function imageFor(id: string): KakaoMarkerImage | null {
-    const kakao = window.kakao;
-    const images = imagesRef.current;
-    if (!kakao || !images) return null;
-    const r = routeRef.current;
-    const n = r?.order[id];
-    if (r && n !== undefined) {
-      const key = `${r.color}:${n}`;
-      let image = numberImagesRef.current.get(key);
-      if (!image) {
-        image = new kakao.maps.MarkerImage(numberedSvg(n, r.color), new kakao.maps.Size(32, 40), { offset: new kakao.maps.Point(16, 40) });
-        numberImagesRef.current.set(key, image);
-      }
-      return image;
+  /** 마커 그림은 같은 것을 한 번만 만든다 */
+  function markerImage(key: string, make: () => MarkerArt): KakaoMarkerImage {
+    const maps = window.kakao!.maps;
+    let image = imagesRef.current.get(key);
+    if (!image) {
+      const art = make();
+      image = new maps.MarkerImage(art.src, new maps.Size(art.width, art.height), { offset: new maps.Point(art.anchorX, art.anchorY) });
+      imagesRef.current.set(key, image);
     }
-    return selectedRef.current.has(id) ? images.on : images.off;
+    return image;
   }
 
-  // 필지·출발지가 바뀔 때마다 마커를 다시 그리고, 모든 마커가 한눈에 보이게 지도를 맞춘다
+  // 필지·출발지가 바뀔 때마다 마커를 다시 만들고, 모든 마커가 한눈에 보이게 지도를 맞춘다 (그림은 아래에서 입힌다)
+  const [markerVersion, setMarkerVersion] = useState(0);
   useEffect(() => {
     const kakao = window.kakao;
     const map = mapRef.current;
-    const images = imagesRef.current;
-    if (!mapReady || !kakao || !map || !images) return;
+    if (!mapReady || !kakao || !map) return;
 
     markersRef.current.forEach((m) => m.setMap(null));
     markersRef.current = new Map();
@@ -225,57 +198,95 @@ export default function KakaoMap({
     const located = parcels.filter((p) => p.coord);
 
     if (origin) {
-      const position = new kakao.maps.LatLng(origin.lat, origin.lng);
-      const marker = new kakao.maps.Marker({ position, title: "출발지", image: images.origin });
+      const marker = new kakao.maps.Marker({ position: new kakao.maps.LatLng(origin.lat, origin.lng), title: "출발지" });
       marker.setMap(map);
       originMarkerRef.current = marker;
     }
     for (const p of located) {
-      const position = new kakao.maps.LatLng(p.coord!.lat, p.coord!.lng);
-      const marker = new kakao.maps.Marker({
-        position,
-        title: p.address,
-        image: imageFor(p.id) ?? images.off,
-      });
+      const marker = new kakao.maps.Marker({ position: new kakao.maps.LatLng(p.coord!.lat, p.coord!.lng), title: p.address });
       marker.setMap(map);
       kakao.maps.event.addListener(marker, "click", () => onToggleRef.current(p.id));
       markersRef.current.set(p.id, marker);
     }
+    setMarkerVersion((v) => v + 1);
     fitTo(map, [...(origin ? [origin] : []), ...located.map((p) => p.coord!)]);
   }, [mapReady, parcels, origin]);
 
-  // 선택이나 동선 결과가 바뀌면 마커 그림만 바꾼다 (지도 위치는 그대로)
+  // 마커 그림: 동선에 들어 있으면 방문 순번(나눴으면 일차-순번), 아니면 선택 여부. 꺼 둔 날의 필지는 숨긴다
   useEffect(() => {
-    selectedRef.current = new Set(selectedIds);
-    routeRef.current = route ? { order: route.order, color: routeColor } : null;
-    if (!mapReady) return;
+    const map = mapRef.current;
+    if (!mapReady || !map || !window.kakao) return;
+    const size = scale.marker;
+    const selected = new Set(selectedIds);
+    const hidden = new Set(route?.hiddenIds);
+    originMarkerRef.current?.setImage(markerImage(`origin@${size}`, () => originMarker(size)));
+    originMarkerRef.current?.setZIndex(20);
     markersRef.current.forEach((marker, id) => {
-      const image = imageFor(id);
-      if (image) marker.setImage(image);
+      const label = route?.labels[id];
+      const image = label
+        ? markerImage(`${label.text}:${label.color}@${size}`, () => orderMarker(label.text, label.color, size))
+        : selected.has(id)
+          ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
+          : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size));
+      marker.setImage(image);
+      marker.setZIndex(label ? 10 : 0);
+      marker.setMap(hidden.has(id) ? null : map);
     });
-  }, [mapReady, selectedIds, route, routeColor]);
+  }, [mapReady, markerVersion, selectedIds, route, scale.marker]);
 
-  // 동선 결과가 있으면 경로선을 그리고 경로 전체가 보이게 지도를 맞춘다
+  // 경로선: 동선이나 확대 단계(굵기)가 바뀌면 다시 그린다
   useEffect(() => {
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !kakao || !map) return;
-
     linesRef.current.forEach((l) => l.setMap(null));
     linesRef.current = [];
-    if (!route || route.segments.length === 0) return;
-
-    for (const seg of route.segments) {
+    // 색(날짜)이 같은 선끼리는 테두리를 모두 아래에 둔다. 뒤에 오는 날(고른 날)은 테두리까지 통째로 위에 온다
+    const colors = [...new Set(route?.lines.map((l) => l.color))];
+    route?.lines.forEach((seg) => {
       const path = seg.points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
-      for (const style of lineStyles(seg.kind, routeColor)) {
-        const line = new kakao.maps.Polyline({ path, ...style });
+      for (const style of lineStyles(seg.kind, seg.color, scale)) {
+        const line = new kakao.maps.Polyline({ path, ...style, zIndex: colors.indexOf(seg.color) * 4 + style.zIndex });
         line.setMap(map);
         linesRef.current.push(line);
       }
-    }
+    });
+  }, [mapReady, route, scale]);
 
+  // 방향 화살표: 화면 안의 것만, 확대 단계에 맞춘 크기로
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map) return;
+    arrowsRef.current.forEach((a) => a.setMap(null));
+    arrowsRef.current = [];
+    if (!route || !showArrows || !view) return;
+    for (const arrow of routeArrows(route.lines, view.mpp, view.bounds)) {
+      const overlay = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(arrow.point.lat, arrow.point.lng),
+        content: arrowElement(scale.arrow, arrow.angle, arrow.color),
+        xAnchor: 0.5,
+        yAnchor: 0.5,
+        zIndex: 1,
+      });
+      overlay.setMap(map);
+      arrowsRef.current.push(overlay);
+    }
+  }, [mapReady, route, showArrows, view, scale.arrow]);
+
+  // 지도를 맞춘다: 동선의 범위가 바뀔 때만 (고른 날만 바꿀 때는 보던 위치를 지킨다)
+  const fittedRef = useRef("");
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    if (!route || route.lines.length === 0) {
+      fittedRef.current = "";
+      return;
+    }
+    if (fittedRef.current === route.fitKey) return;
+    fittedRef.current = route.fitKey;
     fitTo(map, route.points);
-  }, [mapReady, route, routeColor]);
+  }, [mapReady, route]);
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
