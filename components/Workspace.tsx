@@ -561,7 +561,7 @@ export default function Workspace() {
       </header>
 
       <div className="no-print flex min-h-0 flex-1 flex-col gap-3 pt-3 md:flex-row">
-        <aside className="w-full overflow-y-auto p-4 pl-6 md:w-[26rem]">
+        <aside data-testid="panel" className="w-full overflow-y-auto p-4 pl-6 md:w-[26rem]">
           <section aria-labelledby="sec-upload" className="mb-6">
             <h2 id="sec-upload" className="mb-2 font-semibold">① 목록 올리기</h2>
             <UploadPanel
@@ -684,7 +684,7 @@ export default function Workspace() {
         </main>
       </div>
 
-      <section aria-labelledby="sec-result" className="print-area panel-result mt-3 max-h-[40vh] overflow-y-auto p-5">
+      <section data-testid="result" aria-labelledby="sec-result" className="print-area panel-result mt-3 max-h-[40vh] overflow-y-auto p-5">
         <h2 id="sec-result" className="mb-2 font-semibold">④ 결과</h2>
         {routing ? (
           <p className="text-sm" aria-live="polite">길을 찾아 가장 짧은 순서를 계산하는 중이에요…</p>

@@ -97,6 +97,7 @@ export default function UploadPanel({
         <label htmlFor="paste-addresses" className="text-sm font-medium">주소 직접 붙여넣기</label>
         <textarea
           id="paste-addresses"
+          data-testid="paste-input"
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
           rows={4}
@@ -107,6 +108,7 @@ export default function UploadPanel({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            data-testid="paste-add"
             onClick={addPasted}
             disabled={disabled || pasteText.trim() === ""}
             className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"

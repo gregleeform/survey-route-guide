@@ -207,7 +207,7 @@ export default function ResultPanel({
       )}
       {parcelCount > 0 && (
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <p className="text-base font-semibold">
+        <p data-testid="route-total" className="text-base font-semibold">
           총 {formatDuration(plan.totalMinutes)}
           <span className="ml-2 text-xs font-normal text-zinc-500">
             (이동 {formatDuration(plan.travelMinutes)} + 조사 {formatDuration(plan.inspectMinutes)})
@@ -317,6 +317,7 @@ export default function ResultPanel({
               {rows.map((row) => (
                 <tr
                   key={row.key}
+                  data-testid="route-row"
                   className={`border-b border-zinc-200 align-top dark:border-zinc-800 ${
                     row.order > 0 && dragOver === row.order - 1 && dragFrom !== null && dragFrom !== row.order - 1 ? "bg-blue-50 dark:bg-blue-950/30" : ""
                   }`}
@@ -411,7 +412,7 @@ export default function ResultPanel({
                   )}
                   <td className="space-x-1 py-1 pr-2">
                     {row.arrival?.roadEndWalk && (
-                      <span className="rounded bg-orange-100 px-1 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
+                      <span data-testid="badge-road-end" className="rounded bg-orange-100 px-1 text-orange-800 dark:bg-orange-900 dark:text-orange-200">
                         도로 끝에서 도보 이동 필요
                         {row.arrival.roadEndMeters !== undefined && ` (약 ${row.arrival.roadEndMeters}m)`}
                       </span>
@@ -420,7 +421,7 @@ export default function ResultPanel({
                       <span className="rounded bg-sky-100 px-1 text-sky-800 dark:bg-sky-900 dark:text-sky-200">도보 구간</span>
                     )}
                     {row.leg?.estimated && (
-                      <span className="rounded bg-amber-100 px-1 text-amber-800 dark:bg-amber-900 dark:text-amber-200">추정값</span>
+                      <span data-testid="badge-estimated" className="rounded bg-amber-100 px-1 text-amber-800 dark:bg-amber-900 dark:text-amber-200">추정값</span>
                     )}
                   </td>
                   {row.order === 0 ? (

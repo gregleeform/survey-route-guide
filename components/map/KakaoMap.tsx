@@ -295,10 +295,10 @@ export default function KakaoMap({
         onError={() => setError("지도를 불러오지 못했어요. 인터넷 연결과 카카오 사이트 주소 설정을 확인해 주세요.")}
       />
       {error ? (
-        <div role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-600">{error}</div>
+        <div data-testid="map-error" role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-600">{error}</div>
       ) : (
         <div className="relative h-full w-full">
-          <div ref={ref} className="h-full w-full" aria-label="지도" />
+          <div ref={ref} data-testid="map-box" className="h-full w-full" aria-label="지도" />
           <div className="absolute right-3 top-3 z-10 flex overflow-hidden rounded border border-zinc-300 bg-white text-xs shadow">
             {([false, true] as const).map((isSky) => (
               <button

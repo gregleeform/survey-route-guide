@@ -45,6 +45,7 @@ export default function ExportButton({
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
+        data-testid="export-excel"
         onClick={onClick}
         disabled={busy || (plan.orderIds.length === 0 && excluded.length === 0)}
         className="rounded border border-zinc-400 px-3 py-1 text-xs font-medium disabled:opacity-50"

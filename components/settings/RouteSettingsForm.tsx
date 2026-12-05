@@ -110,6 +110,7 @@ export default function RouteSettingsForm({
         <div className="flex gap-1">
           <input
             id="origin-address"
+            data-testid="origin-input"
             type="text"
             value={origin.address}
             onChange={(e) => onOriginAddressChange(e.target.value)}
@@ -122,11 +123,11 @@ export default function RouteSettingsForm({
             placeholder="예: 서울 중구 세종대로 110"
             className={inputClass}
           />
-          <button type="button" onClick={onFindOrigin} disabled={searching || origin.address.trim() === ""} className={`${smallButton} mt-1 shrink-0`}>
+          <button type="button" data-testid="origin-find" onClick={onFindOrigin} disabled={searching || origin.address.trim() === ""} className={`${smallButton} mt-1 shrink-0`}>
             {searching ? "찾는 중…" : "위치 찾기"}
           </button>
         </div>
-        {origin.status === "found" && <p className="mt-1 text-xs text-green-700 dark:text-green-400">출발지 위치를 정했어요. (지도의 빨간 마커)</p>}
+        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-700 dark:text-green-400">출발지 위치를 정했어요. (지도의 빨간 마커)</p>}
         {(origin.status === "notFound" || origin.status === "error") && (
           <p role="alert" className="mt-1 text-xs text-red-600">{origin.message}</p>
         )}
@@ -230,6 +231,7 @@ export default function RouteSettingsForm({
       <div>
         <button
           type="submit"
+          data-testid="route-submit"
           disabled={selectedCount === 0 || busy}
           className="w-full rounded bg-blue-600 py-2 font-medium text-white disabled:opacity-50"
         >

@@ -34,13 +34,13 @@ export default function ParcelList({
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm">
-          위치를 찾은 필지 <strong>{located.length}곳</strong>
+          위치를 찾은 필지 <strong data-testid="located-count">{located.length}곳</strong>
           <span className="ml-2" aria-live="polite">
-            · 선택 <strong>{selectedIds.length}/{MAX_PARCELS_PER_ROUTE}</strong>
+            · 선택 <strong data-testid="selected-count">{selectedIds.length}/{MAX_PARCELS_PER_ROUTE}</strong>
           </span>
         </p>
         <div className="flex shrink-0 gap-1 text-xs">
-          <button type="button" onClick={onSelectAll} disabled={located.length === 0} className="rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50">
+          <button type="button" data-testid="select-all" onClick={onSelectAll} disabled={located.length === 0} className="rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50">
             전체선택
           </button>
           <button type="button" onClick={onClearSelection} disabled={selectedIds.length === 0} className="rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50">

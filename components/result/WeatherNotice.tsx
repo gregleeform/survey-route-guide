@@ -14,7 +14,7 @@ function shortDate(date: string): string {
 // Design Ref: §7.3 ④ 결과 — 결과 화면 위쪽에 조사 예정일의 날씨·기온·강수 확률 (nice). 가져오지 못해도 동선 계산은 그대로 진행한다.
 export default function WeatherNotice({ weather, date, mode }: { weather: WeatherState; date: string; mode: TravelMode }) {
   if (weather.status === "loading") {
-    return <p className="text-xs text-zinc-500">날씨를 확인하는 중이에요…</p>;
+    return <p data-testid="weather-loading" className="text-xs text-zinc-500">날씨를 확인하는 중이에요…</p>;
   }
   if (weather.forecasts === null) {
     return <p className="text-xs text-zinc-500">날씨 정보를 가져오지 못했어요. 동선 계산에는 영향이 없어요.</p>;

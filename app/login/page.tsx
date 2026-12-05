@@ -63,6 +63,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-2">
               <input
                 id="access-code"
+                data-testid="access-code"
                 type="password"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -70,7 +71,7 @@ export default function LoginPage() {
                 autoComplete="off"
                 className="min-w-0 flex-1 border border-[var(--nav-rule)] bg-white px-4 py-3 text-base"
               />
-              <button type="submit" disabled={busy || code.length === 0} className="pill-ink shrink-0 disabled:opacity-50">
+              <button type="submit" data-testid="login-submit" disabled={busy || code.length === 0} className="pill-ink shrink-0 disabled:opacity-50">
                 {busy ? "확인 중…" : "입장하기"}
                 <span className="arrow-dot" style={{ background: "#fff", color: "var(--ink)" }} aria-hidden="true">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
