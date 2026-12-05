@@ -67,6 +67,26 @@ export function useLabelDrag({
     if (!enabled || !box || !layer) return;
     let press: Press | null = null;
     let timers: ReturnType<typeof setTimeout>[] = [];
+    /** 뒤집히거나 제자리로 돌아가는 중인 라벨 묶음 */
+    const moving = new Set<string[]>();
+    /** 지도에 알릴 상태는 늘 지금의 손짓과 움직임에서 다시 계산한다: 앞 움직임의 뒷정리가 새 끌기를 풀지 않게.
+     *  마우스는 라벨 위에서 누르면 곧바로, 손가락은 집은 뒤에 지도 끌기를 멈춘다 */
+    function sync() {
+      const held = press && (press.dragging || !press.finger) ? press.label.id : null;
+      callbacks.current.onDragState(held, [...[...moving].flat(), ...(press?.dragging ? [press.label.id] : [])]);
+    }
+    /** ids를 숨긴 채 ms 동안 움직인 뒤 done */
+    function animate(ids: string[], ms: number, done: () => void) {
+      moving.add(ids);
+      sync();
+      timers.push(
+        setTimeout(() => {
+          done();
+          moving.delete(ids);
+          sync();
+        }, ms),
+      );
+    }
 
     const local = (e: PointerEvent): Point => {
       const r = box.getBoundingClientRect();
@@ -94,7 +114,7 @@ export function useLabelDrag({
     function lift(p: Press, at: Point) {
       p.dragging = true;
       if (p.finger) navigator.vibrate?.(25);
-      callbacks.current.onDragState(p.label.id, [p.label.id]);
+      sync();
       p.ghost = sprite(layer!, artOf(p.label), p.label.center, { filter: "drop-shadow(0 5px 5px rgba(0,0,0,.35))" });
       follow(p, at);
     }
@@ -105,8 +125,7 @@ export function useLabelDrag({
         { at: a.center, from: a, to: { ...a, text: b.text, color: b.color } },
         { at: b.center, from: b, to: { ...b, text: a.text, color: a.color } },
       ];
-      callbacks.current.onDragState(null, [a.id, b.id]);
-      for (const side of sides) {
+      const images = sides.map((side) => {
         const img = sprite(layer!, artOf(side.from), side.at, {});
         const base = img.style.transform;
         const half = { duration: DRAG.flipMs / 2, fill: "forwards" as const, easing: "ease-in-out" };
@@ -114,9 +133,9 @@ export function useLabelDrag({
           img.src = artOf(side.to).src;
           img.animate([{ transform: `${base} scale(1.15,0.05)` }, { transform: `${base} scale(1,1)` }], half);
         };
-        timers.push(setTimeout(() => img.remove(), DRAG.flipMs));
-      }
-      timers.push(setTimeout(() => callbacks.current.onDragState(null, []), DRAG.flipMs));
+        return img;
+      });
+      animate([a.id, b.id], DRAG.flipMs, () => images.forEach((img) => img.remove()));
     }
 
     function finish(cancelled: boolean) {
@@ -125,7 +144,7 @@ export function useLabelDrag({
       if (!p) return;
       clearTimeout(p.hold);
       if (!p.dragging) {
-        callbacks.current.onDragState(null, []);
+        sync();
         return;
       }
       p.halo?.remove();
@@ -139,12 +158,7 @@ export function useLabelDrag({
       const ghost = p.ghost!;
       ghost.style.transition = `transform ${DRAG.returnMs}ms ease-out`;
       place(ghost, p.label.center);
-      timers.push(
-        setTimeout(() => {
-          ghost.remove();
-          callbacks.current.onDragState(null, []);
-        }, DRAG.returnMs),
-      );
+      animate([p.label.id], DRAG.returnMs, () => ghost.remove());
     }
 
     function down(e: PointerEvent) {
@@ -159,9 +173,9 @@ export function useLabelDrag({
       if (!label) return;
       const p: Press = { pointer: e.pointerId, label, start: at, finger, dragging: false, target: null };
       press = p;
-      // 마우스는 라벨 위에서 누르면 곧바로 지도 끌기를 멈춘다. 손가락은 꾹 누르기 전까지 지도를 움직일 수 있다
+      // 손가락은 꾹 누르기 전까지 지도를 움직일 수 있다
       if (finger) p.hold = setTimeout(() => lift(p, p.start), DRAG.holdMs);
-      else callbacks.current.onDragState(label.id, []);
+      sync();
     }
     function move(e: PointerEvent) {
       const p = press;
@@ -192,8 +206,9 @@ export function useLabelDrag({
       finish(true);
       timers.forEach(clearTimeout);
       timers = [];
+      moving.clear();
       layer.replaceChildren();
-      callbacks.current.onDragState(null, []);
+      sync();
       box.removeEventListener("pointerdown", down, true);
       window.removeEventListener("pointermove", move, true);
       window.removeEventListener("pointerup", up, true);

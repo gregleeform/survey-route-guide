@@ -580,12 +580,35 @@ async function dragSteps({ page, context, check, touch }) {
   const count = (r, day) => Object.keys(r.labels).filter((k) => k.startsWith(day)).length;
   check(swapped(missed, across, "1-3", "2-1") && count(across, "1-") === 18 && count(across, "2-") === 2, "다른 날의 번호와도 교환하고 날마다 필지 수는 그대로", `1일차 ${count(across, "1-")} · 2일차 ${count(across, "2-")}`);
 
+  if (!touch) {
+    // 숫자가 뒤집히는 동안(0.36초) 다른 번호를 바로 집어도, 앞 교환의 뒷정리가 새 끌기를 풀지 않는다
+    const held = await read();
+    const [from, to, next] = [held.labels["1-8"], held.labels["1-9"], held.labels["1-11"]];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(next.x, next.y);
+    await page.mouse.down();
+    await page.mouse.move(next.x + 30, next.y + 30, { steps: 3 });
+    await page.waitForTimeout(700);
+    const during = await read();
+    await page.mouse.move(next.x + 120, next.y + 90, { steps: 5 });
+    await page.waitForTimeout(300);
+    const dragged = await read();
+    await page.mouse.move(next.x, next.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    check(!during.labels["1-11"] && dragged.origin === held.origin, "뒤집히는 동안 바로 다시 끌어도 끌기가 풀리지 않음", `집은 번호 ${during.labels["1-11"] ? "다시 나타남" : "숨은 채"} · 출발지 ${held.origin} → ${dragged.origin}`);
+  }
+
   // 짧게 누르기만 하면 결과는 그대로다
-  const tap = across.labels["1-5"];
+  const still = await read();
+  const tap = still.labels["1-5"];
   if (touch) await page.touchscreen.tap(tap.x, tap.y);
   else await page.mouse.click(tap.x, tap.y);
   await page.waitForTimeout(700);
-  check((await id("route-total").count()) === 1 && same(across, await read()), "번호를 짧게 눌러도 결과는 그대로");
+  check((await id("route-total").count()) === 1 && same(still, await read()), "번호를 짧게 눌러도 결과는 그대로");
 
   if (touch) {
     // 꾹 누르기 전에 움직이면 지도가 움직인다

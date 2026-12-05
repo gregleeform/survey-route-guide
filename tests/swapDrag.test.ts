@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, splitResult, swapResult, type CheckingResult } from "@/lib/core/legMemory";
 import { daysDrawing } from "@/lib/core/mapDrawing";
 import { dropTarget, labelUnder, type LabelHit } from "@/lib/core/mapDrag";
-import { planRoute, repricePlan, swapInOrder, type LegActual } from "@/lib/core/route";
+import { planRoute, repricePlan, splitPlanByDay, swapInOrder, type LegActual } from "@/lib/core/route";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
 describe("swapInOrder — 두 자리만 맞바꾼다", () => {
@@ -108,5 +108,17 @@ describe("놓는 자리 판정 (화면 px)", () => {
     expect(labelUnder({ x: 100, y: 55 }, hits, false)).toBeNull();
     expect(labelUnder({ x: 100, y: 55 }, hits, true)?.id).toBe("a");
     expect(labelUnder({ x: 150, y: 150 }, hits, true)).toBeNull();
+  });
+});
+
+describe("새 구간 없이 순서만 바뀌는 교환 (PR #18 리뷰)", () => {
+  it("한 곳씩인 두 날을 맞바꾸면 모든 구간을 이미 알아도 바뀐다", () => {
+    const base = make(2);
+    const days = splitPlanByDay(base.settings, base.plan, base.parcels, 1);
+    const split = answered({ ...base, days: days.map((d) => ({ ...d.plan, legs: d.plan.legs.map((l) => (l.estimated ? { ...l, pending: true } : l)) })), memory: { ...base.memory, failed: new Set() } });
+    const [a, b] = [split.days![0].orderIds[0], split.days![1].orderIds[0]];
+    const after = swapResult(split, a, b);
+    expect(after.days!.map((d) => d.orderIds)).toEqual([[b], [a]]);
+    expect(pendingLegCount(after)).toBe(0);
   });
 });

@@ -75,8 +75,10 @@ function retry(memory: LegMemory, legs: readonly Leg[]): LegMemory {
 
 /** 바꾼 계획들(일차 번호별. 나누지 않았으면 0)을 결과에 넣고, 새 구간을 확인 중으로 둔다 */
 function replacePlans<T extends CheckingResult>(result: T, changed: ReadonlyMap<number, DayPlan>): T {
+  const plans = plansOf(result);
+  // 새 구간이 없어도 순서가 바뀐 계획은 넣는다
+  if ([...changed].every(([day, next]) => next.plan === plans[day])) return result;
   const fresh = [...changed.values()].flatMap((d) => d.freshLegIndexes.map((i) => d.plan.legs[i]));
-  if (fresh.length === 0) return result;
   const memory = retry(result.memory, fresh);
   const put = (plan: RoutePlan, day: number) => {
     const next = changed.get(day);
