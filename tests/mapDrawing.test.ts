@@ -74,7 +74,7 @@ describe("routeDrawing — 지도에 그릴 경로", () => {
     );
     const d = routeDrawing(s, priced, four);
     const walks = d.segments.filter((x) => x.kind === "walk");
-    expect(walks).toEqual([{ kind: "walk", points: [roadEnd(priced.legs[1].to), coordOf(priced.legs[1].to)] }]);
+    expect(walks).toEqual([{ kind: "walk", points: [roadEnd(priced.legs[1].to), coordOf(priced.legs[1].to)], leg: 1 }]);
     expect(d.segments).toHaveLength(plan.legs.length + 1);
   });
 

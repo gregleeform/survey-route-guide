@@ -2,6 +2,7 @@
 // 지도 SDK를 모르는 순수 계산이다(위경도와 숫자만 주고받는다). 카카오 지도 코드는 이 결과를 그리기만 한다.
 
 import { legPoints, type RoutePlan } from "./route";
+import { stepInfo } from "./stepView";
 import type { Coord, Parcel, RouteSettings, TravelMode } from "./types";
 
 export type DrawnLine = {
@@ -11,7 +12,8 @@ export type DrawnLine = {
 };
 
 export type RouteDrawing = {
-  segments: DrawnLine[];
+  /** leg: 이 선이 속한 구간 번호 */
+  segments: (DrawnLine & { leg: number })[];
   /** 필지 id → 방문 순번 (1부터) */
   order: Record<string, number>;
   /** 지도를 맞출 범위: 방문하는 지점과 경로가 지나는 곳 */
@@ -61,13 +63,13 @@ export function thinPath(path: readonly Coord[], toleranceMeters: number = PATH_
 
 export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[]): RouteDrawing {
   const stops = legPoints(settings, plan, parcels);
-  const segments = plan.legs.flatMap((leg, i): DrawnLine[] => {
+  const segments = plan.legs.flatMap((leg, i): RouteDrawing["segments"] => {
     const direct = [stops[i], stops[i + 1]];
-    if (leg.estimated) return [{ kind: leg.pending ? "pending" : "estimated", points: direct }];
-    const line: DrawnLine = { kind: "road", points: leg.path ?? direct };
+    if (leg.estimated) return [{ kind: leg.pending ? "pending" : "estimated", points: direct, leg: i }];
+    const line = { kind: "road" as const, points: leg.path ?? direct, leg: i };
     // 차가 필지까지 못 가는 경우: 경로의 마지막 점이 도로 끝이다. 거기서 필지까지는 걷는 선으로 따로 그린다
     const roadEnd = leg.path?.at(-1);
-    return leg.roadEndWalk && leg.to !== "origin" && roadEnd ? [line, { kind: "walk", points: [roadEnd, stops[i + 1]] }] : [line];
+    return leg.roadEndWalk && leg.to !== "origin" && roadEnd ? [line, { kind: "walk" as const, points: [roadEnd, stops[i + 1]], leg: i }] : [line];
   });
   const order: Record<string, number> = {};
   plan.orderIds.forEach((id, i) => {
@@ -110,13 +112,21 @@ export function mapScale(metersPerPixel: number): MapScale {
 
 // ── 날짜별 그리기 ──────────────────────────────────────────────────────
 
-export type MapLine = DrawnLine & { color: string };
+/** fade: 구간 하나씩 보기에서 지난(done) · 남은(next) 구간 */
+export type MapLine = DrawnLine & { color: string; fade?: "done" | "next" };
+
+/** 차 세우는 곳: 필지 id, 도로 끝 좌표, 필지까지의 거리(m, 알 때만) */
+export type Parking = { id: string; coord: Coord; meters?: number };
 
 export type DaysDrawing = {
   /** 그리는 순서대로: 뒤의 선이 위에 온다 */
   lines: MapLine[];
   /** 필지 id → 마커에 적을 글(순번, 나눴으면 일차-순번)과 색 */
-  labels: Record<string, { text: string; color: string }>;
+  labels: Record<string, { text: string; color: string; faded?: boolean }>;
+  /** 보이는 날의 차 세우는 곳 */
+  parking: Parking[];
+  /** 날짜별 필지 위치 (나눴을 때 구역을 그린다) */
+  zones: { color: string; points: Coord[] }[];
   /** 꺼 둔 날의 필지 id (마커를 숨긴다) */
   hiddenIds: string[];
   /** 지도를 맞출 범위 */
@@ -133,26 +143,46 @@ export function daysDrawing(
   settings: RouteSettings,
   plans: readonly RoutePlan[],
   parcels: readonly Parcel[],
-  options: { color: string; topDay: number; hiddenDays: readonly number[] },
+  options: { color: string; topDay: number; hiddenDays: readonly number[]; step?: { day: number; index: number } | null },
 ): DaysDrawing {
   const split = plans.length > 1;
+  const { step } = options;
+  const info = step ? stepInfo(settings, plans[step.day], parcels, step.index) : null;
+  const coordOf = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
   const days = plans.map((plan, day) => ({
     day,
     plan,
     color: split ? DAY_COLORS[day % DAY_COLORS.length] : options.color,
-    hidden: options.hiddenDays.includes(day),
+    // 구간 하나씩 보기에서는 그날만 그린다
+    hidden: info ? day !== step!.day : options.hiddenDays.includes(day),
     drawing: routeDrawing(settings, plan, parcels),
   }));
   const shown = days.filter((d) => !d.hidden);
   const ordered = [...shown].sort((a, b) => Number(a.day === options.topDay) - Number(b.day === options.topDay));
-  const lines = ordered.flatMap((d) => d.drawing.segments.map((s): MapLine => ({ ...s, color: d.color })));
+  const lines = ordered.flatMap((d) =>
+    d.drawing.segments.map((s): MapLine => {
+      const fade = info && s.leg !== step!.index ? (s.leg < step!.index ? "done" : "next") : undefined;
+      return { kind: s.kind, points: s.points, color: d.color, ...(fade ? { fade } : {}) };
+    }),
+  );
+  // 지금 구간을 맨 위에 그린다
+  if (info) lines.sort((a, b) => Number(!a.fade) - Number(!b.fade));
   const labels: DaysDrawing["labels"] = {};
-  shown.forEach((d) => d.plan.orderIds.forEach((id, i) => (labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color })));
-  const points = shown.length > 0 ? shown.flatMap((d) => d.drawing.points) : [settings.origin.coord];
-  // 보이는 필지와 출발지가 같으면 같은 값: 순서를 바꿔 경로 모양이 달라져도 보던 위치를 지킨다
+  shown.forEach((d) =>
+    d.plan.orderIds.forEach((id, i) => {
+      const faded = info ? i + 1 !== info.toOrder && i + 1 !== info.fromOrder : undefined;
+      labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color, ...(faded === undefined ? {} : { faded }) };
+    }),
+  );
+  const parking = shown.flatMap((d) =>
+    d.plan.legs.flatMap((l): Parking[] => (l.roadEndWalk && l.to !== "origin" && l.roadEndCoord ? [{ id: l.to, coord: l.roadEndCoord, ...(l.roadEndMeters !== undefined ? { meters: l.roadEndMeters } : {}) }] : [])),
+  );
+  const zones = split ? shown.map((d) => ({ color: d.color, points: d.plan.orderIds.flatMap((id) => coordOf.get(id) ?? []) })) : [];
+  const points = info ? info.focus : shown.length > 0 ? shown.flatMap((d) => d.drawing.points) : [settings.origin.coord];
+  // 보이는 필지와 출발지가 같으면 같은 값: 순서를 바꿔 경로 모양이 달라져도 보던 위치를 지킨다. 구간 보기에서는 구간마다 다르다
   const { lat, lng } = settings.origin.coord;
-  const fitKey = `${lat},${lng}:${shown.flatMap((d) => d.plan.orderIds).sort().join()}`;
-  return { lines, labels, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
+  const fitKey = info ? `step:${step!.day}:${step!.index}:${info.from.name}>${info.to.name}` : `${lat},${lng}:${shown.flatMap((d) => d.plan.orderIds).sort().join()}`;
+  return { lines, labels, parking, zones, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
 }
 
 // ── 범례 ────────────────────────────────────────────────────────────────

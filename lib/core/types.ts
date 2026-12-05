@@ -64,6 +64,8 @@ export type Leg = {
   roadEndWalk: boolean; // "도로 끝에서 도보 이동 필요" (이 구간의 도착지 필지에 해당)
   /** 도로 끝에서 필지까지의 거리(미터). 모르면 없음 */
   roadEndMeters?: number;
+  /** 도로 끝(차 세우는 곳)의 좌표. 도착지가 걸어야 하는 필지이고 위치를 알 때만 */
+  roadEndCoord?: Coord;
   path?: Coord[];
 };
 

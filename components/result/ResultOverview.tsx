@@ -26,6 +26,8 @@ export default function ResultOverview({
   hiddenDays,
   onShowDay,
   legend,
+  zonesShown,
+  parkingShown,
   showArrows,
   onShowArrows,
   onSplit,
@@ -51,6 +53,9 @@ export default function ResultOverview({
   onShowDay: (index: number, shown: boolean) => void;
   /** 지도에 그린 선 모양 */
   legend: LegendItem[];
+  /** 지도에 날짜 구역 · 차 세우는 곳을 그렸는지 */
+  zonesShown: boolean;
+  parkingShown: boolean;
   showArrows: boolean;
   onShowArrows: (shown: boolean) => void;
   onSplit: () => void;
@@ -178,7 +183,7 @@ export default function ResultOverview({
 
           <section className="card">
             <h2 className="section-title">지도 표시</h2>
-            <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} />
+            <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} zones={zonesShown} parking={parkingShown} />
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
               진행 방향 화살표

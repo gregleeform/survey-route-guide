@@ -88,6 +88,7 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
   const km = given ? given.km : (fallback as { km: number[][] }).km;
   const isEstimated = (a: number, b: number) => (given ? given.estimated[a][b] : true);
   const roadEndMetersOf = new Map((given?.roadEnds ?? []).map((r) => [r.index, r.meters]));
+  const roadEndCoordOf = new Map((given?.roadEnds ?? []).map((r) => [r.index, r.coord]));
   const noRoad = new Set(given?.noRoad ?? []);
 
   const { order, exact } = solveOrder(minutesMatrix, settings.endMode);
@@ -107,7 +108,7 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
       walkFallback: false,
       // 도착지가 도로에서 먼 필지면 "도로 끝에서 도보 이동 필요" (출발지로 돌아오는 구간은 해당 없음)
       roadEndWalk: b !== 0 && (roadEndMetersOf.has(b) || noRoad.has(b)),
-      ...(b !== 0 && roadEndMetersOf.has(b) ? { roadEndMeters: roadEndMetersOf.get(b) } : {}),
+      ...(b !== 0 && roadEndMetersOf.has(b) ? { roadEndMeters: roadEndMetersOf.get(b), roadEndCoord: roadEndCoordOf.get(b) } : {}),
     });
   }
 
@@ -224,6 +225,9 @@ export function priceLeg(leg: Leg, actual: LegActual): Leg {
     ...(walkFromRoadEnd ? { roadEndMeters: Math.round(gap as number) } : {}),
   };
   delete priced.pending;
+  // 걸어야 하는 필지의 도로 끝: 시간표에서 받은 것이 없으면 길찾기가 끝난 곳(경로의 마지막 점)
+  const end = actual.path?.at(-1);
+  if (priced.roadEndWalk && priced.to !== "origin" && !priced.roadEndCoord && end) priced.roadEndCoord = end;
   return priced;
 }
 
@@ -293,6 +297,7 @@ function planFromOrder(
       walkFallback: false,
       roadEndWalk: !!road,
       ...(road?.roadEndMeters !== undefined ? { roadEndMeters: road.roadEndMeters } : {}),
+      ...(road?.roadEndCoord ? { roadEndCoord: road.roadEndCoord } : {}),
     });
     freshLegIndexes.push(i);
   }

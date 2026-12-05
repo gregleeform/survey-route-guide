@@ -448,6 +448,7 @@ type Leg = {
   roadEndWalk: boolean;              // "도로 끝에서 도보 이동 필요"
   roadEndMeters?: number;            // 도로 끝에서 필지까지(m)
   pending?: boolean;                     // 순서를 바꾼 뒤 길찾기로 확인 중 (그동안 값은 추정값)
+  roadEndCoord?: { lat: number; lng: number }; // 도로 끝(차 세우는 곳), 알 때만
   path?: { lat: number; lng: number }[];  // 자차: 길찾기가 준 도로 좌표(솎은 것, 8.7). 추정값 구간 · 도보 · 대중교통에는 없다
 };
 
@@ -484,6 +485,9 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 - **번호 라벨 자리:** `lib/core/mapLabels.ts`의 `spreadLabels`가 화면 좌표(px)로 정한다. 위경도 ↔ 화면 좌표는 지도 쪽에서 바꾼다(카카오 지도는 위경도에 대해 조금 기울어 있어 순수 함수에서 어림하면 가장자리가 어긋난다). 혼자면 실제 위치 바로 위(꼬리 10px), 겹치면 가까운 자리부터(최대 150px, 12방향) 빈 곳으로 옮긴다. 몰린 것부터 잡고, 다른 필지의 점 · 출발지 마커 · 지도/스카이뷰 단추를 피하며, 화면에 보이는 필지의 라벨은 지도 안에 둔다. 지도를 끌거나 확대해 보이는 범위가 바뀔 때마다 다시 정한다. 라벨 · 점은 마커, 잇는 선은 2px 선(흰 테두리)으로 그린다.
 - **방향 화살표:** `arrowsAlong`이 길찾기 구간에만 화면 거리 90px 간격으로 위치와 각도를 구한다(48px보다 짧은 구간은 건너뜀). 지도는 보이는 범위 안의 것만 HTML 겹침(`CustomOverlay`)으로 그리고, 움직임이 멈출 때마다 다시 계산한다. 카카오 `Polyline`의 `endArrow`는 선 끝에만 붙어 쓰지 않는다.
 - **지도 보기:** `lib/core/mapFocus.ts`의 `dimPolygons`가 우리나라를 덮는 사각형에서 경로 띠(화면 32px)와 지점 둘레를 뺀 면(고리 배열)을 돌려준다. `polygon-clipping`으로 둘씩 짝지어 합치고 뺀다. 좌표는 1m로 맞추고 띠를 만들기 전에 경로를 화면 8px 오차로 솎는다. 합치기에 실패하면 구멍 없이 전체를 흐리게 한다. 지도는 확대 단계나 동선이 바뀔 때만 다시 만들고, 흰색 58%의 `Polygon`(zIndex 0)으로 그린다.
+- **날짜 구역:** `dayZone`이 필지마다의 둘레(화면 28px) 점을 감싸는 볼록 껍질을 구한다. 면 7% · 얇은 점선. 볼록 껍질이라 ㄷ자로 흩어진 날은 실제보다 넓게 칠해진다.
+- **차 세우는 곳:** 도로 끝 좌표는 구간의 `roadEndCoord` 하나를 쓴다(시간표 단계의 좌표, 없으면 길찾기 경로의 마지막 점. 순서 바꾸기 · 나누기에서 이어받는다). `daysDrawing`의 `parking`을 HTML 겹침으로 그린다.
+- **구간 하나씩 보기:** `stepInfo`(`lib/core/stepView.ts`)가 보일 글과 맞출 점을 정하고, `daysDrawing`에 `step`을 주면 그날만 그리며 지난 · 남은 구간에 `fade`, 두 끝이 아닌 번호에 `faded`를 붙인다. 지도는 아래 띠만큼 여백을 더 두고 맞춘다.
 - **끌어 교환:** 판정과 움직임의 값은 `lib/core/mapDrag.ts`(누른 자리의 라벨, 받는 라벨, 시간 · 거리)에, 손짓은 `components/map/labelDrag.ts`에 둔다. 마우스는 4px 움직이면, 손가락은 0.4초 꾹 누르면 집고(그 전에 10px 넘게 움직이면 지도 움직이기), 받는 거리는 36px이다. 집은 라벨 · 받는 반응 · 뒤집히는 숫자는 지도 위에 겹친 HTML 그림이고, 끄는 동안 지도 끌기를 멈춘다. 교환은 `swapResult`가 같은 날 · 다른 날을 나눠 계산한다.
 - **도로 좌표 솎기:** 서버가 응답 전에 소수 6자리(약 0.1m)로 줄이고, 선 모양이 2m 넘게 달라지지 않는 점을 버린다(`thinPath`). 부산 시내 23구간(129km)에서 잰 응답: 그대로 131KB(gzip 37KB) → 46KB(gzip 9KB). 길찾기 호출은 늘지 않는다.
 
@@ -561,7 +565,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   ├── Workspace.tsx                # 메인 화면의 틀 · 상태 · 흐름 전부 (올리기 → 고르기 → 동선 → 결과)
 │   ├── StepNav.tsx                  # 단계 표시
 │   ├── LogoutButton.tsx
-│   ├── map/KakaoMap.tsx, MapLegend.tsx, markers.ts(마커 · 화살표 그림), labelDrag.ts(끌어 교환 손짓), LabelMenu.tsx(번호의 작은 창), ViewToggles.tsx(지도 보기 단추)
+│   ├── map/KakaoMap.tsx, MapLegend.tsx, markers.ts(마커 · 화살표 그림), labelDrag.ts(끌어 교환 손짓), LabelMenu.tsx(번호의 작은 창), ViewToggles.tsx(지도 보기 단추), StepBand.tsx(구간 보기 띠)
 │   ├── upload/UploadPanel.tsx
 │   ├── parcels/ParcelList.tsx, NeedsCheckList.tsx
 │   ├── groups/GroupPanel.tsx        # (nice) 필지 묶음
@@ -574,7 +578,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   │   ├── fallback.ts              # 추정 시간표
 │   │   ├── tsp.ts                   # 순서 계산 엔진
 │   │   ├── route.ts                 # 동선 만들기·다시 계산·순서 바꾸기·여러 날 나누기
-│   │   ├── mapFocus.ts              # 지도 보기: 흐리게 면 (8.7)
+│   │   ├── mapFocus.ts, stepView.ts # 지도 보기: 흐리게 · 날짜 구역, 구간 하나씩 (8.7)
 │   │   ├── legMemory.ts             # 순서를 바꾼 뒤의 구간 기억 · 확인 중 (8.5)
 │   │   ├── roadEnd.ts               # 도로 끝 판정
 │   │   ├── mapDrawing.ts            # 지도에 그릴 선 · 라벨 글 · 화살표 · 확대 단계별 크기 · 경로 솎기 (8.7)
