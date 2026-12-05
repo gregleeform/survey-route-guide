@@ -46,8 +46,11 @@ declare global {
   }
 }
 
-// 서울시청 근처를 기본 중심으로
-const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
+// 필지·출발지가 없을 때 보여 줄 범위: 부산 전체(남서쪽 끝, 북동쪽 끝). 특정한 곳을 가리키지 않게 넓게 비춘다
+const DEFAULT_AREA = [
+  { lat: 34.99, lng: 128.79 },
+  { lat: 35.39, lng: 129.31 },
+];
 
 /** 마커 그림: 선택 안 됨(파랑) / 선택됨(초록 + 체크). 그림 파일 없이 SVG로 직접 만든다. */
 function pinSvg(color: string, checked: boolean): string {
@@ -79,7 +82,7 @@ function numberedSvg(n: number, color: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** 주어진 지점이 모두 보이게 지도를 맞춘다. 마커(높이 40px)가 가장자리에 걸리지 않게 여백을 둔다 */
+/** 주어진 지점이 모두 보이게 지도를 맞춘다. 마커(높이 40px)가 가장자리에 걸리지 않게 여백을 둔다 (처음 화면에는 마커가 없어 여백을 두지 않는다) */
 function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   const maps = window.kakao?.maps;
   if (!maps || points.length === 0) return;
@@ -91,7 +94,8 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   }
   const bounds = new maps.LatLngBounds();
   points.forEach((p) => bounds.extend(new maps.LatLng(p.lat, p.lng)));
-  map.setBounds(bounds, 56, 40, 40, 40);
+  const [top, side] = points === DEFAULT_AREA ? [0, 0] : [56, 40];
+  map.setBounds(bounds, top, side, side, side);
 }
 
 /** 경로선과 번호 마커 색: 이동 수단마다 다르게 */
@@ -168,9 +172,10 @@ export default function KakaoMap({
         origin: new kakao.maps.MarkerImage(originSvg(), size, opts),
       };
       mapRef.current = new kakao.maps.Map(ref.current, {
-        center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
-        level: 7,
+        center: new kakao.maps.LatLng((DEFAULT_AREA[0].lat + DEFAULT_AREA[1].lat) / 2, (DEFAULT_AREA[0].lng + DEFAULT_AREA[1].lng) / 2),
+        level: 10,
       });
+      fitTo(mapRef.current, DEFAULT_AREA);
       setMapReady(true);
     });
   }, [sdkLoaded]);
@@ -267,7 +272,8 @@ export default function KakaoMap({
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
   useEffect(() => {
-    shownRef.current = route?.points.length ? route.points : [...(origin ? [origin] : []), ...parcels.flatMap((p) => (p.coord ? [p.coord] : []))];
+    const markers = [...(origin ? [origin] : []), ...parcels.flatMap((p) => (p.coord ? [p.coord] : []))];
+    shownRef.current = route?.points.length ? route.points : markers.length ? markers : DEFAULT_AREA;
   }, [route, parcels, origin]);
   useEffect(() => {
     const el = ref.current;
