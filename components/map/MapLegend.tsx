@@ -7,6 +7,8 @@ export default function MapLegend({
   items,
   color,
   split,
+  zones,
+  parking,
 }: {
   /** 지도에 실제로 그린 선 모양 */
   items: LegendItem[];
@@ -14,6 +16,8 @@ export default function MapLegend({
   color: string;
   /** 여러 날로 나눴는지 */
   split: boolean;
+  zones: boolean;
+  parking: boolean;
 }) {
   return (
     <div data-testid="legend" className="space-y-1 text-[13px]">
@@ -23,6 +27,20 @@ export default function MapLegend({
           {item.label}
         </p>
       ))}
+      {zones && (
+        <p className="flex items-center gap-2">
+          <span aria-hidden className="inline-block h-4 w-8 shrink-0 rounded-full border border-dashed" style={{ borderColor: color }} />
+          연한 면 = 그날 조사하는 곳
+        </p>
+      )}
+      {parking && (
+        <p className="flex items-center gap-2">
+          <span aria-hidden className="flex w-8 shrink-0 justify-center">
+            <span className="flex size-5 items-center justify-center rounded border-2 border-ink text-[11px] font-bold">P</span>
+          </span>
+          차 세우는 곳 (도로 끝)
+        </p>
+      )}
       <p className="text-xs text-muted">{split ? "마커의 1-3은 1일차 3번째 방문이에요." : "마커의 숫자는 방문 순서예요."} 검은 네모는 출발지예요.</p>
     </div>
   );

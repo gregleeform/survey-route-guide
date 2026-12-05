@@ -2,7 +2,7 @@
 // 길찾기 결과를 순서 번호가 아니라 "어느 필지 → 어느 필지" 쌍으로 기억한다. 결과가 늦게 와도 그 쌍이 지금 순서에 있으면 넣고, 없으면 기억만 한다.
 // 기억은 결과 하나(계산 번호)가 사는 동안만 화면 상태에 둔다.
 
-import { legPoints, moveAcrossDays, moveInOrder, PARCELS_PER_DAY, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, swapAcrossDays, swapInOrder, withLegs, type DayPlan, type LegActual, type RoutePlan } from "./route";
+import { legPoints, moveAcrossDays, moveInOrder, PARCELS_PER_DAY, priceLeg, reorderPlan, splitPlanByDay, swapAcrossDays, swapInOrder, withLegs, type DayPlan, type LegActual, type RoutePlan } from "./route";
 import type { Coord, Leg, Parcel, RouteSettings } from "./types";
 
 export type LegMemory = {
@@ -49,7 +49,8 @@ export function initialMemory(plan: RoutePlan, roadEnds: ReadonlyMap<string, Coo
   return {
     known: new Map(plan.legs.filter((l) => !l.estimated).map((l) => [legKey(l), l])),
     failed: new Set(plan.legs.filter((l) => l.estimated).map(legKey)),
-    roadEnds: new Map([...roadEndsFromPaths(plan), ...roadEnds]),
+    // 구간에 남은 도로 끝 좌표를 쓴다. roadEnds는 첫 조회가 실패해 구간에 좌표가 없을 때를 위한 시간표의 값이다
+    roadEnds: new Map([...plan.legs.flatMap((l) => (l.roadEndCoord ? [[l.to, l.roadEndCoord] as const] : [])), ...roadEnds]),
   };
 }
 
@@ -205,8 +206,7 @@ export function applyAnswers<T extends CheckingResult>(result: T, calc: number, 
     const leg = priceLeg(request.leg, actual);
     known.set(request.key, leg);
     failed.delete(request.key);
-    const end = leg.path?.at(-1);
-    if (leg.to !== "origin" && leg.roadEndWalk && end && !roadEnds.has(leg.to)) roadEnds.set(leg.to, end);
+    if (leg.roadEndCoord && !roadEnds.has(leg.to)) roadEnds.set(leg.to, leg.roadEndCoord);
   }
   const memory = { known, failed, roadEnds };
   return { ...result, memory, plan: fill(result.settings, result.plan, memory), days: result.days?.map((d) => fill(result.settings, d, memory)) ?? null };

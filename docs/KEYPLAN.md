@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 09(지도 단순화와 현장 보기) — 09-0 ~ 09-2 끝, 다음은 09-3.** 04는 끝(04-6만 뒤로 미룸). 앞으로의 순서: 04 → 09 → 10 → 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05). 끝난 것: 01 · 02 · 07 · 05 · 03-0 · 04. 배포: https://gil-jabi.vercel.app
+> **다음 플랜: 10(지도와 함께 인쇄).** 04 · 09는 끝(04-6만 뒤로 미룸). 앞으로의 순서: 04 → 09 → 10 → 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05). 끝난 것: 01 · 02 · 07 · 05 · 03-0 · 04 · 09. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -54,14 +54,15 @@
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
 | [07](plans/done/07-docs-restructure.md) | 문서 구조 정리 — 원작자 PRD · PLAN · DESIGN을 보관하고, 지금 쓰는 규칙 · 설계를 `docs/DESIGN.md` 하나로 | 정리 | 완료 | `docs/archive/original/` `docs/DESIGN.md` `CLAUDE.md` |
 | [08](plans/08-mode-compare-export.md) | 이동 수단 비교 · 지도 앱으로 보내기 (옛 05에서 옮김) | 기능 | 대기 (03 다음, 마지막) | `components/result/` `lib/core/` |
-| [09](plans/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 진행 중 (09-2까지 끝) | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
-| [10](plans/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 대기 (09 다음) | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
+| [09](plans/done/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 완료 | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
+| [10](plans/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 다음 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
 미룬 일 (건너뛰지 않는다):
 
 - **04-6 지적편집도 겹쳐보기:** 10까지 끝낸 뒤 할지 · 어떻게 할지 정한다(2026-12-06 사용자 결정). 하면 DESIGN 3장에 먼저 적는다
+- **작은 창을 키보드로 열기:** 지도의 번호는 마우스 · 터치로만 눌린다. 앞 · 뒤 순서는 순서표의 ▲▼로 되지만 다른 날로 옮기기는 키보드로 할 길이 없다(PR #21 리뷰). 지금은 두고 동료 피드백이 있으면 다시 본다(2026-12-06 사용자 결정)
 
 남은 작은 결정: 날씨 키(`DATA_GO_KR_SERVICE_KEY`)는 없이 진행하고 여유가 있을 때 다시 본다(2026-12-05 사용자 결정). 없어도 동선은 그대로이고 날씨 자리에 '가져오지 못했어요' 한 줄이 뜬다. 받으면 Vercel 환경 변수에 더하고 다시 배포한다.
 

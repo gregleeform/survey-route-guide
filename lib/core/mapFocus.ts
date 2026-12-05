@@ -84,5 +84,31 @@ export function dimPolygons(paths: readonly (readonly Coord[])[], spots: readonl
 }
 
 /** 지도 보기의 켜고 끈 상태. 화면에만 두고 저장하지 않는다 */
-export type MapViews = { dim: boolean };
-export const DEFAULT_VIEWS: MapViews = { dim: true };
+export type MapViews = { dim: boolean; zones: boolean; parking: boolean };
+export const DEFAULT_VIEWS: MapViews = { dim: true, zones: true, parking: true };
+
+/** 날짜 구역에서 필지 둘레로 두는 폭 (화면 px) */
+export const ZONE_PX = 28;
+
+/** 두 점으로 가는 방향의 왼쪽이면 양수 */
+const cross = (o: Pair, a: Pair, b: Pair) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
+/** 점들을 모두 감싸는 볼록 껍질 (Andrew의 방법) */
+function hull(points: Pair[]): Pair[] {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: Pair[]) => {
+    const out: Pair[] = [];
+    for (const p of list) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop();
+      out.push(p);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
+/** 그날 필지를 감싸는 모서리 둥근 면(고리 하나). 필지가 하나면 원, 둘이면 길쭉한 모양이 된다. */
+export function dayZone(points: readonly Coord[], metersPerPixel: number): Coord[] {
+  if (points.length === 0) return [];
+  return hull(points.flatMap((p) => arc(flat(p), ZONE_PX * metersPerPixel, 0, (Math.PI * 2 * 15) / 16, 15))).map(back);
+}

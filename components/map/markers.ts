@@ -55,3 +55,18 @@ export function arrowElement(size: number, angle: number, color: string): HTMLEl
   el.innerHTML = `<svg width='${size}' height='${size}' viewBox='0 0 12 12' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M4 2.5L8.5 6 4 9.5' stroke='${color}' stroke-width='4'/><path d='M4 2.5L8.5 6 4 9.5' stroke='white' stroke-width='2'/></svg>`;
   return el;
 }
+
+/** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리. P의 가운데가 도로 끝에 오게 놓는다 (높이 48px, 가운데 13px) */
+export function parkingElement(meters: number | undefined): HTMLElement {
+  const root = document.createElement("div");
+  root.dataset.testid = "parking";
+  root.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;height:48px;pointer-events:none";
+  const box = document.createElement("span");
+  box.textContent = "P";
+  box.style.cssText = "width:26px;height:26px;box-sizing:border-box;border:2.5px solid #111827;border-radius:7px;background:#fff;color:#111827;font:700 15px/21px sans-serif;text-align:center";
+  const tag = document.createElement("span");
+  tag.textContent = meters === undefined ? "걸어서" : `걸어서 약 ${meters}m`;
+  tag.style.cssText = "border-radius:6px;background:#111827;color:#fff;padding:2px 6px;font:700 11px/16px sans-serif;white-space:nowrap";
+  root.append(box, tag);
+  return root;
+}

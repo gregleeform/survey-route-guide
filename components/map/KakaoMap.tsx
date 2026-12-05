@@ -4,9 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
-import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
-import ViewToggles from "@/components/map/ViewToggles";
-import { dimPolygons, type MapViews } from "@/lib/core/mapFocus";
+import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, parkingElement, type MarkerArt } from "@/components/map/markers";
+import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
@@ -34,6 +33,7 @@ type KakaoMarker = {
   setImage: (image: KakaoMarkerImage) => void;
   setPosition: (position: KakaoLatLng) => void;
   setZIndex: (z: number) => void;
+  setOpacity: (opacity: number) => void;
 };
 type KakaoOverlay = { setMap: (map: KakaoMapInstance | null) => void };
 type KakaoPolyline = { setMap: (map: KakaoMapInstance | null) => void };
@@ -49,7 +49,7 @@ type KakaoMapsApi = {
   Size: new (w: number, h: number) => unknown;
   Point: new (x: number, y: number) => unknown;
   LatLngBounds: new () => { extend: (latlng: KakaoLatLng) => void };
-  Polygon: new (opts: { path: KakaoLatLng[][]; strokeWeight: number; fillColor: string; fillOpacity: number; zIndex?: number }) => KakaoPolyline;
+  Polygon: new (opts: { path: KakaoLatLng[][]; strokeWeight: number; strokeColor?: string; strokeOpacity?: number; strokeStyle?: string; fillColor: string; fillOpacity: number; zIndex?: number }) => KakaoPolyline;
   Polyline: new (opts: {
     path: KakaoLatLng[];
     strokeWeight: number;
@@ -75,8 +75,13 @@ const DEFAULT_AREA = [
   { lat: 35.39, lng: 129.31 },
 ];
 
+/** 구간 하나씩 보기에서 지도 아래의 안내 띠가 가리는 높이, 위의 보기 단추를 피해 더 두는 여백 (px) */
+const STEP_BAND_PX = 150;
+const STEP_TOP_PX = 40;
+const bottomOf = (route: DaysDrawing | null) => (route?.fitKey.startsWith("step:") ? STEP_BAND_PX : 0);
+
 /** 주어진 지점이 모두 보이게 지도를 맞춘다. 마커(높이 40px)가 가장자리에 걸리지 않게 여백을 둔다 (처음 화면에는 마커가 없어 여백을 두지 않는다) */
-function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
+function fitTo(map: KakaoMapInstance, points: readonly Coord[], extraBottom = 0) {
   const maps = window.kakao?.maps;
   if (!maps || points.length === 0) return;
   if (points.length === 1) {
@@ -88,7 +93,7 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   const bounds = new maps.LatLngBounds();
   points.forEach((p) => bounds.extend(new maps.LatLng(p.lat, p.lng)));
   const [top, side] = points === DEFAULT_AREA ? [0, 0] : [56, 40];
-  map.setBounds(bounds, top, side, side, side);
+  map.setBounds(bounds, top + (extraBottom ? STEP_TOP_PX : 0), side, side + extraBottom, side);
 }
 
 /** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 그 위에 색선), 추정값은 긴 점선, 확인 중은 흐린 점선, 걷는 길은 점선. 굵기는 확대 단계에 맞춘다 */
@@ -101,6 +106,12 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
     { strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 2 },
   ];
 }
+
+/** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px) */
+const PARKING_TAG_PX = 104;
+/** 날짜 구역 면의 진하기(아주 연하게), 구간 보기에서 지금 구간이 아닌 번호의 진하기 */
+const ZONE_OPACITY = 0.07;
+const FADED_LABEL = 0.4;
 
 /** 흐리게 덮는 흰 면의 진하기: 도로 이름은 읽힐 만큼 */
 const DIM_OPACITY = 0.58;
@@ -136,7 +147,7 @@ export default function KakaoMap({
   onSwap,
   renderMenu,
   views,
-  onViews,
+  toggles,
 }: {
   parcels: Parcel[];
   /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
@@ -157,7 +168,8 @@ export default function KakaoMap({
   renderMenu: (id: string, close: () => void) => ReactNode;
   /** 지도 보기(흐리게 등)의 켜고 끈 상태 */
   views: MapViews;
-  onViews: (views: MapViews) => void;
+  /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
+  toggles: ReactNode;
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -306,7 +318,9 @@ export default function KakaoMap({
     route?.lines.forEach((seg) => {
       const path = seg.points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
       for (const style of lineStyles(seg.kind, seg.color, scale)) {
-        const line = new kakao.maps.Polyline({ path, ...style, zIndex: colors.indexOf(seg.color) * 4 + style.zIndex });
+        // 구간 하나씩 보기: 지난 구간은 회색으로, 남은 구간은 그날 색 그대로 흐리게. 지금 구간은 맨 위
+        const faded = seg.fade === "done" ? { strokeColor: style.strokeColor === "#ffffff" ? "#ffffff" : "#6b7280", strokeOpacity: 0.45 } : seg.fade === "next" ? { strokeOpacity: 0.28 } : {};
+        const line = new kakao.maps.Polyline({ path, ...style, ...faded, zIndex: (seg.fade ? 0 : 20) + colors.indexOf(seg.color) * 4 + style.zIndex + 1 });
         line.setMap(map);
         linesRef.current.push(line);
       }
@@ -330,6 +344,33 @@ export default function KakaoMap({
     return () => polygons.forEach((p) => p.setMap(null));
   }, [mapReady, dimOn, route, parcels, origin, mpp]);
 
+  // 날짜 구역: 날마다 그날 필지를 감싸는 아주 연한 면과 얇은 점선
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !views.zones || !route || !mpp) return;
+    const polygons = route.zones.filter((z) => z.points.length > 0).map((zone) => {
+      const path = [dayZone(zone.points, mpp).map((c) => new kakao.maps.LatLng(c.lat, c.lng))];
+      const polygon = new kakao.maps.Polygon({ path, strokeWeight: 1, strokeColor: zone.color, strokeOpacity: 0.7, strokeStyle: "shortdash", fillColor: zone.color, fillOpacity: ZONE_OPACITY, zIndex: 1 });
+      polygon.setMap(map);
+      return polygon;
+    });
+    return () => polygons.forEach((p) => p.setMap(null));
+  }, [mapReady, views.zones, route, mpp]);
+
+  // 차 세우는 곳: 도로 끝에 'P'와 걷는 거리
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !views.parking || !route) return;
+    const overlays = route.parking.map((spot) => {
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content: parkingElement(spot.meters), xAnchor: 0.5, yAnchor: 13 / 48, zIndex: 3 });
+      overlay.setMap(map);
+      return overlay;
+    });
+    return () => overlays.forEach((o) => o.setMap(null));
+  }, [mapReady, views.parking, route]);
+
   // 방향 화살표: 화면 안의 것만, 확대 단계에 맞춘 크기로
   useEffect(() => {
     const kakao = window.kakao;
@@ -338,7 +379,7 @@ export default function KakaoMap({
     arrowsRef.current.forEach((a) => a.setMap(null));
     arrowsRef.current = [];
     if (!route || !showArrows || !view) return;
-    for (const arrow of routeArrows(route.lines, view.mpp, view.bounds)) {
+    for (const arrow of routeArrows(route.lines.filter((l) => !l.fade), view.mpp, view.bounds)) {
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(arrow.point.lat, arrow.point.lng),
         content: arrowElement(scale.arrow, arrow.angle, arrow.color),
@@ -363,7 +404,7 @@ export default function KakaoMap({
     }
     if (fittedRef.current === route.fitKey) return;
     fittedRef.current = route.fitKey;
-    fitTo(map, route.points);
+    fitTo(map, route.points, bottomOf(route));
   }, [mapReady, route]);
 
   // 마커 그림과 자리: 동선에 들어 있으면 방문 순번 라벨(나눴으면 일차-순번), 아니면 선택 여부에 따른 핀. 꺼 둔 날의 필지는 숨긴다.
@@ -397,6 +438,11 @@ export default function KakaoMap({
     for (const button of [mapTypeRef.current, togglesRef.current]) {
       if (button) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
     }
+    // 차 세우는 곳 표시도 라벨이 덮지 않게 비워 둔다
+    for (const spot of views.parking ? (route?.parking ?? []) : []) {
+      const { x, y } = screen(spot.coord);
+      fixed.push({ left: x - 13, top: y - 13, right: x + 13, bottom: y + 13 }, { left: x - PARKING_TAG_PX / 2, top: y + 13, right: x + PARKING_TAG_PX / 2, bottom: y + 35 });
+    }
     const centers = spreadLabels(boxes, { fixed, view: { left: 0, top: 0, right: box.clientWidth, bottom: box.clientHeight } });
     const placed = new Map(
       items.map((item) => {
@@ -429,12 +475,13 @@ export default function KakaoMap({
             ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
             : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
       );
-      marker.setZIndex(label ? 10 : 0);
+      marker.setZIndex(label ? (label.faded ? 6 : 10) : 0);
+      marker.setOpacity(label?.faded ? FADED_LABEL : 1);
       marker.setMap(hidden.has(id) || hiddenRef.current.has(id) ? null : map);
       if (!label || !spot) return;
       const path = [latLng(spot.point), latLng(spot.at)];
       for (const [strokeWeight, strokeColor, zIndex] of [[4, "#ffffff", 100], [2, label.color, 101]] as const) {
-        const line = new kakao.maps.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: 1, strokeStyle: "solid", zIndex });
+        const line = new kakao.maps.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: label.faded ? FADED_LABEL : 1, strokeStyle: "solid", zIndex });
         line.setMap(map);
         leadersRef.current.push(line);
       }
@@ -443,11 +490,13 @@ export default function KakaoMap({
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
+  const bottomRef = useRef(0);
   useEffect(() => {
+    bottomRef.current = bottomOf(route);
     const markers = [...(origin ? [origin] : []), ...parcels.flatMap((p) => (p.coord ? [p.coord] : []))];
     shownRef.current = route?.points.length ? route.points : markers.length ? markers : DEFAULT_AREA;
   }, [route, parcels, origin]);
@@ -462,7 +511,7 @@ export default function KakaoMap({
       if (size === last) return;
       last = size;
       map.relayout();
-      fitTo(map, shownRef.current);
+      fitTo(map, shownRef.current, bottomRef.current);
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -515,7 +564,7 @@ export default function KakaoMap({
           )}
           {route && (
             <div ref={togglesRef} data-testid="view-toggles" className="no-print absolute left-3 top-3 z-10">
-              <ViewToggles views={views} onChange={onViews} />
+              {toggles}
             </div>
           )}
           <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">

@@ -301,7 +301,7 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page) {
+async function makeDays(page, { roadEndAt } = {}) {
   const id = (name) => page.getByTestId(name);
   const legs = { delay: 0, calls: 0 };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -311,7 +311,9 @@ async function makeDays(page) {
   await page.route("**/api/matrix", (r) => {
     const { points } = r.request().postDataJSON();
     const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
-    return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+    // roadEndAt번 지점은 도로 끝(필지에서 남서쪽 300m쯤)에서 걸어야 하는 곳으로 만든다
+    const roadEnds = roadEndAt ? [{ index: roadEndAt, lat: spot(roadEndAt).lat - 0.002, lng: spot(roadEndAt).lng - 0.002, meters: 300 }] : [];
+    return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds, noRoad: [] }));
   });
   // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
   await page.route("**/api/route-legs", async (r) => {
@@ -770,6 +772,88 @@ async function dragSteps({ page, context, check, touch, legs }) {
   }
 }
 
+/** 지도 보기: 날짜 구역 · 차 세우는 곳 · 구간 하나씩 보기 (가짜 응답, 두 날) */
+async function checkViews(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    const map = id("map-box");
+    await makeDays(page, { roadEndAt: 3 });
+    const settle = async () => {
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    };
+    const look = () => map.evaluate((el) => {
+      const zones = [...el.querySelectorAll("svg path")].filter((p) => Math.abs(parseFloat(p.style.fillOpacity) - 0.07) < 0.005).length;
+      const box = el.getBoundingClientRect();
+      const labels = {};
+      for (const img of el.querySelectorAll("img")) {
+        if (!img.src.startsWith("data:image/svg+xml")) continue;
+        const text = decodeURIComponent(img.src).match(/>(\d-\d+)<\/text>/)?.[1];
+        const r = img.getBoundingClientRect();
+        if (text && r.width) labels[text] = { x: r.left + r.width / 2, y: r.top + r.height / 2, inside: r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom };
+      }
+      return { zones, labels, size: `${el.clientWidth}×${el.clientHeight}` };
+    });
+    if (view.mapHeight) await page.evaluate(() => window.scrollTo(0, 0));
+    await settle();
+    const start = await look();
+    const parking = id("parking");
+    check(start.zones === 2, "나누면 날짜 구역을 연한 면으로", `면 ${start.zones}`);
+    check((await parking.count()) === 1 && (await parking.innerText()).includes("걸어서 약 300m"), "차 세우는 곳과 걷는 거리", (await parking.allInnerTexts()).join().replace(/\s+/g, " "));
+    check((await id("legend").innerText()).includes("차 세우는 곳") && (await id("legend").innerText()).includes("연한 면"), "범례에 구역과 차 세우는 곳");
+    // 보기 단추는 지도를 조금만 가리고, 번호 라벨이 걷는 거리 글을 덮지 않는다
+    const toggles = await id("view-toggles").boundingBox();
+    check(toggles.height <= (view.mapHeight ? 90 : 180), "지도 보기 단추가 차지하는 높이", `${Math.round(toggles.height)}px`);
+    const tagCovered = await parking.evaluate((el) => {
+      const t = el.lastElementChild.getBoundingClientRect();
+      return [...document.querySelectorAll('[data-testid="map-box"] img')].filter((i) => {
+        if (!/>\d-\d+<\/text>/.test(decodeURIComponent(i.src))) return false;
+        const r = i.getBoundingClientRect();
+        return Math.min(r.right, t.right) - Math.max(r.left, t.left) > 2 && Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 2;
+      }).length;
+    });
+    check(tagCovered === 0, "번호 라벨이 걷는 거리 글을 덮지 않음", `덮은 라벨 ${tagCovered}개`);
+    await page.screenshot({ path: join(folder, `views-${view.id}.png`) });
+    await id("view-zones").click();
+    await id("view-parking").click();
+    await page.waitForTimeout(500);
+    check((await look()).zones === 0 && (await parking.count()) === 0, "구역 · 차 세우는 곳 끄기");
+    await id("view-zones").click();
+    await id("view-parking").click();
+
+    await id("view-step").click();
+    await settle();
+    const band = id("step-band");
+    const title = () => id("step-title").innerText();
+    const first = await look();
+    const clear = async (labels, names) => {
+      const b = await band.boundingBox();
+      return names.every((n) => labels[n]?.inside && labels[n].y < b.y);
+    };
+    check((await title()) === "출발지 → 1-1" && (await id("step-prev").isDisabled()) && !Object.keys(first.labels).some((l) => l.startsWith("2-")), "구간 보기: 첫 구간, 그날만", await title());
+    await id("step-next").click();
+    await settle();
+    const second = await look();
+    check((await title()) === "1-1 → 1-2" && second.size === start.size && (await clear(second.labels, ["1-1", "1-2"])), "다음을 누르면 그 구간에 지도를 맞춤(띠에 가리지 않음, 지도 크기 그대로)", `${await title()} · ${second.size}`);
+    const href = await id("step-directions").getAttribute("href");
+    check(href.startsWith("https://map.kakao.com/link/by/car/"), "지금 구간의 카카오맵 길찾기 링크");
+    await page.screenshot({ path: join(folder, `step-${view.id}.png`) });
+    for (let i = 0; i < 17; i++) await id("step-next").click();
+    await settle();
+    check((await title()) === "1-18 → 출발지" && (await id("step-next").isDisabled()), "날의 마지막 구간에서 다음은 멈춤", await title());
+    await id("step-close").click();
+    await settle();
+    const done = await look();
+    check((await band.count()) === 0 && Object.keys(done.labels).some((l) => l.startsWith("2-")) && done.labels["1-1"]?.inside, "전체 보기로 돌아옴");
+  } finally {
+    await context.close();
+  }
+}
+
 await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-check-"));
   const browser = await chromium.launch();
@@ -780,6 +864,7 @@ await run.main(async () => {
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
+      await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }
   } finally {
     await browser.close();

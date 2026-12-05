@@ -4,6 +4,9 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
 import LabelMenu from "@/components/map/LabelMenu";
+import StepBand from "@/components/map/StepBand";
+import ViewToggles from "@/components/map/ViewToggles";
+import { stepInfo } from "@/lib/core/stepView";
 import LogoutButton from "@/components/LogoutButton";
 import UploadPanel from "@/components/upload/UploadPanel";
 import GroupPanel from "@/components/groups/GroupPanel";
@@ -89,6 +92,8 @@ export default function Workspace() {
   const [showArrows, setShowArrows] = useState(true);
   /** 지도 보기(흐리게 등): 화면에서만 켜고 끈다 */
   const [views, setViews] = useState<MapViews>(DEFAULT_VIEWS);
+  /** 구간 하나씩 보기: 보고 있는 날의 구간 번호 (꺼져 있으면 null) */
+  const [stepAt, setStepAt] = useState<number | null>(null);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
@@ -175,6 +180,7 @@ export default function Workspace() {
     setRouting(false);
     setSettingsChanged(false);
     setResult(null);
+    setStepAt(null);
   }
 
   const pickingParcel = parcels.find((p) => p.id === pickingId) ?? null;
@@ -182,10 +188,21 @@ export default function Workspace() {
   // 여러 날로 나눈 경우 화면에는 고른 일차의 동선과 그날의 조사 날짜를 보여 준다
   const viewPlan = result ? (result.days ? result.days[result.dayIndex] : result.plan) : null;
   const viewSettings = result ? { ...result.settings, date: addDaysToDate(result.settings.date, result.days ? result.dayIndex : 0) } : null;
+  // 순서를 바꿔 구간 수가 줄면 마지막 구간을 본다
+  const stepIndex = viewPlan && stepAt !== null && viewPlan.legs.length > 0 ? Math.min(stepAt, viewPlan.legs.length - 1) : null;
+  const legStep = result && viewPlan && stepIndex !== null ? stepInfo(result.settings, viewPlan, result.parcels, stepIndex) : null;
   const drawing = useMemo(
-    // 지도에는 켠 날을 모두 그리고, 고른 날의 선을 맨 위에 둔다
-    () => (result ? daysDrawing(result.settings, result.days ?? [result.plan], result.parcels, { color: MODE_COLORS[result.settings.mode], topDay: result.dayIndex, hiddenDays: result.hiddenDays }) : null),
-    [result],
+    // 지도에는 켠 날을 모두 그리고, 고른 날의 선을 맨 위에 둔다. 구간 보기에서는 보고 있는 날의 지금 구간을 보여 준다
+    () =>
+      result
+        ? daysDrawing(result.settings, result.days ?? [result.plan], result.parcels, {
+            color: MODE_COLORS[result.settings.mode],
+            topDay: result.dayIndex,
+            hiddenDays: result.hiddenDays,
+            step: stepIndex === null ? null : { day: result.days ? result.dayIndex : 0, index: stepIndex },
+          })
+        : null,
+    [result, stepIndex],
   );
   const pickingOrigin = pickingId === ORIGIN_PICK;
 
@@ -216,6 +233,7 @@ export default function Workspace() {
     const job = ++routeJob.current;
     setSettingsChanged(false);
     setResult(null);
+    setStepAt(null);
     goToStep(3);
     setWantedTab("map");
     window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
@@ -393,17 +411,20 @@ export default function Workspace() {
   // 필지가 많을 때 하루 18곳씩 나눈다. 끊는 자리에서 새로 생긴 구간만 확인한다.
   function handleSplit() {
     if (routing || refreshing) return;
+    setStepAt(null);
     setResult((current) => (current && !current.days ? { ...splitResult(current), hiddenDays: [] } : current));
   }
 
   /** 나눈 일정을 하나로 합친다 (바꾼 순서는 1일차부터 이어 붙인다) */
   function handleMerge() {
     if (refreshing) return;
+    setStepAt(null);
     setResult((current) => (current ? { ...mergeResult(current), hiddenDays: [] } : current));
   }
 
   function handleSelectDay(index: number) {
-    // 고른 날은 지도에서도 보이게 한다
+    // 고른 날은 지도에서도 보이게 한다. 구간 보기는 날을 바꾸면 끝낸다
+    setStepAt(null);
     setResult((current) => (current && current.days && index >= 0 && index < current.days.length ? { ...current, dayIndex: index, hiddenDays: current.hiddenDays.filter((d) => d !== index) } : current));
   }
 
@@ -750,6 +771,8 @@ export default function Workspace() {
                   hiddenDays={result.hiddenDays}
                   onShowDay={handleShowDay}
                   legend={legendItems(result.settings.mode, drawing?.lines ?? [])}
+                  zonesShown={views.zones && !!drawing?.zones.length}
+                  parkingShown={views.parking && !!drawing?.parking.length}
                   showArrows={showArrows}
                   onShowArrows={setShowArrows}
                   onSplit={handleSplit}
@@ -807,7 +830,21 @@ export default function Workspace() {
                 onSwap={handleSwap}
                 renderMenu={renderLabelMenu}
                 views={views}
-                onViews={setViews}
+                toggles={
+                  result && (
+                    <ViewToggles
+                      views={views}
+                      onViews={setViews}
+                      split={!!result.days}
+                      car={result.settings.mode === "car"}
+                      stepping={stepIndex !== null}
+                      onStepping={(on) => {
+                        setStepAt(on ? 0 : null);
+                        if (on) setViews((v) => ({ ...v, dim: true })); // 지금 구간이 잘 보이게 흐리게도 켠다
+                      }}
+                    />
+                  )
+                }
               />
             </div>
             {pickingId && (
@@ -821,9 +858,20 @@ export default function Workspace() {
                 </button>
               </div>
             )}
+            {legStep && result && tab === "map" && (
+              <div className="no-print absolute inset-x-2 bottom-7 z-20 mx-auto max-w-md group-has-[[data-testid=label-menu]]/map:hidden">
+                <StepBand
+                  info={legStep}
+                  mode={result.settings.mode}
+                  day={result.days ? result.dayIndex : null}
+                  onMove={(by) => setStepAt((stepIndex ?? 0) + by)}
+                  onClose={() => setStepAt(null)}
+                />
+              </div>
+            )}
             {/* 지도와 순서표 어느 쪽에서 바꿔도 아래에 겹쳐 띄운다 (지도 크기는 그대로) */}
             {undo && (
-              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : ""}no-print absolute bottom-4 left-1/2 z-30 flex w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
+              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : ""}no-print absolute bottom-4 left-1/2 z-30 flex group-has-[[data-testid=step-band]]/map:bottom-40 w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
                 <span>{undo.message}</span>
                 <button type="button" data-testid="undo" onClick={() => setResult((current) => (current ? undoResult(current) : current))} className="btn shrink-0">
                   되돌리기
