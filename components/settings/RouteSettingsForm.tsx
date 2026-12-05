@@ -25,12 +25,12 @@ export type OriginState = {
   message: string;
 };
 
-const inputClass = "mt-1 w-full rounded border border-zinc-300 bg-transparent px-2 py-1.5 text-sm dark:border-zinc-600";
-const smallButton = "rounded border border-zinc-400 px-2 py-1 text-xs disabled:opacity-50";
+const inputClass = "field mt-1 text-sm";
+const smallButton = "btn";
 
 const subscribeNothing = () => () => {};
 
-// Design Ref: §7.3 ③ 동선 설정 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간
+// Design Ref: §7.3 ② 고르기 · 설정 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간
 export default function RouteSettingsForm({
   origin,
   onOriginAddressChange,
@@ -127,9 +127,9 @@ export default function RouteSettingsForm({
             {searching ? "찾는 중…" : "위치 찾기"}
           </button>
         </div>
-        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-700 dark:text-green-400">출발지 위치를 정했어요. (지도의 빨간 마커)</p>}
+        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-800">출발지 위치를 정했어요. (지도의 빨간 마커)</p>}
         {(origin.status === "notFound" || origin.status === "error") && (
-          <p role="alert" className="mt-1 text-xs text-red-600">{origin.message}</p>
+          <p role="alert" className="mt-1 text-xs text-red-700">{origin.message}</p>
         )}
         <button type="button" onClick={onPickOrigin} disabled={pickingOrigin} className={`${smallButton} mt-1`}>
           {pickingOrigin ? "찍는 중…" : "지도에서 직접 찍기"}
@@ -144,7 +144,7 @@ export default function RouteSettingsForm({
           onRemoveRecent={onRemoveRecent}
           onClearAll={onClearPlaces}
         />
-        {errors.origin && !origin.coord && <p role="alert" className="mt-1 text-xs text-red-600">{errors.origin}</p>}
+        {errors.origin && !origin.coord && <p role="alert" className="mt-1 text-xs text-red-700">{errors.origin}</p>}
       </div>
 
       {/* 날짜·출발 시각 */}
@@ -156,7 +156,7 @@ export default function RouteSettingsForm({
             clearError("date");
             onChange?.();
           }} className={inputClass} />
-          {errors.date && <p role="alert" className="mt-1 text-xs text-red-600">{errors.date}</p>}
+          {errors.date && <p role="alert" className="mt-1 text-xs text-red-700">{errors.date}</p>}
         </div>
         <div>
           <label htmlFor="depart-time" className="font-medium">출발 시각</label>
@@ -165,16 +165,16 @@ export default function RouteSettingsForm({
             clearError("departTime");
             onChange?.();
           }} className={inputClass} />
-          {errors.departTime && <p role="alert" className="mt-1 text-xs text-red-600">{errors.departTime}</p>}
+          {errors.departTime && <p role="alert" className="mt-1 text-xs text-red-700">{errors.departTime}</p>}
         </div>
       </div>
 
       {/* 끝내는 곳 */}
       <fieldset>
         <legend className="font-medium">동선 끝내는 곳</legend>
-        <div className="mt-1 space-y-1">
+        <div className="mt-1">
           {(Object.keys(END_MODE_LABELS) as RouteSettings["endMode"][]).map((value) => (
-            <label key={value} className="flex items-center gap-2">
+            <label key={value} className="flex min-h-11 items-center gap-2">
               <input type="radio" name="end-mode" checked={endMode === value} onChange={() => {
                   setEndMode(value);
                   onChange?.();
@@ -192,8 +192,8 @@ export default function RouteSettingsForm({
           {(Object.keys(MODE_LABELS) as TravelMode[]).map((value) => (
             <label
               key={value}
-              className={`flex-1 cursor-pointer rounded border px-2 py-1.5 text-center ${
-                mode === value ? "border-blue-600 bg-blue-600 text-white" : "border-zinc-300 dark:border-zinc-600"
+              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 has-focus-visible:outline-2 ${
+                mode === value ? "border-ink bg-ink font-bold text-white" : "border-line-strong bg-white"
               }`}
             >
               <input type="radio" name="travel-mode" className="sr-only" checked={mode === value} onChange={() => {
@@ -224,8 +224,8 @@ export default function RouteSettingsForm({
           }}
           className={inputClass}
         />
-        <p className="mt-1 text-xs text-zinc-500">기본 10분이에요. 필요하면 바꿔 주세요. ({MIN_INSPECT_MINUTES}~{MAX_INSPECT_MINUTES}분)</p>
-        {errors.inspectMinutes && <p role="alert" className="mt-1 text-xs text-red-600">{errors.inspectMinutes}</p>}
+        <p className="mt-1 text-xs text-zinc-600">기본 10분이에요. 필요하면 바꿔 주세요. ({MIN_INSPECT_MINUTES}~{MAX_INSPECT_MINUTES}분)</p>
+        {errors.inspectMinutes && <p role="alert" className="mt-1 text-xs text-red-700">{errors.inspectMinutes}</p>}
       </div>
 
       <div>
@@ -233,14 +233,14 @@ export default function RouteSettingsForm({
           type="submit"
           data-testid="route-submit"
           disabled={selectedCount === 0 || busy}
-          className="w-full rounded bg-blue-600 py-2 font-medium text-white disabled:opacity-50"
+          className="btn btn-primary w-full text-sm!"
         >
           {busy ? "계산 중…" : "동선 만들기"}
         </button>
         {selectedCount === 0 ? (
-          <p className="mt-1 text-xs text-zinc-500">동선에 넣을 필지를 먼저 골라 주세요.</p>
+          <p className="mt-1 text-xs text-zinc-600">동선에 넣을 필지를 먼저 골라 주세요.</p>
         ) : (
-          <p className="mt-1 text-xs text-zinc-500">선택한 필지 {selectedCount}곳으로 만들어요.</p>
+          <p className="mt-1 text-xs text-zinc-600">선택한 필지 {selectedCount}곳으로 만들어요.</p>
         )}
       </div>
     </form>

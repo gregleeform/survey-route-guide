@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
-import { Archivo, Inter, Noto_Sans_KR } from "next/font/google";
+import { Noto_Sans_KR } from "next/font/google";
 import "./globals.css";
 
 // 글꼴은 빌드할 때 내려받아 이 서버에서 직접 내보낸다 (실행 중에 외부 글꼴 서버를 부르지 않는다)
-// 큰 제목용 Archivo(굵고 좁은 영문), 본문용 Inter(영문·숫자), 한글은 Noto Sans KR
-const archivo = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: ["wdth"], display: "block" });
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "block" });
-const notoKr = Noto_Sans_KR({ variable: "--font-noto-kr", weight: ["400", "500", "700", "900"], preload: false, display: "swap" });
+const notoKr = Noto_Sans_KR({ variable: "--font-noto-kr", weight: ["400", "500", "700"], preload: false, display: "swap" });
 
 export const metadata: Metadata = {
   title: "실태조사 길잡이",
@@ -15,10 +12,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="ko"
-      className={`${archivo.variable} ${inter.variable} ${notoKr.variable} h-full antialiased`}
-    >
+    <html lang="ko" className={`${notoKr.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

@@ -20,6 +20,11 @@ import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOve
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
+import ResultOverview from "@/components/result/ResultOverview";
+import ExportButton from "@/components/result/ExportButton";
+import StepNav from "@/components/StepNav";
+import MapLegend from "@/components/map/MapLegend";
+import { resolveStep, type Step } from "@/lib/core/steps";
 import type { WeatherState } from "@/components/result/WeatherNotice";
 import { centerOf, fetchForecasts } from "@/lib/client/weather";
 import {
@@ -41,7 +46,7 @@ const ORIGIN_PICK = "__origin__";
 
 const EMPTY_ORIGIN: OriginState = { address: "", coord: null, status: "idle", message: "" };
 
-// Design Ref: §7.3 메인 화면 — 왼쪽: 목록·설정, 오른쪽: 지도, 아래: 결과 (필지·선택·설정 상태를 한곳에서 들고 있음)
+// Design Ref: §7.3 메인 화면 — 머리(단계) + 왼쪽 패널 + 크기가 고정된 지도(탭: 지도·순서표). 필지·선택·설정 상태를 한곳에서 들고 있음
 export default function Workspace() {
   const router = useRouter();
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -166,6 +171,19 @@ export default function Workspace() {
   );
   const pickingOrigin = pickingId === ORIGIN_PICK;
 
+  /** 사용자가 고른 단계. 갈 수 없게 되면(결과를 버림 · 목록을 비움) 앞 단계를 보여 준다 */
+  const [wantedStep, setWantedStep] = useState<Step>(1);
+  const [wantedTab, setWantedTab] = useState<"map" | "table">("map");
+  const panelRef = useRef<HTMLElement>(null);
+  const facts = { parcelCount: parcels.length, hasResult: result !== null, routing };
+  const step = resolveStep(wantedStep, facts);
+  const tab = result ? wantedTab : "map";
+
+  function goToStep(next: Step) {
+    setWantedStep(next);
+    panelRef.current?.scrollTo(0, 0);
+  }
+
   // 검사를 통과한 설정과 고른 필지로 동선을 계산한다.
   // - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
   // - 도보: 직선거리로 순서를 정한 뒤(걷는 거리가 짧은 순서), 확정된 구간의 실제 걷는 시간·거리를 받아 다시 계산한다.
@@ -181,6 +199,9 @@ export default function Workspace() {
     setRefreshing(false);
     setSettingsChanged(false);
     setResult(null);
+    goToStep(3);
+    setWantedTab("map");
+    window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
     if (chosen.length === 0) {
       // 남은 필지가 없으면 길찾기 없이 바로 알린다
       setResult({ settings, plan: planRoute(settings, []), parcels: [], excluded, notice: "", days: null, dayIndex: 0 });
@@ -493,6 +514,8 @@ export default function Workspace() {
   function startPicking(id: string) {
     setPickNotice("");
     setPickingId(id);
+    setWantedTab("map");
+    window.scrollTo(0, 0);
   }
 
   // 지도를 클릭하면 찍는 중인 필지(또는 출발지)의 위치로 정한다
@@ -550,20 +573,39 @@ export default function Workspace() {
     }
   }
 
+  const parcelCount = viewPlan?.orderIds.length ?? 0;
+  const tabClass = (on: boolean) =>
+    `flex h-14 items-center border-b-[3px] px-3 text-sm disabled:text-gray-500 md:px-4 ${on ? "border-ink font-bold" : "border-transparent text-muted"}`;
+
   return (
-    <div className="print-root flex h-screen flex-col">
-      <header className="hdr-card no-print flex items-center justify-between gap-4 px-5 py-3 md:px-8">
-        <div>
-          <h1 className="brand">실태조사 길잡이</h1>
-          <p className="brand-sub mt-1">국유재산 실태조사 · 방문 순서를 가장 짧게</p>
+    <div className="print-root flex min-h-dvh flex-col md:h-dvh md:overflow-hidden">
+      {/* 머리: 높이는 늘 같다 (지도 상자 크기가 창 크기로만 정해지게) */}
+      <header className="no-print grid h-[97px] shrink-0 grid-cols-[1fr_auto] grid-rows-[48px_48px] items-center gap-x-3 border-b border-line bg-white px-3 md:h-[57px] md:grid-cols-[auto_1fr_auto] md:grid-rows-[56px] md:px-5">
+        <h1 className="text-base font-bold whitespace-nowrap">실태조사 길잡이</h1>
+        <div className="order-3 col-span-2 flex justify-center overflow-x-auto md:order-2 md:col-span-1">
+          <StepNav current={step} facts={facts} onSelect={goToStep} />
         </div>
-        <LogoutButton />
+        <div className="order-2 md:order-3">
+          <LogoutButton />
+        </div>
       </header>
 
-      <div className="no-print flex min-h-0 flex-1 flex-col gap-3 pt-3 md:flex-row">
-        <aside data-testid="panel" className="w-full overflow-y-auto p-4 pl-6 md:w-[26rem]">
-          <section aria-labelledby="sec-upload" className="mb-6">
-            <h2 id="sec-upload" className="mb-2 font-semibold">① 목록 올리기</h2>
+      <div className="print-flow flex flex-col md:min-h-0 md:flex-1 md:flex-row">
+        {/* 왼쪽 패널: 단계마다 내용이 바뀐다. 입력한 값과 안내가 남도록 숨기기만 한다 */}
+        <aside ref={panelRef} data-testid="panel" className="no-print relative order-2 w-full space-y-4 p-3 md:order-1 md:w-96 md:shrink-0 md:overflow-y-auto md:border-r md:border-line">
+          {step < 3 && lookup.working && (
+            <p className="card" aria-live="polite">
+              위치 찾는 중… {lookup.done}/{lookup.total}
+            </p>
+          )}
+          {step < 3 && lookup.error && (
+            <p role="alert" className="card text-red-700">
+              {lookup.error}
+            </p>
+          )}
+
+          <section aria-labelledby="sec-upload" hidden={step !== 1} className="card">
+            <h2 id="sec-upload" className="section-title">목록 올리기</h2>
             <UploadPanel
               onLoaded={findLocations}
               onAdd={addLocations}
@@ -571,18 +613,15 @@ export default function Workspace() {
               nextRow={parcels.reduce((max, p) => Math.max(max, ...p.rowNumbers), 0)}
               disabled={lookup.working}
             />
-            {lookup.working && (
-              <p className="mt-2 text-sm" aria-live="polite">
-                위치 찾는 중… {lookup.done}/{lookup.total}
+            {parcels.length > 0 && (
+              <p className="mt-2 text-xs text-muted">
+                지금 목록에 필지 {parcels.length}곳{parcels.some((p) => p.needsCheck) ? ` (확인 필요 ${parcels.filter((p) => p.needsCheck).length}곳)` : ""}
               </p>
-            )}
-            {lookup.error && (
-              <p role="alert" className="mt-2 text-sm text-red-600">{lookup.error}</p>
             )}
           </section>
 
-          <section aria-labelledby="sec-pick" className="mb-6">
-            <h2 id="sec-pick" className="mb-2 font-semibold">② 필지 고르기</h2>
+          <section aria-labelledby="sec-pick" hidden={step !== 2} className="card">
+            <h2 id="sec-pick" className="section-title">필지 고르기</h2>
             <ParcelList
               parcels={parcels}
               selectedIds={selectedIds}
@@ -594,16 +633,13 @@ export default function Workspace() {
               onRepick={startPicking}
               pickingId={pickingId}
             />
-            <NeedsCheckList
-              parcels={parcels}
-              onRetry={retryFailed}
-              onPick={startPicking}
-              pickingId={pickingId}
-              busy={lookup.working}
-            />
+            <NeedsCheckList parcels={parcels} onRetry={retryFailed} onPick={startPicking} pickingId={pickingId} busy={lookup.working} />
             {pickNotice && !pickingId && (
-              <p className="mt-2 text-sm text-blue-700 dark:text-blue-400" aria-live="polite">{pickNotice}</p>
+              <p className="mt-2 text-sm" aria-live="polite">{pickNotice}</p>
             )}
+          </section>
+
+          <section hidden={step === 3} className="card">
             <GroupPanel
               groups={groups}
               selectedCount={selectedIds.length}
@@ -615,8 +651,8 @@ export default function Workspace() {
             />
           </section>
 
-          <section aria-labelledby="sec-settings">
-            <h2 id="sec-settings" className="mb-2 font-semibold">③ 동선 설정</h2>
+          <section aria-labelledby="sec-settings" hidden={step !== 2} className="card">
+            <h2 id="sec-settings" className="section-title">동선 설정</h2>
             <RouteSettingsForm
               origin={origin}
               onOriginAddressChange={handleOriginAddressChange}
@@ -636,80 +672,118 @@ export default function Workspace() {
               onChange={() => setSettingsChanged(true)}
             />
           </section>
+
+          {step === 1 && (
+            <button type="button" data-testid="step-next" disabled={parcels.length === 0 || lookup.working} onClick={() => goToStep(2)} className="btn btn-primary w-full">
+              다음: 고르기 · 설정
+            </button>
+          )}
+
+          {step === 3 &&
+            (routing ? (
+              <p className="card" aria-live="polite">길을 찾아 가장 짧은 순서를 계산하는 중이에요…</p>
+            ) : (
+              result && (
+                <ResultOverview
+                  settings={result.settings}
+                  plan={result.plan}
+                  days={result.days}
+                  dayIndex={result.dayIndex}
+                  parcels={result.parcels}
+                  excludedCount={result.excluded.length}
+                  weather={weather}
+                  stale={settingsChanged}
+                  unsaved={unsaved}
+                  refreshing={refreshing}
+                  onEditSettings={() => goToStep(2)}
+                  onSelectDay={handleSelectDay}
+                  onSplit={handleSplit}
+                  onMerge={handleMerge}
+                />
+              )
+            ))}
         </aside>
 
-        <main className="panel-map relative min-h-[36vh] flex-1">
-          <KakaoMap
-            parcels={parcels}
-            origin={origin.coord}
-            route={drawing}
-            routeColor={result ? ROUTE_COLORS[result.settings.mode] : ROUTE_COLORS.car}
-            selectedIds={selectedIds}
-            onToggle={handleToggle}
-            picking={!!pickingId}
-            onPick={handleMapPick}
-          />
-          {drawing && drawing.segments.length > 0 && result && (
-            <div className="absolute bottom-6 left-3 z-10 rounded bg-white/90 px-3 py-2 text-xs text-zinc-800 shadow dark:bg-zinc-900/90 dark:text-zinc-100">
-              <p className="mb-1 font-semibold">경로 (순서대로 직선 연결)</p>
-              <p className="flex items-center gap-2">
-                <span className="inline-block w-8 border-t-4" style={{ borderColor: ROUTE_COLORS[result.settings.mode] }} />
-                길찾기 결과로 계산한 구간
-              </p>
-              <p className="flex items-center gap-2">
-                <span className="inline-block w-8 border-t-4 border-dashed opacity-60" style={{ borderColor: ROUTE_COLORS[result.settings.mode] }} />
-                추정값 구간
-              </p>
-              <p className="mt-1 text-zinc-500">마커의 숫자는 방문 순서예요. 빨간 마커는 출발지예요.</p>
-            </div>
-          )}
-          {pickingId && (
-            <div
-              role="status"
-              className="absolute left-1/2 top-3 z-10 flex max-w-[90%] -translate-x-1/2 items-center gap-3 rounded bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg"
-            >
-              <span>
-                <strong>{pickingOrigin ? "출발지" : pickingParcel?.address}</strong>의 위치를 지도에서 눌러 주세요.
-                {pickNotice && <span className="ml-2 text-amber-300">{pickNotice}</span>}
-              </span>
-              <button
-                type="button"
-                onClick={() => setPickingId(null)}
-                className="shrink-0 rounded border border-white/60 px-2 py-0.5"
-              >
-                취소
+        <main className="print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1">
+          {/* 탭 줄: 결과가 없어도 자리를 차지한다 (결과가 나올 때 지도가 줄지 않게) */}
+          <div className="no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4">
+            <div role="tablist" aria-label="결과 보기" className="flex">
+              <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => setWantedTab("map")} className={tabClass(tab === "map")}>
+                지도
+              </button>
+              <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => setWantedTab("table")} className={tabClass(tab === "table")}>
+                순서표
               </button>
             </div>
-          )}
+            <div className="flex gap-2">
+              <button type="button" data-testid="print" onClick={() => window.print()} disabled={parcelCount === 0} className="btn whitespace-nowrap">
+                인쇄용 화면
+              </button>
+              {result && viewPlan && viewSettings ? (
+                <ExportButton
+                  settings={viewSettings}
+                  plan={viewPlan}
+                  parcels={result.parcels}
+                  excluded={result.excluded}
+                  records={records}
+                  onDownloaded={(saved) => setSavedSnapshot(snapshotRecords(saved))}
+                />
+              ) : (
+                <button type="button" disabled className="btn btn-primary whitespace-nowrap">
+                  엑셀 내려받기
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다 */}
+          <div className="print-flow relative h-[50svh] shrink-0 md:h-auto md:min-h-0 md:flex-1">
+            <div className="no-print absolute inset-0 isolate">
+              <KakaoMap
+                parcels={parcels}
+                origin={origin.coord}
+                route={drawing}
+                routeColor={result ? ROUTE_COLORS[result.settings.mode] : ROUTE_COLORS.car}
+                selectedIds={selectedIds}
+                onToggle={handleToggle}
+                picking={!!pickingId}
+                onPick={handleMapPick}
+              />
+            </div>
+            {drawing && drawing.segments.length > 0 && result && <MapLegend color={ROUTE_COLORS[result.settings.mode]} />}
+            {pickingId && (
+              <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
+                <span>
+                  <strong>{pickingOrigin ? "출발지" : pickingParcel?.address}</strong>의 위치를 지도에서 눌러 주세요.
+                  {pickNotice && <span className="ml-2 text-amber-300">{pickNotice}</span>}
+                </span>
+                <button type="button" onClick={() => setPickingId(null)} className="btn shrink-0">
+                  취소
+                </button>
+              </div>
+            )}
+            {/* 순서표는 지도 상자를 덮는다. 다른 탭일 때도 인쇄할 수 있게 숨겨 둔다 */}
+            {result && viewPlan && viewSettings && (
+              <section data-testid="result" aria-label="순서표" className={`print-area absolute inset-0 z-20 overflow-auto bg-bg p-3 md:p-4 ${tab === "table" ? "" : "hidden"}`}>
+                <ResultPanel
+                  settings={viewSettings}
+                  plan={viewPlan}
+                  parcels={result.parcels}
+                  days={result.days ? { index: result.dayIndex, count: result.days.length } : null}
+                  weather={weather}
+                  stale={settingsChanged}
+                  excluded={result.excluded}
+                  notice={result.notice}
+                  records={records}
+                  onRecordChange={handleRecordChange}
+                  onMove={handleMove}
+                  refreshing={refreshing}
+                />
+              </section>
+            )}
+          </div>
         </main>
       </div>
-
-      <section data-testid="result" aria-labelledby="sec-result" className="print-area panel-result mt-3 max-h-[40vh] overflow-y-auto p-5">
-        <h2 id="sec-result" className="mb-2 font-semibold">④ 결과</h2>
-        {routing ? (
-          <p className="text-sm" aria-live="polite">길을 찾아 가장 짧은 순서를 계산하는 중이에요…</p>
-        ) : result ? (
-          <ResultPanel settings={viewSettings ?? result.settings} plan={viewPlan ?? result.plan} parcels={result.parcels}
-            days={result.days ? { plans: result.days, index: result.dayIndex, startDate: result.settings.date, fullCount: result.plan.orderIds.length } : null}
-            fullCount={result.plan.orderIds.length}
-            onSplit={handleSplit}
-            onMerge={handleMerge}
-            onSelectDay={handleSelectDay}
-            weather={weather}
-            stale={settingsChanged}
-            excluded={result.excluded}
-            notice={result.notice}
-            records={records}
-            onRecordChange={handleRecordChange}
-            onDownloaded={(saved) => setSavedSnapshot(snapshotRecords(saved))}
-            unsaved={unsaved}
-            onMove={handleMove}
-            refreshing={refreshing}
-          />
-        ) : (
-          <p className="text-sm text-zinc-500">동선 결과 요약과 순서표가 들어올 자리예요.</p>
-        )}
-      </section>
     </div>
   );
 }

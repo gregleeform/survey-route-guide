@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { downloadRouteExcel } from "@/lib/client/exportExcel";
 import type { RoutePlan } from "@/lib/core/route";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
-// Design Ref: §7.3 ④ 결과 — [엑셀 내려받기]. 파일은 브라우저에서만 만든다.
+const MESSAGE_MS = 6000;
+
+// Design Ref: §7.3 결과 탭 옆 — [엑셀 내려받기]. 파일은 브라우저에서만 만든다.
 export default function ExportButton({
   settings,
   plan,
@@ -26,6 +28,11 @@ export default function ExportButton({
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(""), MESSAGE_MS);
+    return () => clearTimeout(timer);
+  }, [message]);
 
   async function onClick() {
     setBusy(true);
@@ -42,20 +49,21 @@ export default function ExportButton({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="relative">
       <button
         type="button"
         data-testid="export-excel"
         onClick={onClick}
         disabled={busy || (plan.orderIds.length === 0 && excluded.length === 0)}
-        className="rounded border border-zinc-400 px-3 py-1 text-xs font-medium disabled:opacity-50"
+        className="btn btn-primary whitespace-nowrap"
       >
         {busy ? "만드는 중…" : "엑셀 내려받기"}
       </button>
+      {/* 안내는 줄 높이를 늘리지 않게 아래에 겹쳐 띄운다 (지도 크기가 바뀌면 안 된다) */}
       {message && (
-        <span role="status" aria-live="polite" className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p role="status" aria-live="polite" className="absolute right-0 top-full z-40 mt-2 w-max max-w-[80vw] rounded-lg border border-line-strong bg-white px-3 py-2 text-xs shadow-lg">
           {message}
-        </span>
+        </p>
       )}
     </div>
   );

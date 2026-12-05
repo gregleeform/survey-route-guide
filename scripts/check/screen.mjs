@@ -1,4 +1,4 @@
-// 화면 실제 확인: 입장 → 주소 붙여넣기 → 위치 찾기 → 전체선택 → 출발지 → 자차 동선 → 지도 → 엑셀 내려받기.
+// 화면 실제 확인: 입장 → 주소 붙여넣기 → 위치 찾기 → 전체선택 → 출발지 → 자차 동선 → 지도 → 탭 · 단계 → 인쇄 → 엑셀 내려받기.
 // PC와 휴대폰 두 창 크기로 돈다. 화면의 요소는 글자가 아니라 이름표(data-testid)로 찾는다(디자인이 바뀌어도 이름표는 남긴다).
 // 실행: npm run check:screen [-- 대상 주소] [--keep]   (기본 http://localhost:3000)
 // 처음 한 번은 브라우저를 설치한다: npx playwright install chromium
@@ -17,7 +17,7 @@ const run = createRun(`화면 확인: ${base}`);
 const WAIT_MS = 60_000;
 const VIEWPORTS = [
   { name: "PC", id: "pc", width: 1440, height: 1000 },
-  { name: "휴대폰", id: "mobile", width: 390, height: 844 },
+  { name: "휴대폰", id: "mobile", width: 390, height: 844, mapHeight: 422 }, // 휴대폰 폭의 지도는 화면 높이의 절반
 ];
 
 /** 주소에서 질문 문자열(키가 들어갈 수 있다)을 뺀 것 */
@@ -76,11 +76,15 @@ async function checkView(browser, view, folder) {
 
     // 붙여넣기 → 위치 찾기 → 전체선택
     const count = SAMPLE_PARCELS.length;
+    const currentStep = () => page.locator("[aria-current=step]").getAttribute("data-testid");
     await id("paste-input").fill(SAMPLE_PARCELS.join("\n"));
     await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).waitFor();
+    check((await currentStep()) === "step-1", "목록을 올려도 ①에 머묾", await currentStep());
+    await id("step-next").click();
     await id("located-count").filter({ hasText: `${count}곳` }).waitFor();
     check(true, "붙여넣기 · 위치 찾기", `${count}/${count}`);
-    await measure("목록 추가");
+    await measure("② 고르기");
     await id("select-all").click();
     await id("selected-count").filter({ hasText: `${count}/30` }).waitFor();
 
@@ -92,8 +96,9 @@ async function checkView(browser, view, folder) {
 
     const started = performance.now();
     await id("route-submit").click();
+    await id("route-total").waitFor();
     const download = id("export-excel");
-    await download.waitFor();
+    check((await currentStep()) === "step-3", "동선을 만들면 ③", await currentStep());
     const total = (await id("route-total").innerText()).replace(/\s+/g, " ");
     check((await id("route-row").count()) === count + 1, "자차 동선", `${seconds(performance.now() - started)} · ${total}`);
     const estimated = await id("badge-estimated").count();
@@ -102,11 +107,11 @@ async function checkView(browser, view, folder) {
 
     // 지도: SDK · 지도 그림 · 마커 · 경로선 · 실패 문구
     await page.waitForLoadState("networkidle");
-    await measure("동선");
+    await measure("③ 동선");
     check(mapSdkStatus === 200, "지도 SDK", mapSdkStatus ? `HTTP ${mapSdkStatus}` : "요청이 없었음");
     const mapErrors = await id("map-error").allInnerTexts();
     check(mapErrors.length === 0, "지도 실패 문구 없음", mapErrors.join(" / "));
-    const drawn = await map.evaluate((el) => {
+    const inspectMap = () => map.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const images = [...el.querySelectorAll("img")];
       const markers = images
@@ -127,12 +132,51 @@ async function checkView(browser, view, folder) {
         lines: [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === "rgb(37, 99, 235)").length,
       };
     });
+    const outsideText = (list) => (list.length ? `밖: ${list.join(", ")}` : "");
+    const drawn = await inspectMap();
     check(drawn.tiles > 0, "지도 그림", `${drawn.tiles}장`);
     check(drawn.numbered === count, "번호 마커", `${drawn.numbered}/${count}`);
     // 구간 수 = 필지 수 + 복귀 1
     check(drawn.lines === count + 1, "경로선", `${drawn.lines}/${count + 1}개`);
-    check(drawn.outside.length === 0, "마커가 모두 지도 안", drawn.outside.length ? `밖: ${drawn.outside.join(", ")}` : "");
+    check(drawn.outside.length === 0, "마커가 모두 지도 안", outsideText(drawn.outside));
+    if (view.mapHeight) {
+      const height = await map.evaluate((el) => el.clientHeight);
+      check(Math.abs(height - view.mapHeight) <= 2, "지도 높이가 화면의 절반", `${height}px (기대 ${view.mapHeight}px)`);
+    }
     await page.screenshot({ path: join(folder, `result-${view.id}.png`) });
+
+    // 순서표 탭: 조사 기록을 적고 탭과 단계를 오가도 그대로인지
+    await id("tab-table").click();
+    const rowsShown = await id("route-row").first().isVisible();
+    check(rowsShown, "순서표 탭에 방문 순서표");
+    const memo = id("route-row").nth(1).locator('input[type="text"]').last();
+    await memo.fill("확인용 메모");
+    const order = () => id("route-row").locator("td:nth-child(3)").allInnerTexts();
+    const before = await order();
+    await measure("순서표 탭");
+    await page.screenshot({ path: join(folder, `table-${view.id}.png`) });
+    await id("tab-map").click();
+    await id("edit-settings").click();
+    check((await currentStep()) === "step-2", "설정 바꾸기를 누르면 ②", await currentStep());
+    await measure("② 다시");
+    await page.screenshot({ path: join(folder, `settings-${view.id}.png`) });
+    await id("step-3").click();
+    await id("tab-table").click();
+    check((await memo.inputValue()) === "확인용 메모" && JSON.stringify(await order()) === JSON.stringify(before), "탭 · 단계를 오가도 순서와 조사 기록이 그대로");
+    await id("tab-map").click();
+    await measure("지도 탭으로");
+    const back = await inspectMap();
+    check(back.outside.length === 0 && back.lines === count + 1, "지도 탭으로 돌아오면 경로 전체가 보임", outsideText(back.outside));
+
+    // 인쇄: 지도 탭에서 눌러도 순서표만 나온다
+    await page.emulateMedia({ media: "print" });
+    const printed = {
+      table: await id("route-row").first().isVisible(),
+      map: await map.isVisible(),
+      panel: await id("panel").isVisible(),
+    };
+    await page.emulateMedia({ media: "screen" });
+    check(printed.table && !printed.map && !printed.panel, "인쇄에는 순서표만", `순서표 ${printed.table} · 지도 ${printed.map} · 패널 ${printed.panel}`);
 
     // 엑셀 내려받기
     const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
@@ -157,6 +201,14 @@ async function checkView(browser, view, folder) {
     check(notes.some((n) => n.includes("교통 상황")), "엑셀 교통 기준 안내", `안내 ${notes.length}줄`);
     await measure("엑셀 받기");
     check(new Set(sizes.map((s) => s.size)).size === 1, "지도 상자 크기가 늘 같음", sizes.map((s) => `${s.when} ${s.size}`).join(" → "));
+
+    // 창 크기를 바꾸면 지도를 다시 맞춘다
+    await page.setViewportSize({ width: view.width, height: view.height - 150 });
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 500)));
+    const resized = await inspectMap();
+    check(resized.outside.length === 0, "창을 줄여도 마커가 모두 지도 안", outsideText(resized.outside));
+    await page.setViewportSize({ width: view.width, height: view.height });
 
     // 날씨는 키를 설정하지 않아 실패하는 것만 정상이다. 키 거부 · 기상청 장애 같은 다른 실패는 모은다
     await id("weather-loading").waitFor({ state: "hidden" });

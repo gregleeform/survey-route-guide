@@ -27,30 +27,30 @@ export default function ParcelList({
   const selected = new Set(selectedIds);
 
   if (parcels.length === 0) {
-    return <p className="text-sm text-zinc-500">목록을 올리거나 저장한 묶음을 불러오면 필지가 여기에 나와요.</p>;
+    return <p className="text-sm text-zinc-600">목록을 올리거나 저장한 묶음을 불러오면 필지가 여기에 나와요.</p>;
   }
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="space-y-2">
         <p className="text-sm">
           위치를 찾은 필지 <strong data-testid="located-count">{located.length}곳</strong>
           <span className="ml-2" aria-live="polite">
             · 선택 <strong data-testid="selected-count">{selectedIds.length}/{MAX_PARCELS_PER_ROUTE}</strong>
           </span>
         </p>
-        <div className="flex shrink-0 gap-1 text-xs">
-          <button type="button" data-testid="select-all" onClick={onSelectAll} disabled={located.length === 0} className="rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50">
+        <div className="flex flex-wrap gap-1">
+          <button type="button" data-testid="select-all" onClick={onSelectAll} disabled={located.length === 0} className="btn">
             전체선택
           </button>
-          <button type="button" onClick={onClearSelection} disabled={selectedIds.length === 0} className="rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50">
+          <button type="button" onClick={onClearSelection} disabled={selectedIds.length === 0} className="btn">
             선택 해제
           </button>
           <button
             type="button"
             onClick={onDeleteSelected}
             disabled={selectedIds.length === 0 || pickingId !== null}
-            className="rounded border border-red-400 px-2 py-0.5 text-red-700 disabled:opacity-50 dark:text-red-400"
+            className="btn btn-danger"
           >
             선택 삭제
           </button>
@@ -58,22 +58,21 @@ export default function ParcelList({
       </div>
 
       {notice && (
-        <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>
+        <p role="alert" className="text-xs text-amber-800">{notice}</p>
       )}
 
-      <ul className="max-h-52 space-y-1 overflow-y-auto text-xs">
+      <ul className="max-h-72 divide-y divide-line overflow-y-auto text-[13px]">
         {located.map((p) => (
-          <li key={p.id} className="flex items-start gap-2">
+          <li key={p.id} className="flex items-center gap-2">
             <input
               id={`sel-${p.id}`}
               type="checkbox"
               checked={selected.has(p.id)}
               onChange={() => onToggle(p.id)}
-              className="mt-0.5"
             />
-            <label htmlFor={`sel-${p.id}`} className="cursor-pointer">
+            <label htmlFor={`sel-${p.id}`} className="flex min-h-11 flex-1 cursor-pointer flex-wrap items-center gap-x-1">
               {p.address}{" "}
-              <span className="text-zinc-400">
+              <span className="text-zinc-600">
                 {p.rowNumbers.length > 0
                   ? `(${p.rowNumbers.join(", ")}번째 줄${p.rowNumbers.length > 1 ? " — 합침" : ""})`
                   : "(묶음에서 불러옴)"}
@@ -81,12 +80,12 @@ export default function ParcelList({
             </label>
             {p.coordSource === "manual" && (
               <span className="shrink-0">
-                <span className="rounded bg-blue-100 px-1 text-blue-800 dark:bg-blue-900 dark:text-blue-200">직접 찍음</span>
+                <span className="rounded bg-gray-100 px-1 text-xs">직접 찍음</span>
                 <button
                   type="button"
                   onClick={() => onRepick(p.id)}
                   disabled={p.id === pickingId}
-                  className="ml-1 underline disabled:opacity-60"
+                  className="btn btn-link"
                 >
                   {p.id === pickingId ? "찍는 중…" : "다시 찍기"}
                 </button>
