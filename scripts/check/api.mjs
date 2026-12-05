@@ -66,4 +66,7 @@ await run.main(async () => {
   const ok = legs.data.legs.filter((l) => l.ok);
   run.check(ok.length === route.length - 1, "구간 값", `${ok.length}/${route.length - 1} · ${seconds(legs.ms)}`);
   run.note(`도착점과 도로 끝의 거리(m): ${legs.data.legs.map((l) => (l.ok ? (l.endGapMeters ?? "-") : "실패")).join(", ")}`);
+  const drawable = ok.filter((l) => l.path?.length >= 2).length;
+  const vertices = ok.reduce((sum, l) => sum + (l.path?.length ?? 0), 0);
+  run.check(drawable === ok.length, "경로 좌표", `${drawable}/${ok.length}구간 · 점 ${vertices}개 · 응답 ${(Buffer.byteLength(JSON.stringify(legs.data)) / 1024).toFixed(1)}KB`);
 });

@@ -167,6 +167,19 @@ export function roadEndOverrides(settings: RouteSettings, parcels: readonly Parc
 }
 
 /**
+ * 계획에서 걸어 들어가야 하는 필지의 도로 끝 좌표(필지 id별): 그 필지에 도착하는 구간의 경로 마지막 점이다.
+ * 순서를 바꾼 뒤 새 구간을 조회할 때 필지 좌표 대신 써야, 도로가 없는 필지도 처음처럼 도로 끝까지 길찾기가 된다.
+ */
+export function roadEndsFromPaths(plan: RoutePlan): Map<string, Coord> {
+  const out = new Map<string, Coord>();
+  for (const leg of plan.legs) {
+    const end = leg.path?.at(-1);
+    if (leg.to !== "origin" && leg.roadEndWalk && end) out.set(leg.to, end);
+  }
+  return out;
+}
+
+/**
  * 계획의 구간들을 이은 지점 좌표 목록: [출발지, 첫 필지, …] — 구간 i는 points[i] → points[i+1]. 실제 구간 값을 조회할 때 쓴다.
  * overrides가 있으면 그 필지는 필지 좌표 대신 주어진 좌표(도로 끝)를 쓴다.
  */
@@ -182,35 +195,12 @@ export function legPoints(
   return [coordOf(plan.legs[0].from), ...plan.legs.map((l) => coordOf(l.to))];
 }
 
-/** 지도에 그릴 경로: 구간마다 선 하나(추정값 구간은 점선), 방문하는 필지의 순번(1부터) */
-export type RouteDrawing = {
-  segments: { from: Coord; to: Coord; estimated: boolean }[];
-  /** 필지 id → 방문 순번 */
-  order: Record<string, number>;
-  /** 경로가 지나는 모든 지점 (지도를 맞출 범위) */
-  points: Coord[];
-};
-
-/**
- * 동선 계획을 지도에 그릴 모양으로 바꾼다. 방문 순서대로 지점을 직선으로 잇는다
- * (실제 도로 경로가 아니라 순서를 보여 주는 선이다).
- */
-export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[]): RouteDrawing {
-  const points = legPoints(settings, plan, parcels);
-  const segments = plan.legs.map((leg, i) => ({ from: points[i], to: points[i + 1], estimated: leg.estimated }));
-  const order: Record<string, number> = {};
-  plan.orderIds.forEach((id, i) => {
-    order[id] = i + 1;
-  });
-  return { segments, order, points };
-}
-
 /**
  * 구간 하나의 실제 조회 결과 (성공하면 분·km, 못 구했으면 ok false).
  * 대중교통은 환승 횟수(transfers)와, 대중교통 경로가 없어 걷는 시간으로 대신한 "도보 구간"(walkFallback)을 함께 담는다.
  */
 export type LegActual =
-  | { ok: true; minutes: number; km: number; transfers?: number; lines?: string[]; rides?: Ride[]; walkFallback?: boolean; endGapMeters?: number }
+  | { ok: true; minutes: number; km: number; transfers?: number; lines?: string[]; rides?: Ride[]; walkFallback?: boolean; endGapMeters?: number; path?: Coord[] }
   | { ok: false };
 
 /**
@@ -235,6 +225,7 @@ export function repricePlan(settings: RouteSettings, plan: RoutePlan, actuals: r
       transfers: actual.transfers,
       lines: actual.lines,
       rides: actual.rides,
+      path: actual.path,
       walkFallback: actual.walkFallback ?? false,
       roadEndWalk: leg.roadEndWalk || walkFromRoadEnd,
       ...(walkFromRoadEnd ? { roadEndMeters: Math.round(gap as number) } : {}),

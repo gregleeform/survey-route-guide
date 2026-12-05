@@ -128,16 +128,22 @@ async function checkView(browser, view, folder) {
         tiles: images.filter((i) => /^https?:\/\/mts\d*\./.test(i.src) && i.naturalWidth > 0).length,
         numbered: markers.filter((m) => m.number).length,
         outside: markers.filter((m) => !m.inside).map((m) => (m.number ? `${m.number}번` : "출발지")),
-        // 앱이 자차 경로선에 쓰는 파랑(#2563eb)
-        lines: [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === "rgb(37, 99, 235)").length,
+        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개)
+        lines: [...el.querySelectorAll("svg path")]
+          .filter((p) => p.style.stroke === "rgb(37, 99, 235)")
+          .map((p) => (p.getAttribute("d")?.match(/-?\d+(\.\d+)?/g)?.length ?? 0) / 2),
       };
     });
     const outsideText = (list) => (list.length ? `밖: ${list.join(", ")}` : "");
     const drawn = await inspectMap();
     check(drawn.tiles > 0, "지도 그림", `${drawn.tiles}장`);
     check(drawn.numbered === count, "번호 마커", `${drawn.numbered}/${count}`);
-    // 구간 수 = 필지 수 + 복귀 1
-    check(drawn.lines === count + 1, "경로선", `${drawn.lines}/${count + 1}개`);
+    // 구간 수 = 필지 수 + 복귀 1. 도로 끝에서 걷는 필지가 있으면 걷는 선이 하나씩 더 있다
+    const legCount = count + 1;
+    const lineCount = legCount + (await id("badge-road-end").count());
+    check(drawn.lines.length === lineCount, "경로선", `${drawn.lines.length}/${lineCount}개`);
+    const following = drawn.lines.filter((vertices) => vertices > 2).length;
+    check(following === legCount, "경로선이 도로를 따라감", `${following}/${legCount}구간 · 꼭짓점 ${drawn.lines.join(", ")}`);
     check(drawn.outside.length === 0, "마커가 모두 지도 안", outsideText(drawn.outside));
     if (view.mapHeight) {
       const height = await map.evaluate((el) => el.clientHeight);
@@ -166,7 +172,7 @@ async function checkView(browser, view, folder) {
     await id("tab-map").click();
     await measure("지도 탭으로");
     const back = await inspectMap();
-    check(back.outside.length === 0 && back.lines === count + 1, "지도 탭으로 돌아오면 경로 전체가 보임", outsideText(back.outside));
+    check(back.outside.length === 0 && back.lines.length === lineCount, "지도 탭으로 돌아오면 경로 전체가 보임", outsideText(back.outside));
 
     // 인쇄: 지도 탭에서 눌러도 순서표만 나온다
     await page.emulateMedia({ media: "print" });

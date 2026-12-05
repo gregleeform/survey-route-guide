@@ -16,7 +16,8 @@ import RouteSettingsForm, { type OriginState } from "@/components/settings/Route
 import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
-import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOverrides, routeDrawing, routePoints, splitPlanByDay, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
+import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOverrides, roadEndsFromPaths, routePoints, splitPlanByDay, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
+import { routeDrawing } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
@@ -290,11 +291,12 @@ export default function Workspace() {
 
   /**
    * 새로 생긴 구간(freshLegIndexes)만 길찾기로 확인해 실제 값으로 바꾼다. 못 받은 구간은 추정값으로 남는다.
+   * before는 바꾸기 전의 계획이다. 걸어 들어가야 하는 필지는 거기서 알아낸 도로 끝 좌표로 묻는다.
    * 접속 코드가 만료됐으면 null을 돌려준다(호출한 쪽에서 다시 입장하게 한다).
    */
-  async function refreshLegs(settings: RouteSettings, plan: RoutePlan, chosen: Parcel[], fresh: number[]): Promise<RoutePlan | null> {
+  async function refreshLegs(settings: RouteSettings, before: RoutePlan, plan: RoutePlan, chosen: Parcel[], fresh: number[]): Promise<RoutePlan | null> {
     if (fresh.length === 0) return plan;
-    const points = legPoints(settings, plan, chosen);
+    const points = legPoints(settings, plan, chosen, roadEndsFromPaths(before));
     const fetchLegs = settings.mode === "car" ? fetchCarLegs : settings.mode === "walk" ? fetchWalkLegs : fetchTransitLegs;
     const actuals: LegActual[] = plan.legs.map(() => ({ ok: false }));
     const settled = await Promise.allSettled(fresh.map((i) => fetchLegs([points[i], points[i + 1]])));
@@ -323,7 +325,7 @@ export default function Workspace() {
       });
     put(next.plan);
     setRefreshing(true);
-    const repriced = await refreshLegs(settings, next.plan, chosen, next.freshLegIndexes);
+    const repriced = await refreshLegs(settings, viewPlan, next.plan, chosen, next.freshLegIndexes);
     if (job !== routeJob.current) return; // 그 사이 또 바꿨거나 새로 계산했으면 이 결과는 버린다
     if (!repriced) {
       router.replace("/login");
@@ -342,7 +344,7 @@ export default function Workspace() {
     const job = ++routeJob.current;
     setResult({ ...result, days: split.map((d) => d.plan), dayIndex: 0 });
     setRefreshing(true);
-    const repriced = await Promise.all(split.map((d) => refreshLegs(settings, d.plan, chosen, d.freshLegIndexes)));
+    const repriced = await Promise.all(split.map((d) => refreshLegs(settings, result.plan, d.plan, chosen, d.freshLegIndexes)));
     if (job !== routeJob.current) return;
     if (repriced.some((p) => p === null)) {
       router.replace("/login");
@@ -751,7 +753,9 @@ export default function Workspace() {
                 onPick={handleMapPick}
               />
             </div>
-            {drawing && drawing.segments.length > 0 && result && <MapLegend color={ROUTE_COLORS[result.settings.mode]} />}
+            {drawing && drawing.segments.length > 0 && result && (
+              <MapLegend color={ROUTE_COLORS[result.settings.mode]} followsRoad={result.settings.mode === "car"} hasWalk={drawing.segments.some((s) => s.kind === "walk")} />
+            )}
             {pickingId && (
               <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
                 <span>
