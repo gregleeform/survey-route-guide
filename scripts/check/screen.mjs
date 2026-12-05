@@ -128,9 +128,9 @@ async function checkView(browser, view, folder) {
         tiles: images.filter((i) => /^https?:\/\/mts\d*\./.test(i.src) && i.naturalWidth > 0).length,
         numbered: markers.filter((m) => m.number).length,
         outside: markers.filter((m) => !m.inside).map((m) => (m.number ? `${m.number}번` : "출발지")),
-        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개)
+        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개). 라벨까지 잇는 2px 선은 뺀다
         lines: [...el.querySelectorAll("svg path")]
-          .filter((p) => p.style.stroke === "rgb(37, 99, 235)")
+          .filter((p) => p.style.stroke === "rgb(37, 99, 235)" && parseFloat(p.style.strokeWidth) >= 3)
           .map((p) => (p.getAttribute("d")?.match(/-?\d+(\.\d+)?/g)?.length ?? 0) / 2),
       };
     });
@@ -173,6 +173,45 @@ async function checkView(browser, view, folder) {
     await measure("지도 탭으로");
     const back = await inspectMap();
     check(back.outside.length === 0 && back.lines.length === lineCount, "지도 탭으로 돌아오면 경로 전체가 보임", outsideText(back.outside));
+
+    // 방향 화살표: 있고, 끄면 사라진다
+    const arrows = () => id("route-arrow").count();
+    const shownArrows = await arrows();
+    await id("show-arrows").uncheck();
+    const hiddenArrows = await arrows();
+    await id("show-arrows").check();
+    check(shownArrows > 0 && hiddenArrows === 0 && (await arrows()) > 0, "방향 화살표 켜고 끄기", `${shownArrows}개 → ${hiddenArrows}개`);
+
+    // 확대 단계에 맞춘 크기: 가까이 볼 때의 선과 마커가 멀리 볼 때보다 굵고 크다
+    const sizes_ = () => map.evaluate((el) => ({
+      line: Math.max(...[...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === "rgb(37, 99, 235)").map((p) => parseFloat(p.style.strokeWidth))),
+      marker: Math.max(...[...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml") && />\d+<\/text>/.test(decodeURIComponent(i.src))).map((i) => i.getBoundingClientRect().width)),
+    }));
+    // 1번 마커를 가운데 두고 확대 · 축소한다 (번호 마커가 화면에 남게)
+    const first = () => map.evaluate((el) => {
+      const img = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes(">1</text>"));
+      const r = img?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.bottom } : null;
+    });
+    const zoom = async (direction, times) => {
+      for (let i = 0; i < times; i++) {
+        const box = await map.boundingBox();
+        const at = (await first()) ?? { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.wheel(0, direction * 100);
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 600)));
+      }
+    };
+    await zoom(1, 3);
+    const far = await sizes_();
+    await page.screenshot({ path: join(folder, `zoom-far-${view.id}.png`) });
+    await zoom(-1, 7);
+    const near = await sizes_().catch(() => null);
+    await page.screenshot({ path: join(folder, `zoom-near-${view.id}.png`) });
+    check(near !== null && near.line > far.line && near.marker > far.marker, "확대 단계에 맞춘 선 · 마커 크기", `멀리 선 ${far.line} · 마커 ${far.marker} → 가까이 선 ${near?.line} · 마커 ${near?.marker}`);
+    await id("tab-table").click();
+    await id("tab-map").click();
 
     // 인쇄: 지도 탭에서 눌러도 순서표만 나온다
     await page.emulateMedia({ media: "print" });
@@ -249,6 +288,140 @@ async function checkView(browser, view, folder) {
   }
 }
 
+/** 지도에서 서로 겹친 번호 라벨의 짝 수 (1px 넘게 겹친 것) */
+const overlaps = (map) => map.evaluate((el) => {
+  const boxes = [...el.querySelectorAll("img")]
+    .filter((i) => i.src.startsWith("data:image/svg+xml") && />[\d-]+<\/text>/.test(decodeURIComponent(i.src)))
+    .map((i) => i.getBoundingClientRect());
+  let pairs = 0;
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) pairs += 1;
+  }));
+  return pairs;
+});
+
+/** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
+async function checkDays(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
+  const spot = (n) => (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
+    await page.route("**/api/matrix", (r) => {
+      const { points } = r.request().postDataJSON();
+      const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
+      return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+    });
+    await page.route("**/api/route-legs", (r) => {
+      const { points } = r.request().postDataJSON();
+      return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
+    });
+    await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
+
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    const count = 20;
+    await id("paste-input").fill(Array.from({ length: count }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).click();
+    await id("select-all").click();
+    await id("origin-input").fill("확인용 지점 0");
+    await id("origin-find").click();
+    await id("origin-found").waitFor();
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+    await id("day-visible-2").waitFor();
+    const map = id("map-box");
+    const settle = async () => {
+      await page.waitForLoadState("networkidle");
+      await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+    };
+    const drawn = () => map.evaluate((el) => {
+      const labels = [...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d-\d+)<\/text>/)?.[1]).filter(Boolean);
+      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color && parseFloat(p.style.strokeWidth) >= 3).length;
+      return { day1: labels.filter((l) => l.startsWith("1-")).length, day2: labels.filter((l) => l.startsWith("2-")).length, blue: lines("rgb(29, 78, 216)"), orange: lines("rgb(194, 65, 12)") };
+    });
+    await settle();
+    const all = await drawn();
+    check(all.day1 === 18 && all.day2 === 2, "두 날의 번호를 일차-순번으로 함께 표시", `1일차 ${all.day1} · 2일차 ${all.day2}`);
+    check(all.blue === 19 && all.orange === 3, "날짜별 색의 경로선", `파랑 ${all.blue}구간 · 주황 ${all.orange}구간`);
+    const pairs = await overlaps(map);
+    check(pairs === 0, "번호 라벨이 서로 겹치지 않음", `겹친 짝 ${pairs}개`);
+    const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
+    const before = await size();
+    await page.screenshot({ path: join(folder, `days-${view.id}.png`) });
+    await id("day-visible-2").uncheck();
+    await settle();
+    const one = await drawn();
+    check(one.day1 === 18 && one.day2 === 0 && one.orange === 0, "날을 끄면 그날의 선과 번호가 사라짐", `2일차 번호 ${one.day2} · 주황 ${one.orange}`);
+    await id("day-visible-2").check();
+    await settle();
+    check((await drawn()).day2 === 2 && (await size()) === before, "다시 켜면 돌아오고 지도 크기는 그대로");
+    // 모두 끄면 남은 것(출발지)에 지도를 맞춘다. 출발지는 지점 무리의 한쪽 끝이라, 다시 맞추지 않으면 가운데에 오지 않는다
+    await id("day-visible-1").uncheck();
+    await id("day-visible-2").uncheck();
+    await settle();
+    const offset = await map.evaluate((el) => {
+      const origin = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes("fill='#111827'"));
+      if (!origin) return null;
+      const [o, box] = [origin.getBoundingClientRect(), el.getBoundingClientRect()];
+      return Math.max(Math.abs(o.left + o.width / 2 - (box.left + box.width / 2)) / box.width, Math.abs(o.top + o.height / 2 - (box.top + box.height / 2)) / box.height);
+    });
+    check(offset !== null && offset < 0.05, "모두 끄면 남은 출발지에 지도를 맞춤", offset === null ? "출발지 마커가 지도에 없음" : `가운데에서 ${Math.round(offset * 100)}% 벗어남`);
+    await id("day-visible-1").check();
+    await id("day-visible-2").check();
+    await settle();
+    const again = await drawn();
+    check(again.day1 === 18 && again.day2 === 2, "다시 모두 켜면 두 날이 보임", `1일차 ${again.day1} · 2일차 ${again.day2}`);
+
+    // 지도를 끌어도 라벨 자리를 다시 정해, 지도 안에 있는 필지의 라벨은 잘리거나 지도 종류 단추 밑에 들어가지 않는다
+    const hiddenLabels = async () => {
+      const button = await id("map-type").boundingBox();
+      return map.evaluate((el, button) => {
+        const box = el.getBoundingClientRect();
+        const images = [...el.querySelectorAll("img[title]")].filter((i) => i.src.startsWith("data:image/svg+xml"));
+        const isLabel = (i) => />[\d-]+<\/text>/.test(decodeURIComponent(i.src));
+        const dots = new Map(images.filter((i) => !isLabel(i)).map((i) => [i.title, i.getBoundingClientRect()]));
+        return images.filter(isLabel).filter((label) => {
+          const dot = dots.get(label.title);
+          if (!dot) return false;
+          const [x, y] = [dot.left + dot.width / 2, dot.top + dot.height / 2];
+          if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false; // 필지가 지도 밖이면 라벨도 밖이어도 된다
+          const r = label.getBoundingClientRect();
+          const cut = r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1;
+          const covered = Math.min(r.right, button.x + button.width) - Math.max(r.left, button.x) > 1 && Math.min(r.bottom, button.y + button.height) - Math.max(r.top, button.y) > 1;
+          return cut || covered;
+        }).length;
+      }, button);
+    };
+    let bad = 0;
+    let worstPairs = 0;
+    for (const [dx, dy] of [[0, -0.22], [0.22, 0], [-0.4, 0], [0, 0.4], [0.3, -0.25]]) {
+      const area = await map.boundingBox();
+      const from = { x: area.x + area.width * (0.5 - dx / 2), y: area.y + area.height * (0.6 - dy / 2) };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + area.width * dx, from.y + area.height * dy, { steps: 10 });
+      await page.mouse.up();
+      await settle();
+      bad += await hiddenLabels();
+      worstPairs = Math.max(worstPairs, await overlaps(map));
+    }
+    await page.screenshot({ path: join(folder, `panned-${view.id}.png`) });
+    check(bad === 0, "지도를 끈 뒤에도 라벨이 잘리거나 단추에 가리지 않음", `잘리거나 가린 라벨 ${bad}개`);
+    check(worstPairs === 0, "지도를 끈 뒤에도 라벨이 겹치지 않음", `겹친 짝 ${worstPairs}개`);
+  } finally {
+    await context.close();
+  }
+}
+
 await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-check-"));
   const browser = await chromium.launch();
@@ -257,6 +430,7 @@ await run.main(async () => {
       run.note(`── ${view.name} ${view.width}×${view.height}`);
       // 한 크기에서 멈춰도 다른 크기는 확인한다
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
+      await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
     }
   } finally {
     await browser.close();

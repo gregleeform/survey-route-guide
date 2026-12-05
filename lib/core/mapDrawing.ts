@@ -75,3 +75,131 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
   });
   return { segments, order, points: [...stops, ...segments.flatMap((s) => s.points)] };
 }
+
+// ── 색 ────────────────────────────────────────────────────────────────
+
+/** 나누지 않은 동선의 경로선 · 마커 색: 이동 수단마다 다르게 */
+export const MODE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#ea580c" } as const;
+/** 여러 날로 나눈 동선의 날짜별 색: 밝기도 다른 짝 (파랑 · 주황). app/globals.css의 --day-1 · --day-2와 같다 */
+export const DAY_COLORS = ["#1d4ed8", "#c2410c"] as const;
+
+// ── 확대 단계에 맞춘 크기 ──────────────────────────────────────────────
+
+export type MapScale = {
+  /** 경로선 굵기, 흰 테두리까지의 굵기, 걷는 선 굵기 (화면 px) */
+  line: number;
+  casing: number;
+  walk: number;
+  /** 방향 화살표 크기 (화면 px) */
+  arrow: number;
+  /** 마커 · 번호 라벨의 확대 비율 */
+  marker: number;
+};
+
+/** 화면 1px이 몇 미터인지(작을수록 가까이 본 것)에 따른 크기. 가까이서는 도로가 넓게 그려지므로 굵게, 멀리서는 겹치지 않게 가늘고 작게 */
+const SCALES: readonly { upTo: number; scale: MapScale }[] = [
+  { upTo: 1.5, scale: { line: 8, casing: 12, walk: 6, arrow: 18, marker: 1.1 } },
+  { upTo: 12, scale: { line: 6, casing: 10, walk: 5, arrow: 16, marker: 1 } },
+  { upTo: 48, scale: { line: 5, casing: 9, walk: 4, arrow: 14, marker: 0.9 } },
+  { upTo: Infinity, scale: { line: 4, casing: 6, walk: 3, arrow: 11, marker: 0.8 } },
+];
+
+export function mapScale(metersPerPixel: number): MapScale {
+  return (SCALES.find((s) => metersPerPixel <= s.upTo) ?? SCALES[SCALES.length - 1]).scale;
+}
+
+// ── 날짜별 그리기 ──────────────────────────────────────────────────────
+
+export type MapLine = DrawnLine & { color: string };
+
+export type DaysDrawing = {
+  /** 그리는 순서대로: 뒤의 선이 위에 온다 */
+  lines: MapLine[];
+  /** 필지 id → 마커에 적을 글(순번, 나눴으면 일차-순번)과 색 */
+  labels: Record<string, { text: string; color: string }>;
+  /** 꺼 둔 날의 필지 id (마커를 숨긴다) */
+  hiddenIds: string[];
+  /** 지도를 맞출 범위 */
+  points: Coord[];
+  /** 지도를 맞출 범위가 같은지 가리는 값. 이 값이 바뀔 때만 지도를 다시 맞춘다 */
+  fitKey: string;
+};
+
+/**
+ * 하루 또는 여러 날의 계획을 한 지도에 그릴 모양으로 만든다. 나누지 않았으면 계획 하나짜리 배열을 넘긴다.
+ * color는 나누지 않았을 때의 색, topDay(0부터)는 선을 맨 위에 그릴 날, hiddenDays는 꺼 둔 날이다.
+ */
+export function daysDrawing(
+  settings: RouteSettings,
+  plans: readonly RoutePlan[],
+  parcels: readonly Parcel[],
+  options: { color: string; topDay: number; hiddenDays: readonly number[] },
+): DaysDrawing {
+  const split = plans.length > 1;
+  const days = plans.map((plan, day) => ({
+    day,
+    plan,
+    color: split ? DAY_COLORS[day % DAY_COLORS.length] : options.color,
+    hidden: options.hiddenDays.includes(day),
+    drawing: routeDrawing(settings, plan, parcels),
+  }));
+  const shown = days.filter((d) => !d.hidden);
+  const ordered = [...shown].sort((a, b) => Number(a.day === options.topDay) - Number(b.day === options.topDay));
+  const lines = ordered.flatMap((d) => d.drawing.segments.map((s): MapLine => ({ ...s, color: d.color })));
+  const labels: DaysDrawing["labels"] = {};
+  shown.forEach((d) => d.plan.orderIds.forEach((id, i) => (labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color })));
+  const points = shown.length > 0 ? shown.flatMap((d) => d.drawing.points) : [settings.origin.coord];
+  const range = (values: number[]) => `${Math.min(...values).toFixed(4)}~${Math.max(...values).toFixed(4)}`;
+  const fitKey = points.length > 0 ? `${range(points.map((p) => p.lat))},${range(points.map((p) => p.lng))}` : "";
+  return { lines, labels, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
+}
+
+// ── 진행 방향 화살표 ────────────────────────────────────────────────────
+
+/** 화살표 사이의 화면 거리(px) */
+export const ARROW_SPACING_PX = 90;
+/** 화면에서 이보다 짧은 구간에는 화살표를 그리지 않는다(px) */
+const MIN_ARROW_LINE_PX = 48;
+
+export type Arrow = {
+  point: Coord;
+  /** 화면에서의 방향: 동쪽이 0도, 시계 방향(남쪽 90도) */
+  angle: number;
+};
+export type Bounds = { south: number; north: number; west: number; east: number };
+
+/** 선을 따라 화면 거리로 일정한 간격마다 화살표의 위치와 방향을 구한다. metersPerPixel은 지도의 확대 수준이다 */
+export function arrowsAlong(points: readonly Coord[], metersPerPixel: number): Arrow[] {
+  if (points.length < 2 || !(metersPerPixel > 0)) return [];
+  const scaleX = METERS_PER_DEGREE * Math.cos((points[0].lat * Math.PI) / 180);
+  const pieces = points.slice(1).map((to, i) => {
+    const from = points[i];
+    const east = (to.lng - from.lng) * scaleX;
+    const north = (to.lat - from.lat) * METERS_PER_DEGREE;
+    return { from, to, length: Math.hypot(east, north) / metersPerPixel, angle: (Math.atan2(-north, east) * 180) / Math.PI };
+  });
+  const total = pieces.reduce((sum, p) => sum + p.length, 0);
+  if (total < MIN_ARROW_LINE_PX) return [];
+
+  const arrows: Arrow[] = [];
+  // 선이 간격보다 짧으면 가운데에 하나, 길면 간격의 절반부터 간격마다
+  let next = total < ARROW_SPACING_PX ? total / 2 : ARROW_SPACING_PX / 2;
+  let passed = 0;
+  for (const p of pieces) {
+    while (p.length > 0 && next <= passed + p.length && next < total) {
+      const t = (next - passed) / p.length;
+      arrows.push({ point: { lat: p.from.lat + (p.to.lat - p.from.lat) * t, lng: p.from.lng + (p.to.lng - p.from.lng) * t }, angle: p.angle });
+      next += ARROW_SPACING_PX;
+    }
+    passed += p.length;
+  }
+  return arrows;
+}
+
+/** 지도에 놓을 화살표: 길찾기 구간에만, 선의 색과 함께. bounds를 주면 그 안의 것만(가까이 확대했을 때 화면 밖까지 만들지 않는다) */
+export function routeArrows(lines: readonly MapLine[], metersPerPixel: number, bounds?: Bounds): (Arrow & { color: string })[] {
+  const inside = (p: Coord) => !bounds || (p.lat >= bounds.south && p.lat <= bounds.north && p.lng >= bounds.west && p.lng <= bounds.east);
+  return lines
+    .filter((l) => l.kind === "road")
+    .flatMap((l) => arrowsAlong(l.points, metersPerPixel).filter((a) => inside(a.point)).map((a) => ({ ...a, color: l.color })));
+}

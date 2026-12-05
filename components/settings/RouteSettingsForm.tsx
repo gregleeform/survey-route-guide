@@ -130,7 +130,7 @@ export default function RouteSettingsForm({
             {searching ? "찾는 중…" : "위치 찾기"}
           </button>
         </div>
-        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-800">출발지 위치를 정했어요. (지도의 빨간 마커)</p>}
+        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-800">출발지 위치를 정했어요. (지도의 검은 네모)</p>}
         {(origin.status === "notFound" || origin.status === "error") && (
           <p role="alert" className="mt-1 text-xs text-red-700">{origin.message}</p>
         )}

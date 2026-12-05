@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import KakaoMap, { ROUTE_COLORS } from "@/components/map/KakaoMap";
+import KakaoMap from "@/components/map/KakaoMap";
 import LogoutButton from "@/components/LogoutButton";
 import UploadPanel from "@/components/upload/UploadPanel";
 import GroupPanel from "@/components/groups/GroupPanel";
@@ -17,7 +17,7 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOverrides, roadEndsFromPaths, routePoints, splitPlanByDay, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { routeDrawing } from "@/lib/core/mapDrawing";
+import { DAY_COLORS, daysDrawing, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
@@ -70,7 +70,11 @@ export default function Workspace() {
     days: RoutePlan[] | null;
     /** 지금 보고 있는 일차 (0부터) */
     dayIndex: number;
+    /** 지도에서 꺼 둔 일차 (지도에만 적용) */
+    hiddenDays: number[];
   } | null>(null);
+  /** 경로선 위의 가는 방향 화살표 (화면에서만 켜고 끈다) */
+  const [showArrows, setShowArrows] = useState(true);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
@@ -166,8 +170,8 @@ export default function Workspace() {
   const viewPlan = result ? (result.days ? result.days[result.dayIndex] : result.plan) : null;
   const viewSettings = result ? { ...result.settings, date: addDaysToDate(result.settings.date, result.days ? result.dayIndex : 0) } : null;
   const drawing = useMemo(
-    () => (result && viewPlan && viewSettings ? routeDrawing(viewSettings, viewPlan, result.parcels) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 지도에는 켠 날을 모두 그리고, 고른 날의 선을 맨 위에 둔다
+    () => (result ? daysDrawing(result.settings, result.days ?? [result.plan], result.parcels, { color: MODE_COLORS[result.settings.mode], topDay: result.dayIndex, hiddenDays: result.hiddenDays }) : null),
     [result],
   );
   const pickingOrigin = pickingId === ORIGIN_PICK;
@@ -205,7 +209,7 @@ export default function Workspace() {
     window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
     if (chosen.length === 0) {
       // 남은 필지가 없으면 길찾기 없이 바로 알린다
-      setResult({ settings, plan: planRoute(settings, []), parcels: [], excluded, notice: "", days: null, dayIndex: 0 });
+      setResult({ settings, plan: planRoute(settings, []), parcels: [], excluded, notice: "", days: null, dayIndex: 0, hiddenDays: [] });
     // (이 경우 결과 화면에는 "모두 조사 완료" 안내와 제외 필지 목록만 보인다)
       setRouting(false);
       return;
@@ -263,7 +267,7 @@ export default function Workspace() {
     }
 
     if (job !== routeJob.current) return; // 계산하는 사이에 선택·위치·설정이 바뀌었으면 이 결과는 버린다
-    setResult({ settings, plan, parcels: chosen, excluded, notice, days: null, dayIndex: 0 });
+    setResult({ settings, plan, parcels: chosen, excluded, notice, days: null, dayIndex: 0, hiddenDays: [] });
     loadWeather(chosen);
     setRouting(false);
   }
@@ -342,7 +346,7 @@ export default function Workspace() {
     const split = splitPlanByDay(settings, result.plan, chosen);
     if (split.length < 2) return;
     const job = ++routeJob.current;
-    setResult({ ...result, days: split.map((d) => d.plan), dayIndex: 0 });
+    setResult({ ...result, days: split.map((d) => d.plan), dayIndex: 0, hiddenDays: [] });
     setRefreshing(true);
     const repriced = await Promise.all(split.map((d) => refreshLegs(settings, result.plan, d.plan, chosen, d.freshLegIndexes)));
     if (job !== routeJob.current) return;
@@ -358,11 +362,17 @@ export default function Workspace() {
   function handleMerge() {
     routeJob.current += 1;
     setRefreshing(false);
-    setResult((current) => (current ? { ...current, days: null, dayIndex: 0 } : current));
+    setResult((current) => (current ? { ...current, days: null, dayIndex: 0, hiddenDays: [] } : current));
   }
 
   function handleSelectDay(index: number) {
-    setResult((current) => (current && current.days && index >= 0 && index < current.days.length ? { ...current, dayIndex: index } : current));
+    // 고른 날은 지도에서도 보이게 한다
+    setResult((current) => (current && current.days && index >= 0 && index < current.days.length ? { ...current, dayIndex: index, hiddenDays: current.hiddenDays.filter((d) => d !== index) } : current));
+  }
+
+  /** 지도에서 한 날을 켜고 끈다 (순서표 · 엑셀 · 인쇄는 고른 일차 그대로) */
+  function handleShowDay(index: number, shown: boolean) {
+    setResult((current) => (current ? { ...current, hiddenDays: shown ? current.hiddenDays.filter((d) => d !== index) : [...current.hiddenDays, index] } : current));
   }
 
   function handleError(e: unknown) {
@@ -700,6 +710,10 @@ export default function Workspace() {
                   refreshing={refreshing}
                   onEditSettings={() => goToStep(2)}
                   onSelectDay={handleSelectDay}
+                  hiddenDays={result.hiddenDays}
+                  onShowDay={handleShowDay}
+                  showArrows={showArrows}
+                  onShowArrows={setShowArrows}
                   onSplit={handleSplit}
                   onMerge={handleMerge}
                 />
@@ -746,15 +760,20 @@ export default function Workspace() {
                 parcels={parcels}
                 origin={origin.coord}
                 route={drawing}
-                routeColor={result ? ROUTE_COLORS[result.settings.mode] : ROUTE_COLORS.car}
+                showArrows={showArrows}
                 selectedIds={selectedIds}
                 onToggle={handleToggle}
                 picking={!!pickingId}
                 onPick={handleMapPick}
               />
             </div>
-            {drawing && drawing.segments.length > 0 && result && (
-              <MapLegend color={ROUTE_COLORS[result.settings.mode]} followsRoad={result.settings.mode === "car"} hasWalk={drawing.segments.some((s) => s.kind === "walk")} />
+            {drawing && drawing.lines.length > 0 && result && (
+              <MapLegend
+                color={result.days ? "#374151" : MODE_COLORS[result.settings.mode]}
+                days={result.days ? result.days.map((_, i) => DAY_COLORS[i % DAY_COLORS.length]) : null}
+                followsRoad={result.settings.mode === "car"}
+                hasWalk={drawing.lines.some((s) => s.kind === "walk")}
+              />
             )}
             {pickingId && (
               <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
