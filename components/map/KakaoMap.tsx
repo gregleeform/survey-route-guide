@@ -279,7 +279,8 @@ export default function KakaoMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!mapReady || !map) return;
-    if (!route || route.lines.length === 0) {
+    // 날을 모두 꺼서 선이 없어도 남은 지점(출발지)에는 맞춘다
+    if (!route || route.points.length === 0) {
       fittedRef.current = "";
       return;
     }

@@ -349,6 +349,22 @@ async function checkDays(browser, view, folder) {
     await id("day-visible-2").check();
     await settle();
     check((await drawn()).day2 === 2 && (await size()) === before, "다시 켜면 돌아오고 지도 크기는 그대로");
+    // 모두 끄면 남은 것(출발지)에 지도를 맞춘다. 출발지는 지점 무리의 한쪽 끝이라, 다시 맞추지 않으면 가운데에 오지 않는다
+    await id("day-visible-1").uncheck();
+    await id("day-visible-2").uncheck();
+    await settle();
+    const offset = await map.evaluate((el) => {
+      const origin = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes("fill='#111827'"));
+      if (!origin) return null;
+      const [o, box] = [origin.getBoundingClientRect(), el.getBoundingClientRect()];
+      return Math.max(Math.abs(o.left + o.width / 2 - (box.left + box.width / 2)) / box.width, Math.abs(o.top + o.height / 2 - (box.top + box.height / 2)) / box.height);
+    });
+    check(offset !== null && offset < 0.05, "모두 끄면 남은 출발지에 지도를 맞춤", offset === null ? "출발지 마커가 지도에 없음" : `가운데에서 ${Math.round(offset * 100)}% 벗어남`);
+    await id("day-visible-1").check();
+    await id("day-visible-2").check();
+    await settle();
+    const again = await drawn();
+    check(again.day1 === 18 && again.day2 === 2, "다시 모두 켜면 두 날이 보임", `1일차 ${again.day1} · 2일차 ${again.day2}`);
   } finally {
     await context.close();
   }
