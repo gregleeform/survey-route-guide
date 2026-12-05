@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
+import LabelMenu from "@/components/map/LabelMenu";
 import LogoutButton from "@/components/LogoutButton";
 import UploadPanel from "@/components/upload/UploadPanel";
 import GroupPanel from "@/components/groups/GroupPanel";
@@ -17,7 +18,7 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -354,16 +355,48 @@ export default function Workspace() {
     return () => clearTimeout(timer);
   }, [undo]);
 
+  /** 지도에서 번호를 짧게 눌렀을 때의 작은 창: 앞 · 뒤 순서로, 다른 날로 옮기기 */
+  function renderLabelMenu(id: string, close: () => void) {
+    if (!result) return null;
+    const plans = result.days ?? [result.plan];
+    const day = plans.findIndex((p) => p.orderIds.includes(id));
+    if (day < 0) return null;
+    const at = plans[day].orderIds.indexOf(id);
+    return (
+      <LabelMenu
+        title={result.days ? `${day + 1}-${at + 1}` : `${at + 1}`}
+        address={result.parcels.find((p) => p.id === id)?.address ?? ""}
+        canPrev={at > 0}
+        canNext={at < plans[day].orderIds.length - 1}
+        moveTo={(result.days ?? []).flatMap((p, other) => (other === day ? [] : [{ day: other, size: p.orderIds.length + 1 }]))}
+        onStep={(step) => {
+          close();
+          setResult((current) => (current ? stepResult(current, id, step) : current));
+        }}
+        onMoveDay={(to) => {
+          close();
+          // 받는 날이 꺼져 있으면 켠다. 하루로 합쳐지면 꺼 둔 날이 없다
+          setResult((current) => {
+            if (!current) return current;
+            const moved = moveDayResult(current, id, to);
+            return { ...moved, hiddenDays: moved.days ? moved.hiddenDays.filter((d) => d !== to) : [] };
+          });
+        }}
+        onClose={close}
+      />
+    );
+  }
+
   // 필지가 많을 때 하루 18곳씩 나눈다. 끊는 자리에서 새로 생긴 구간만 확인한다.
   function handleSplit() {
     if (routing || refreshing) return;
     setResult((current) => (current && !current.days ? { ...splitResult(current), hiddenDays: [] } : current));
   }
 
-  /** 나눈 일정을 하나로 되돌린다 (전체 동선은 그대로 남아 있다) */
+  /** 나눈 일정을 하나로 합친다 (바꾼 순서는 1일차부터 이어 붙인다) */
   function handleMerge() {
     if (refreshing) return;
-    setResult((current) => (current ? { ...current, undo: null, days: null, dayIndex: 0, hiddenDays: [] } : current));
+    setResult((current) => (current ? { ...mergeResult(current), hiddenDays: [] } : current));
   }
 
   function handleSelectDay(index: number) {
@@ -757,7 +790,7 @@ export default function Workspace() {
           </div>
 
           {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다 */}
-          <div className="print-flow relative h-[50svh] shrink-0 md:h-auto md:min-h-0 md:flex-1">
+          <div className="group/map print-flow relative h-[50svh] shrink-0 md:h-auto md:min-h-0 md:flex-1">
             <div className="no-print absolute inset-0 isolate">
               <KakaoMap
                 parcels={parcels}
@@ -769,6 +802,7 @@ export default function Workspace() {
                 picking={!!pickingId}
                 onPick={handleMapPick}
                 onSwap={handleSwap}
+                renderMenu={renderLabelMenu}
               />
             </div>
             {pickingId && (
@@ -784,7 +818,7 @@ export default function Workspace() {
             )}
             {/* 지도와 순서표 어느 쪽에서 바꿔도 아래에 겹쳐 띄운다 (지도 크기는 그대로) */}
             {undo && (
-              <div data-testid="undo-toast" role="status" className="no-print absolute bottom-4 left-1/2 z-30 flex w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg">
+              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : ""}no-print absolute bottom-4 left-1/2 z-30 flex w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
                 <span>{undo.message}</span>
                 <button type="button" data-testid="undo" onClick={() => setResult((current) => (current ? undoResult(current) : current))} className="btn shrink-0">
                   되돌리기

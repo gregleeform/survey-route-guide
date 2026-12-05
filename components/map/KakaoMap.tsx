@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import type { CSSProperties, ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
 import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
@@ -116,6 +117,7 @@ export default function KakaoMap({
   picking,
   onPick,
   onSwap,
+  renderMenu,
 }: {
   parcels: Parcel[];
   /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
@@ -132,6 +134,8 @@ export default function KakaoMap({
   onPick: (coord: Coord) => void;
   /** 번호 라벨을 끌어 다른 라벨에 놓았을 때 (두 필지의 순서를 맞바꾼다) */
   onSwap: (a: string, b: string) => void;
+  /** 번호를 짧게 눌렀을 때 그 옆에 띄울 작은 창 */
+  renderMenu: (id: string, close: () => void) => ReactNode;
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -154,9 +158,15 @@ export default function KakaoMap({
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [view, setView] = useState<View | null>(null);
+  /** 작은 창을 연 번호: 누른 때의 번호 글 · 보던 범위가 그대로일 때만 보인다 (지도를 움직이거나 순서가 바뀌면 닫힌다) */
+  const [menu, setMenu] = useState<{ id: string; text: string; view: View | null; style: CSSProperties } | null>(null);
   const [error, setError] = useState("");
   const [skyview, setSkyview] = useState(false);
   const scale = mapScale(view?.mpp ?? metersPerPixel(10));
+
+  // 작은 창은 연 때의 번호 글 · 보던 범위가 그대로일 때만 보인다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
+  const menuShown = !!menu && menu.view === view && !picking && route?.labels[menu.id]?.text === menu.text;
+  if (menu && !menuShown) setMenu(null);
 
   // 일반 지도 ↔ 스카이뷰(위성 사진 + 지명) 전환
   useEffect(() => {
@@ -190,6 +200,18 @@ export default function KakaoMap({
       hiddenRef.current = next;
     },
     onSwap,
+    onTap: (label) => {
+      const box = ref.current;
+      if (!label || !box) return setMenu(null);
+      const { x, y } = label.center;
+      const width = 224;
+      // 라벨의 아래 · 위 가운데 자리가 넓은 쪽에 띄운다
+      const style: CSSProperties = {
+        left: Math.max(6, Math.min(x - width / 2, box.clientWidth - width - 6)),
+        ...(y < box.clientHeight / 2 ? { top: y + 20 } : { bottom: box.clientHeight - y + 20 }),
+      };
+      setMenu({ id: label.id, text: label.text, view, style });
+    },
   });
 
   // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
@@ -453,6 +475,11 @@ export default function KakaoMap({
         <div className="relative h-full w-full">
           <div ref={ref} data-testid="map-box" className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
+          {menu && menuShown && (
+            <div className="no-print absolute z-30" style={menu.style}>
+              {renderMenu(menu.id, () => setMenu(null))}
+            </div>
+          )}
           <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
             {([false, true] as const).map((isSky) => (
               <button

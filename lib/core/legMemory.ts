@@ -2,7 +2,7 @@
 // 길찾기 결과를 순서 번호가 아니라 "어느 필지 → 어느 필지" 쌍으로 기억한다. 결과가 늦게 와도 그 쌍이 지금 순서에 있으면 넣고, 없으면 기억만 한다.
 // 기억은 결과 하나(계산 번호)가 사는 동안만 화면 상태에 둔다.
 
-import { legPoints, moveInOrder, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, swapAcrossDays, swapInOrder, withLegs, type DayPlan, type LegActual, type RoutePlan } from "./route";
+import { legPoints, moveAcrossDays, moveInOrder, PARCELS_PER_DAY, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, swapAcrossDays, swapInOrder, withLegs, type DayPlan, type LegActual, type RoutePlan } from "./route";
 import type { Coord, Leg, Parcel, RouteSettings } from "./types";
 
 export type LegMemory = {
@@ -100,6 +100,35 @@ export function reorderResult<T extends CheckingResult>(result: T, from: number,
   return replacePlans(result, new Map([[day, moved]]), `${from + 1}번을 ${to + 1}번 자리로 옮겼어요`);
 }
 
+/** 필지를 그날 안에서 한 칸 앞(-1)이나 뒤(+1)로 옮긴다. 보고 있지 않은 날의 필지도 된다 */
+export function stepResult<T extends CheckingResult>(result: T, id: string, step: -1 | 1): T {
+  const plans = plansOf(result);
+  const day = plans.findIndex((p) => p.orderIds.includes(id));
+  if (day < 0) return result;
+  const { orderIds } = plans[day];
+  const from = orderIds.indexOf(id);
+  const moved = reorderPlan(result.settings, plans[day], result.parcels, moveInOrder(orderIds, from, from + step));
+  return replacePlans(result, new Map([[day, moved]]), `${result.days ? `${day + 1}일차 ` : ""}${from + 1}번을 ${from + step + 1}번 자리로 옮겼어요`);
+}
+
+/**
+ * 필지를 다른 날로 옮긴다(나눈 상태에서만). 받는 날이 하루 기준 이상이 되면 알림에 곳 수를 적고,
+ * 보내는 날이 비면 하루짜리 동선으로 합친다.
+ */
+export function moveDayResult<T extends CheckingResult>(result: T, id: string, toDay: number): T {
+  const { days } = result;
+  const fromDay = days?.findIndex((p) => p.orderIds.includes(id)) ?? -1;
+  if (!days || fromDay < 0 || fromDay === toDay || !days[toDay]) return result;
+  const moved = moveAcrossDays(result.settings, result.parcels, { plan: days[fromDay], id }, days[toDay]);
+  if (!moved) return result;
+  const size = moved.to.plan.orderIds.length;
+  const emptied = moved.from.plan.orderIds.length === 0;
+  const where = `${fromDay + 1}일차 ${days[fromDay].orderIds.indexOf(id) + 1}번을 ${toDay + 1}일차 ${moved.index + 1}번 자리로`;
+  const message = emptied ? `${where} 옮기고 하루로 합쳤어요` : `${where} 옮겼어요${size >= PARCELS_PER_DAY ? ` (${toDay + 1}일차 ${size}곳)` : ""}`;
+  const next = replacePlans(result, new Map([[fromDay, moved.from], [toDay, moved.to]]), message);
+  return emptied ? { ...next, plan: next.days![toDay], days: null, dayIndex: 0 } : next;
+}
+
 /** 두 필지의 자리를 맞바꾼다. 같은 날이면 그 안에서, 다른 날이면 두 날 사이에서. 바뀌는 것이 없으면 그대로 돌려준다 */
 export function swapResult<T extends CheckingResult>(result: T, a: string, b: string): T {
   const plans = plansOf(result);
@@ -130,6 +159,19 @@ export function splitResult<T extends CheckingResult>(result: T): T {
   if (split.length < 2) return result;
   const memory = retry(result.memory, split.flatMap((d) => d.freshLegIndexes.map((i) => d.plan.legs[i])));
   return { ...result, memory, undo: null, days: split.map((d) => fill(result.settings, d.plan, memory)), dayIndex: 0 };
+}
+
+/** 나눈 동선을 하나로 합친다: 지금의 날마다 순서를 1일차부터 이어 붙인다. 바꾸지 않았으면 나누기 전 동선 그대로다 */
+export function mergeResult<T extends CheckingResult>(result: T): T {
+  const { days, plan, settings, parcels } = result;
+  if (!days) return result;
+  const order = days.flatMap((d) => d.orderIds);
+  const merged = { ...result, days: null, dayIndex: 0, undo: null };
+  if (order.join() === plan.orderIds.join()) return { ...merged, plan: fill(settings, plan, result.memory) };
+  // 아는 구간과 도로 끝 표시는 나누기 전 동선과 날마다의 동선에서 이어받는다
+  const next = reorderPlan(settings, { ...plan, legs: [...plan.legs, ...days.flatMap((d) => d.legs)] }, parcels, order);
+  const memory = retry(result.memory, next.freshLegIndexes.map((i) => next.plan.legs[i]));
+  return { ...merged, memory, plan: fill(settings, next.plan, memory) };
 }
 
 /** 길찾기에 물어야 할 구간 (같은 쌍은 한 번) */

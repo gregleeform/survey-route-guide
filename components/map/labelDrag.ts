@@ -44,6 +44,7 @@ export function useLabelDrag({
   enabled,
   onDragState,
   onSwap,
+  onTap,
 }: {
   /** 지도 상자: 손짓을 듣는다 */
   boxRef: RefObject<HTMLDivElement | null>;
@@ -55,10 +56,12 @@ export function useLabelDrag({
   /** 집었을 때 그 필지 id, 놓았을 때 null. 지도는 원래 라벨을 숨기고 지도 끌기를 멈춘다 */
   onDragState: (id: string | null, hide: string[]) => void;
   onSwap: (a: string, b: string) => void;
+  /** 번호를 짧게 눌렀다 뗐을 때 그 라벨, 라벨이 아닌 곳을 눌렀을 때 null */
+  onTap: (label: PlacedLabel | null) => void;
 }) {
-  const callbacks = useRef({ onDragState, onSwap });
+  const callbacks = useRef({ onDragState, onSwap, onTap });
   useEffect(() => {
-    callbacks.current = { onDragState, onSwap };
+    callbacks.current = { onDragState, onSwap, onTap };
   });
 
   useEffect(() => {
@@ -145,6 +148,7 @@ export function useLabelDrag({
       clearTimeout(p.hold);
       if (!p.dragging) {
         sync();
+        if (!cancelled) callbacks.current.onTap(p.label);
         return;
       }
       p.halo?.remove();
@@ -170,7 +174,11 @@ export function useLabelDrag({
       const at = local(e);
       const finger = e.pointerType !== "mouse";
       const label = labelUnder(at, labelsRef.current ?? [], finger);
-      if (!label) return;
+      if (!label) {
+        callbacks.current.onTap(null);
+        return;
+      }
+      callbacks.current.onTap(null);
       const p: Press = { pointer: e.pointerId, label, start: at, finger, dragging: false, target: null };
       press = p;
       // 손가락은 꾹 누르기 전까지 지도를 움직일 수 있다
