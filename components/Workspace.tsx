@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
 import LabelMenu from "@/components/map/LabelMenu";
 import StepBand from "@/components/map/StepBand";
+import PrintPreview from "@/components/print/PrintPreview";
 import ViewToggles from "@/components/map/ViewToggles";
 import { stepInfo } from "@/lib/core/stepView";
 import LogoutButton from "@/components/LogoutButton";
@@ -23,7 +24,7 @@ import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selec
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
 import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
-import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
+import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
@@ -94,6 +95,8 @@ export default function Workspace() {
   const [views, setViews] = useState<MapViews>(DEFAULT_VIEWS);
   /** 구간 하나씩 보기: 보고 있는 날의 구간 번호 (꺼져 있으면 null) */
   const [stepAt, setStepAt] = useState<number | null>(null);
+  /** 인쇄 미리보기를 열었는지 */
+  const [printing, setPrinting] = useState(false);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
@@ -649,6 +652,19 @@ export default function Workspace() {
 
   return (
     <div className="print-root flex min-h-dvh flex-col md:h-dvh md:overflow-hidden">
+      {printing && result && viewPlan && viewSettings && (
+        <PrintPreview
+          settings={viewSettings}
+          plan={viewPlan}
+          parcels={result.parcels}
+          color={result.days ? DAY_COLORS[result.dayIndex % DAY_COLORS.length] : MODE_COLORS[result.settings.mode]}
+          day={result.days ? { index: result.dayIndex, count: result.days.length } : null}
+          records={records}
+          excludedCount={result.excluded.length}
+          weather={weather}
+          onClose={() => setPrinting(false)}
+        />
+      )}
       {/* 머리: 높이는 늘 같다 (지도 상자 크기가 창 크기로만 정해지게) */}
       <header className="no-print grid h-[97px] shrink-0 grid-cols-[1fr_auto] grid-rows-[48px_48px] items-center gap-x-3 border-b border-line bg-white px-3 md:h-[57px] md:grid-cols-[auto_1fr_auto] md:grid-rows-[56px] md:px-5">
         <h1 className="text-base font-bold whitespace-nowrap">실태조사 길잡이</h1>
@@ -794,7 +810,7 @@ export default function Workspace() {
               </button>
             </div>
             <div className="flex gap-2">
-              <button type="button" data-testid="print" onClick={() => window.print()} disabled={parcelCount === 0} className="btn whitespace-nowrap">
+              <button type="button" data-testid="print" onClick={() => (viewPlan && viewPlan.orderIds.length > 0 ? setPrinting(true) : window.print())} disabled={parcelCount === 0} className="btn whitespace-nowrap">
                 인쇄용 화면
               </button>
               {result && viewPlan && viewSettings ? (

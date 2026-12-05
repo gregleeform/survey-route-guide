@@ -1,0 +1,125 @@
+"use client";
+
+// Design Ref: §8.8 A4 한 장 인쇄 — 가로 · 세로를 고르는 미리보기. 종이 크기의 지도를 화면에 먼저 그려 타일을 다 받은 뒤 인쇄한다
+// (인쇄 순간에 지도 크기를 바꾸면 타일이 덜 받아진 채 찍힌다). 결과를 다른 곳에 옮겨 담지 않는다.
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import KakaoMap from "@/components/map/KakaoMap";
+import PrintSheet from "@/components/print/PrintSheet";
+import type { WeatherState } from "@/components/result/WeatherNotice";
+import { daysDrawing } from "@/lib/core/mapDrawing";
+import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
+import { PAPER, printLayout, type Orientation } from "@/lib/core/printLayout";
+import type { RoutePlan } from "@/lib/core/route";
+import type { SurveyRecords } from "@/lib/core/survey";
+import type { Parcel, RouteSettings } from "@/lib/core/types";
+
+const PX_PER_MM = 96 / 25.4;
+const NOTHING = () => {};
+const PAPER_VIEWS = { ...DEFAULT_VIEWS, zones: false };
+
+export default function PrintPreview({
+  settings,
+  plan,
+  parcels,
+  color,
+  day,
+  records,
+  excludedCount,
+  weather,
+  onClose,
+}: {
+  /** 인쇄하는 날의 설정(그날의 조사 날짜)과 계획 */
+  settings: RouteSettings;
+  plan: RoutePlan;
+  parcels: Parcel[];
+  /** 지도의 선 · 번호 색 */
+  color: string;
+  /** 나눴으면 인쇄하는 일차와 전체 날 수 */
+  day: { index: number; count: number } | null;
+  records: SurveyRecords;
+  excludedCount: number;
+  weather: WeatherState;
+  onClose: () => void;
+}) {
+  // 처음은 가로. 고른 방향은 기억하지 않는다
+  const [orientation, setOrientation] = useState<Orientation>("landscape");
+  /** 지도를 다 받았을 때의 확대 수준 (화면 1px이 몇 m) */
+  const [ready, setReady] = useState<{ orientation: Orientation; mpp: number } | null>(null);
+  const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+  useEffect(() => {
+    const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+
+  const dayParcels = useMemo(() => parcels.filter((p) => plan.orderIds.includes(p.id)), [parcels, plan]);
+  const drawing = useMemo(() => daysDrawing(settings, [plan], dayParcels, { color, topDay: 0, hiddenDays: [] }), [settings, plan, dayParcels, color]);
+  const onReady = useCallback((mpp: number) => setReady({ orientation, mpp }), [orientation]);
+  const mpp = ready?.orientation === orientation ? ready.mpp : null;
+
+  const layout = printLayout(plan.orderIds.length, orientation);
+  const paper = PAPER[orientation];
+  // 미리보기는 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기)
+  const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
+
+  return createPortal(
+    <div className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700" role="dialog" aria-label="인쇄 미리보기">
+      <style>{`@page { size: A4 ${orientation}; margin: 8mm; }`}</style>
+      <div className="no-print flex shrink-0 flex-wrap items-center gap-2 bg-white px-3 py-2">
+        <strong className="mr-1">인쇄 미리보기</strong>
+        {(["landscape", "portrait"] as const).map((o) => (
+          <button key={o} type="button" data-testid={`print-${o}`} aria-pressed={orientation === o} onClick={() => setOrientation(o)} className={`btn ${orientation === o ? "btn-primary" : ""}`}>
+            {o === "landscape" ? "가로" : "세로"}
+          </button>
+        ))}
+        <button type="button" data-testid="print-run" disabled={mpp === null} onClick={() => window.print()} className="btn btn-primary ml-auto">
+          {mpp === null ? "지도 준비 중…" : "인쇄"}
+        </button>
+        <button type="button" data-testid="print-close" onClick={onClose} className="btn">
+          닫기
+        </button>
+      </div>
+      <div className="print-scroll min-h-0 flex-1 overflow-auto p-3">
+        <div className="print-frame mx-auto overflow-hidden bg-white shadow-xl" style={{ width: paper.width * PX_PER_MM * scale, height: paper.height * PX_PER_MM * scale }}>
+          <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})` }}>
+            <PrintSheet
+              orientation={orientation}
+              layout={layout}
+              settings={settings}
+              plan={plan}
+              parcels={dayParcels}
+              drawing={drawing}
+              color={color}
+              day={day}
+              records={records}
+              excludedCount={excludedCount}
+              weather={weather}
+              mpp={mpp}
+              map={
+                <KakaoMap
+                  key={orientation}
+                  parcels={dayParcels}
+                  origin={settings.origin.coord}
+                  route={drawing}
+                  showArrows
+                  selectedIds={[]}
+                  onToggle={NOTHING}
+                  picking={false}
+                  onPick={NOTHING}
+                  onSwap={NOTHING}
+                  renderMenu={() => null}
+                  views={PAPER_VIEWS}
+                  toggles={null}
+                  paper={{ onReady, labelScale: dayParcels.length > 20 ? 0.85 : 1 }}
+                />
+              }
+            />
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

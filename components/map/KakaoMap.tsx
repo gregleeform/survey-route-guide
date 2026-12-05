@@ -16,6 +16,7 @@ type KakaoMapInstance = {
   setBounds: (bounds: unknown, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number) => void;
   relayout: () => void;
   setDraggable: (draggable: boolean) => void;
+  setZoomable: (zoomable: boolean) => void;
   setCenter: (latlng: KakaoLatLng) => void;
   setLevel: (level: number) => void;
   setMapTypeId: (id: unknown) => void;
@@ -109,6 +110,9 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
 
 /** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px) */
 const PARKING_TAG_PX = 104;
+/** 인쇄용 지도: 타일을 받고 이만큼 잠잠하면 준비됨, 알림이 없어도 이만큼 뒤에는 준비됨 (ms) */
+const PAPER_QUIET_MS = 900;
+const PAPER_WAIT_MS = 6000;
 /** 날짜 구역 면의 진하기(아주 연하게), 구간 보기에서 지금 구간이 아닌 번호의 진하기 */
 const ZONE_OPACITY = 0.07;
 const FADED_LABEL = 0.4;
@@ -137,6 +141,7 @@ export default function KakaoMap({
   renderMenu,
   views,
   toggles,
+  paper,
 }: {
   parcels: Parcel[];
   /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
@@ -159,6 +164,8 @@ export default function KakaoMap({
   views: MapViews;
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
   toggles: ReactNode;
+  /** 인쇄용 지도: 단추 · 손짓 없이 그리기만 하고, 지도를 다 받으면 확대 수준을 알린다 */
+  paper?: { onReady: (metersPerPixel: number) => void; labelScale: number };
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -215,7 +222,7 @@ export default function KakaoMap({
     boxRef: ref,
     layerRef: dragLayerRef,
     labelsRef: placedRef,
-    enabled: mapReady && !!route && !picking,
+    enabled: mapReady && !!route && !picking && !paper,
     onDragState: (id, hide) => {
       const map = mapRef.current;
       if (!map) return;
@@ -273,6 +280,28 @@ export default function KakaoMap({
     }
     return image;
   }
+
+  // 인쇄용 지도: 움직이지 않게 하고, 타일을 다 받은 뒤 잠깐 잠잠하면 준비됐다고 알린다 (타일 알림이 오지 않아도 6초 뒤에는 알린다)
+  const onPaperReady = paper?.onReady;
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !onPaperReady) return;
+    map.setDraggable(false);
+    map.setZoomable(false);
+    let timer: ReturnType<typeof setTimeout>;
+    const report = () => onPaperReady(metersPerPixel(map.getLevel()));
+    const settle = () => {
+      clearTimeout(timer);
+      timer = setTimeout(report, PAPER_QUIET_MS);
+    };
+    kakao.maps.event.addListener(map, "tilesloaded", settle);
+    timer = setTimeout(report, PAPER_WAIT_MS);
+    return () => {
+      clearTimeout(timer);
+      kakao.maps.event.removeListener(map, "tilesloaded", settle);
+    };
+  }, [mapReady, onPaperReady]);
 
   // 필지·출발지가 바뀔 때마다 마커를 다시 만들고, 모든 마커가 한눈에 보이게 지도를 맞춘다 (그림은 아래에서 입힌다)
   const [markerVersion, setMarkerVersion] = useState(0);
@@ -412,7 +441,7 @@ export default function KakaoMap({
     const map = mapRef.current;
     if (!mapReady || !map || !kakao) return;
     const mpp = metersPerPixel(map.getLevel());
-    const size = mapScale(mpp).marker;
+    const size = mapScale(mpp).marker * (paper?.labelScale ?? 1);
     const latLng = (c: Coord) => new kakao.maps.LatLng(c.lat, c.lng);
     const selected = new Set(selectedIds);
     const hidden = new Set(route?.hiddenIds);
@@ -488,7 +517,7 @@ export default function KakaoMap({
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
@@ -546,14 +575,15 @@ export default function KakaoMap({
       <Script
         src={`https://dapi.kakao.com/v2/maps/sdk.js?appkey=${jsKey}&autoload=false`}
         strategy="afterInteractive"
-        onLoad={() => setSdkLoaded(true)}
+        // 인쇄 미리보기처럼 지도를 하나 더 만들 때도 불린다 (onLoad는 처음 한 번뿐)
+        onReady={() => setSdkLoaded(true)}
         onError={() => setError("지도를 불러오지 못했어요. 인터넷 연결과 카카오 사이트 주소 설정을 확인해 주세요.")}
       />
       {error ? (
         <div data-testid="map-error" role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-700">{error}</div>
       ) : (
         <div className="relative h-full w-full">
-          <div ref={ref} data-testid="map-box" className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
+          <div ref={ref} data-testid={paper ? "print-map" : "map-box"} className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           {menu && menuShown && (
             <div className="no-print absolute z-30" style={menu.style}>
@@ -565,7 +595,7 @@ export default function KakaoMap({
               {toggles}
             </div>
           )}
-          <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
+          <div ref={mapTypeRef} data-testid={paper ? undefined : "map-type"} className={`${paper ? "hidden " : "flex "}absolute right-3 top-3 z-10 overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow`}>
             {([false, true] as const).map((isSky) => (
               <button
                 key={String(isSky)}
