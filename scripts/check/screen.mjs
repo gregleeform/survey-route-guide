@@ -511,6 +511,31 @@ async function checkDrag(browser, view) {
 async function dragSteps({ page, context, check, touch, legs }) {
   const id = (name) => page.getByTestId(name);
   const map = id("map-box");
+  /** 흐리게 덮는 흰 면의 수와 그 구멍을 포함한 고리 수 */
+  const dim = () => map.evaluate((el) => {
+    const paths = [...el.querySelectorAll("svg path")].filter((p) => p.style.fill === "rgb(255, 255, 255)" && Math.abs(parseFloat(p.style.fillOpacity) - 0.58) < 0.01);
+    return { polygons: paths.length, rings: paths.reduce((n, p) => n + (p.getAttribute("d")?.match(/M/g)?.length ?? 0), 0) };
+  });
+  {
+    if (touch) await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(1200);
+    const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
+    const before = await size();
+    const on = await dim();
+    check(on.polygons >= 1 && on.rings > on.polygons, "처음에 흐리게가 켜져 있고 경로 주변은 뚫려 있음", `면 ${on.polygons} · 고리 ${on.rings}`);
+    await id("view-dim").click();
+    await page.waitForTimeout(500);
+    const off = await dim();
+    await id("view-dim").click();
+    await page.waitForTimeout(500);
+    check(off.polygons === 0 && (await dim()).polygons === on.polygons && (await size()) === before, "흐리게를 끄고 켜도 지도 크기는 그대로", `끄면 면 ${off.polygons}`);
+    await page.getByRole("button", { name: "스카이뷰" }).click();
+    await page.waitForTimeout(500);
+    const sky = await dim();
+    await page.getByRole("button", { name: "지도", exact: true }).last().click();
+    await page.waitForTimeout(500);
+    check(sky.polygons === 0 && (await dim()).polygons > 0, "스카이뷰에서는 흐리게 하지 않음", `스카이뷰 면 ${sky.polygons}`);
+  }
   const settle = async () => {
     await page.waitForLoadState("networkidle");
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));

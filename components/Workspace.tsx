@@ -19,6 +19,7 @@ import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLoc
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
 import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
+import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -86,6 +87,8 @@ export default function Workspace() {
   } | null>(null);
   /** 경로선 위의 가는 방향 화살표 (화면에서만 켜고 끈다) */
   const [showArrows, setShowArrows] = useState(true);
+  /** 지도 보기(흐리게 등): 화면에서만 켜고 끈다 */
+  const [views, setViews] = useState<MapViews>(DEFAULT_VIEWS);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
@@ -803,6 +806,8 @@ export default function Workspace() {
                 onPick={handleMapPick}
                 onSwap={handleSwap}
                 renderMenu={renderLabelMenu}
+                views={views}
+                onViews={setViews}
               />
             </div>
             {pickingId && (
