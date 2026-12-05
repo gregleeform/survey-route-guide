@@ -123,7 +123,7 @@ export default function RouteSettingsForm({
                 onFindOrigin();
               }
             }}
-            placeholder="예: 서울 중구 세종대로 110"
+            placeholder="예: 부산 연제구 중앙대로 1001"
             className={inputClass}
           />
           <button type="button" data-testid="origin-find" onClick={onFindOrigin} disabled={searching || origin.address.trim() === ""} className={`${smallButton} mt-1 shrink-0`}>

@@ -5,7 +5,7 @@ import { readParcelFile, type ExcelReadResult } from "@/lib/client/excel";
 import { mergeDuplicateAddresses, type MergeResult, type MergedAddress } from "@/lib/core/address";
 import { MAX_PASTE_LINES, parsePastedText } from "@/lib/core/pasteText";
 
-const PASTE_PLACEHOLDER = ["한 줄에 지번 주소 하나씩", "예) 서울 종로구 청운동 1-1", "    서울 종로구 청운동 2-3"].join("\n");
+const PASTE_PLACEHOLDER = ["한 줄에 지번 주소 하나씩", "예) 부산 강서구 대저1동 1-1", "    부산 강서구 대저1동 2-3"].join("\n");
 
 type Loaded = { read: Extract<ExcelReadResult, { ok: true }>; merged: MergeResult };
 
