@@ -1,5 +1,5 @@
-// Design Ref: §4.2 ③④ — 합친 주소 + 좌표 변환 결과로 필지를 만든다 (순수 계산)
-// Plan SC: PRD 5장 must 1 — 위치를 못 찾은 필지는 짐작해서 넣지 않고 "확인 필요"로 둔다
+// Design Ref: §8.2 ③④ — 합친 주소 + 좌표 변환 결과로 필지를 만든다 (순수 계산)
+// Plan SC: DESIGN 3.1 — 위치를 못 찾은 필지는 짐작해서 넣지 않고 "확인 필요"로 둔다
 
 import type { MergedAddress } from "./address";
 import type { Coord, GeocodeItem, Parcel } from "./types";
@@ -49,7 +49,7 @@ export function isInKorea(coord: Coord): boolean {
 }
 
 /**
- * 사용자가 지도에서 직접 찍은 위치를 필지에 넣는다. (Design Ref: §3.3 — 위치를 못 찾은 필지는 사용자가 직접 찍는다)
+ * 사용자가 지도에서 직접 찍은 위치를 필지에 넣는다. (Design Ref: §7.3 — 위치를 못 찾은 필지는 사용자가 직접 찍는다)
  * 찍은 필지는 "확인 필요"에서 빠지고 출처는 manual로 남는다. 대한민국 밖이거나 없는 필지면 그대로 돌려준다.
  */
 export function setManualLocation(parcels: readonly Parcel[], id: string, coord: Coord): Parcel[] {

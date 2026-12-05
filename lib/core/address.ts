@@ -1,5 +1,5 @@
-// Design Ref: §4.2 ② — 같은 주소를 하나로 합친다 (순수 계산)
-// Plan SC: PRD 5장 must 1 — 같은 주소가 2번 이상 나오면 하나로 합치고, 합쳤다는 사실을 알린다
+// Design Ref: §8.2 ② — 같은 주소를 하나로 합친다 (순수 계산)
+// Plan SC: DESIGN 3.1 — 같은 주소가 2번 이상 나오면 하나로 합치고, 합쳤다는 사실을 알린다
 
 import type { ReadAddress } from "./excelRules";
 

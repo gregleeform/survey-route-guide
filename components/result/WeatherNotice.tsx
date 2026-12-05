@@ -11,7 +11,7 @@ function shortDate(date: string): string {
   return `${m}/${d}(${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
 }
 
-// Design Ref: §3.3 ④ 결과 — 결과 화면 위쪽에 조사 예정일의 날씨·기온·강수 확률 (nice). 가져오지 못해도 동선 계산은 그대로 진행한다.
+// Design Ref: §7.3 ④ 결과 — 결과 화면 위쪽에 조사 예정일의 날씨·기온·강수 확률 (nice). 가져오지 못해도 동선 계산은 그대로 진행한다.
 export default function WeatherNotice({ weather, date, mode }: { weather: WeatherState; date: string; mode: TravelMode }) {
   if (weather.status === "loading") {
     return <p className="text-xs text-zinc-500">날씨를 확인하는 중이에요…</p>;

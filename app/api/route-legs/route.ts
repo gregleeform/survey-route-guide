@@ -5,7 +5,7 @@ import { fetchCarLegs } from "@/lib/server/kakaoNavi";
 import { isInKorea } from "@/lib/core/parcels";
 import type { Coord } from "@/lib/core/types";
 
-// Design Ref: §5 — POST /api/route-legs: 순서가 정해진 지점들을 이은 구간별 실제 시간·거리. 좌표만 받고, 받은 값은 저장하지 않는다.
+// Design Ref: §9 — POST /api/route-legs: 순서가 정해진 지점들을 이은 구간별 실제 시간·거리. 좌표만 받고, 받은 값은 저장하지 않는다.
 // (접속 코드를 통과하지 않은 요청은 proxy.ts가 먼저 401로 막는다)
 // legs[i]는 points[i] → points[i+1] 구간이다. 도보(walk)·대중교통(transit)·자차(car)를 지원한다.
 // 대중교통은 경로가 없는 구간을 걷는 시간으로 대신하고(walk: true), 구간마다 환승 횟수(transfers)를 함께 돌려준다.

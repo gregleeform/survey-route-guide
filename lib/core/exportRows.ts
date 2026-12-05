@@ -1,6 +1,6 @@
-// Design Ref: §4.2 ⑨ — 결과를 엑셀로 내려받을 때 담을 내용 (순수 계산, 파일 만들기는 lib/client/exportExcel.ts)
-// Plan SC: PRD 5장 must 2 — 표에는 필지마다 방문 순번, 다음 필지까지 예상 거리(km)와 시간(분), 대중교통은 환승 횟수,
-//          "추정값"·"도보 구간"·"도로 끝에서 도보 이동 필요" 표시 / PRD 4장 — 결과를 엑셀로 내려받아 현장에 가져간다
+// Design Ref: §8.2 ⑨ — 결과를 엑셀로 내려받을 때 담을 내용 (순수 계산, 파일 만들기는 lib/client/exportExcel.ts)
+// Plan SC: DESIGN 3.2 — 표에는 필지마다 방문 순번, 다음 필지까지 예상 거리(km)와 시간(분), 대중교통은 환승 횟수,
+//          "추정값"·"도보 구간"·"도로 끝에서 도보 이동 필요" 표시 / DESIGN 2장 — 결과를 엑셀로 내려받아 현장에 가져간다
 
 import { legRideTexts } from "./transitText";
 import { formatClock, formatDuration, type RoutePlan } from "./route";

@@ -1,5 +1,5 @@
-// Design Ref: §4.3 — 차량 접근이 어려운 필지: 가장 가까운 도로 지점까지 계산하고 "도로 끝에서 도보 이동 필요" 표시 (순수 계산)
-// Plan SC: PRD 5장 must 2 — 차량 접근이 어려운 필지(산 번지, 임야, 섬 등)는 가장 가까운 도로 지점까지 계산하고 표시한다
+// Design Ref: §8.3 — 차량 접근이 어려운 필지: 가장 가까운 도로 지점까지 계산하고 "도로 끝에서 도보 이동 필요" 표시 (순수 계산)
+// Plan SC: DESIGN 3.2 — 차량 접근이 어려운 필지(산 번지, 임야, 섬 등)는 가장 가까운 도로 지점까지 계산하고 표시한다
 
 import { straightDistanceKm } from "./distance";
 import type { Coord } from "./types";

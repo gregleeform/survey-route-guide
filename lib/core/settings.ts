@@ -1,5 +1,5 @@
-// Design Ref: §3.4 ③ 동선 설정 — 입력값 검사 (순수 계산)
-// Plan SC: PRD 4·5장 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간(기본 10분, 변경 가능)
+// Design Ref: §7.3 ③ 동선 설정 — 입력값 검사 (순수 계산)
+// Plan SC: DESIGN 2·3장 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간(기본 10분, 변경 가능)
 
 import { isInKorea } from "./parcels";
 import { DEFAULT_INSPECT_MINUTES, type Coord, type RouteSettings, type TravelMode } from "./types";

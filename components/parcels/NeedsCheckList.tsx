@@ -1,6 +1,6 @@
 import type { Parcel } from "@/lib/core/types";
 
-// Design Ref: §3.3 ② — 위치를 찾지 못한 필지는 짐작하지 않고 "확인 필요"로 보여 주고, 지도에서 직접 찍게 한다
+// Design Ref: §7.3 ② — 위치를 찾지 못한 필지는 짐작하지 않고 "확인 필요"로 보여 주고, 지도에서 직접 찍게 한다
 export default function NeedsCheckList({
   parcels,
   onRetry,

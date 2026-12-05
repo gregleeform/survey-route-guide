@@ -1,4 +1,4 @@
-// Design Ref: §5 — 기상청 단기예보(공공데이터포털) 조회. 좌표에서 만든 격자 번호만 보내고, 받은 값은 저장하지 않는다.
+// Design Ref: §9 — 기상청 단기예보(공공데이터포털) 조회. 좌표에서 만든 격자 번호만 보내고, 받은 값은 저장하지 않는다.
 
 import { latestBaseTime, summarizeForecast, toForecastGrid, type DayWeather, type ForecastItem } from "@/lib/core/weather";
 import type { Coord } from "@/lib/core/types";

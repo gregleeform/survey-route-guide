@@ -1,4 +1,4 @@
-// Design Ref: §4.6 — 모든 기능이 공유하는 데이터 모양
+// Design Ref: §8.6 — 모든 기능이 공유하는 데이터 모양
 
 export type Coord = { lat: number; lng: number };
 

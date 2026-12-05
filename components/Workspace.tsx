@@ -41,7 +41,7 @@ const ORIGIN_PICK = "__origin__";
 
 const EMPTY_ORIGIN: OriginState = { address: "", coord: null, status: "idle", message: "" };
 
-// Design Ref: §3.3 메인 화면 — 왼쪽: 목록·설정, 오른쪽: 지도, 아래: 결과 (필지·선택·설정 상태를 한곳에서 들고 있음)
+// Design Ref: §7.3 메인 화면 — 왼쪽: 목록·설정, 오른쪽: 지도, 아래: 결과 (필지·선택·설정 상태를 한곳에서 들고 있음)
 export default function Workspace() {
   const router = useRouter();
   const [parcels, setParcels] = useState<Parcel[]>([]);

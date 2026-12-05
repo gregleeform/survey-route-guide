@@ -81,7 +81,7 @@ function numberedSvg(n: number, color: string): string {
 /** 경로선과 번호 마커 색: 이동 수단마다 다르게 */
 export const ROUTE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#ea580c" } as const;
 
-// Design Ref: §3.3 지도 — 위치를 찾은 필지를 마커로 표시한다. 마커를 누르면 선택·해제, 찍기 모드에서는 지도 클릭 위치를 알려 준다.
+// Design Ref: §7.3 지도 — 위치를 찾은 필지를 마커로 표시한다. 마커를 누르면 선택·해제, 찍기 모드에서는 지도 클릭 위치를 알려 준다.
 // 동선 결과가 있으면 방문 순서대로 번호 마커와 경로선(실제 길찾기 구간은 실선, 추정값 구간은 점선)을 그린다.
 export default function KakaoMap({
   parcels,

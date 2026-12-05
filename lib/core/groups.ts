@@ -1,5 +1,5 @@
-// Design Ref: §4 ParcelGroup — 필지 묶음(nice 2). 브라우저 저장소에 주소+좌표만 저장한다 (순수 계산, 저장 자체는 lib/client/groupStorage.ts)
-// Plan SC: PRD 5장 nice 2 — 묶음당 최대 30필지, 최대 20개(넘으면 오래된 묶음을 지우라고 안내), 이름 바꾸기·삭제, 조사 메모·개인정보는 저장하지 않는다
+// Design Ref: §8 ParcelGroup — 필지 묶음(nice 2). 브라우저 저장소에 주소+좌표만 저장한다 (순수 계산, 저장 자체는 lib/client/groupStorage.ts)
+// Plan SC: DESIGN 3.3 nice 2 — 묶음당 최대 30필지, 최대 20개(넘으면 오래된 묶음을 지우라고 안내), 이름 바꾸기·삭제, 조사 메모·개인정보는 저장하지 않는다
 
 import { addressKey } from "./address";
 import { isInKorea } from "./parcels";

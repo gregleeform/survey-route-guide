@@ -1,4 +1,4 @@
-// Design Ref: §4 SurveyRecord — 조사 기록(nice 1). 화면 상태에만 두고 서버에는 저장하지 않는다.
+// Design Ref: §8 SurveyRecord — 조사 기록(nice 1). 화면 상태에만 두고 서버에는 저장하지 않는다.
 
 export type SurveyRecord = { parcelId: string; done: boolean; usage: string; memo: string };
 

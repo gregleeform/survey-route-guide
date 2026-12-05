@@ -1,4 +1,4 @@
-// Design Ref: §4 날씨(nice) — 서버(/api/weather)에서 오늘부터 며칠 치 날씨를 받는다. 위치(좌표)만 보낸다.
+// Design Ref: §8 날씨(nice) — 서버(/api/weather)에서 오늘부터 며칠 치 날씨를 받는다. 위치(좌표)만 보낸다.
 // 실패해도 동선 계산에는 영향이 없도록, 실패는 오류를 던지지 않고 null로 알린다.
 
 import type { DayWeather } from "@/lib/core/weather";

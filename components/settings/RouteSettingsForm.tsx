@@ -30,7 +30,7 @@ const smallButton = "rounded border border-zinc-400 px-2 py-1 text-xs disabled:o
 
 const subscribeNothing = () => () => {};
 
-// Design Ref: §3.3 ③ 동선 설정 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간
+// Design Ref: §7.3 ③ 동선 설정 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간
 export default function RouteSettingsForm({
   origin,
   onOriginAddressChange,

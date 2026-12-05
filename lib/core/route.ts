@@ -1,5 +1,5 @@
-// Design Ref: §4.1 ⑥ — 선택한 필지와 설정으로 동선(방문 순서·구간·시간)을 만든다 (순수 계산)
-// Plan SC: PRD 5장 must 2 — 모든 필지 정확히 1번, 출발지 시작, 조사 시간 포함, 표에 순번·다음까지 거리·시간
+// Design Ref: §8.1 ⑥ — 선택한 필지와 설정으로 동선(방문 순서·구간·시간)을 만든다 (순수 계산)
+// Plan SC: DESIGN 3.2 — 모든 필지 정확히 1번, 출발지 시작, 조사 시간 포함, 표에 순번·다음까지 거리·시간
 
 import { buildFallbackMatrix } from "./fallback";
 import { needsRoadEndWalk } from "./roadEnd";
@@ -320,7 +320,7 @@ export function reorderPlan(
   return planFromOrder(settings, plan, parcels, newOrderIds, true);
 }
 
-/** 하루에 조사할 수 있는 필지 수 (PRD: 여러 날로 나누기는 하루 18필지씩) */
+/** 하루에 조사할 수 있는 필지 수 (DESIGN 3.3: 여러 날로 나누기는 하루 18필지씩) */
 export const PARCELS_PER_DAY = 18;
 
 export type DayPlan = { plan: RoutePlan; freshLegIndexes: number[] };

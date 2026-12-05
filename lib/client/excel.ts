@@ -1,4 +1,4 @@
-// Design Ref: §4.2 ① — 파일은 브라우저 안에서만 읽는다 (서버로 보내지 않음)
+// Design Ref: §8.2 ① — 파일은 브라우저 안에서만 읽는다 (서버로 보내지 않음)
 // 개인정보: 첫 번째 시트의 첫 번째 열(A열)만 읽는다. 다른 열은 읽지도 않는다.
 
 import { readAddressColumn, type ColumnReadResult } from "@/lib/core/excelRules";

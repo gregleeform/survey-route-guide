@@ -1,4 +1,4 @@
-// Design Ref: §4.1 ⑦ — 순서가 정해진 지점들의 구간별 실제 값을 서버(/api/route-legs)에서 받는다. 좌표만 보낸다.
+// Design Ref: §8.1 ⑦ — 순서가 정해진 지점들의 구간별 실제 값을 서버(/api/route-legs)에서 받는다. 좌표만 보낸다.
 
 import type { LegActual } from "@/lib/core/route";
 import type { Coord, Ride } from "@/lib/core/types";

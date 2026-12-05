@@ -3,7 +3,7 @@ import { buildCarMatrixWithRoadEnds, MAX_DESTINATIONS } from "@/lib/server/kakao
 import { isInKorea } from "@/lib/core/parcels";
 import type { Coord } from "@/lib/core/types";
 
-// Design Ref: §5 — POST /api/matrix: 지점 사이의 구간 시간표(자차). 좌표만 받고, 받은 값은 저장하지 않는다.
+// Design Ref: §9 — POST /api/matrix: 지점 사이의 구간 시간표(자차). 좌표만 받고, 받은 값은 저장하지 않는다.
 // (접속 코드를 통과하지 않은 요청은 proxy.ts가 먼저 401로 막는다)
 // 지점은 출발지 1개 + 필지 최대 30개 = 31개까지.
 const MAX_POINTS = MAX_DESTINATIONS + 1;

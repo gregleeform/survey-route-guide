@@ -1,5 +1,5 @@
-// Design Ref: §3.4 ② 필지 고르기 — 동선에 넣을 필지 선택 규칙 (순수 계산)
-// Plan SC: PRD 5장 must 1 — 동선에는 최대 30필지까지만, 위치 없는 필지는 고를 수 없다
+// Design Ref: §7.3 ② 필지 고르기 — 동선에 넣을 필지 선택 규칙 (순수 계산)
+// Plan SC: DESIGN 3.1 — 동선에는 최대 30필지까지만, 위치 없는 필지는 고를 수 없다
 
 import { MAX_PARCELS_PER_ROUTE, type Parcel } from "./types";
 
