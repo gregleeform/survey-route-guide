@@ -354,6 +354,11 @@ async function checkDays(browser, view, folder) {
     check(all.blue === 19 && all.orange === 3, "날짜별 색의 경로선", `파랑 ${all.blue}구간 · 주황 ${all.orange}구간`);
     const pairs = await overlaps(map);
     check(pairs === 0, "번호 라벨이 서로 겹치지 않음", `겹친 짝 ${pairs}개`);
+    const legend = id("legend");
+    const inPanel = (await legend.count()) === 1 && (await legend.evaluate((el) => !!el.closest("aside")));
+    check(inPanel, "범례는 왼쪽 패널에 있어 지도를 가리지 않음");
+    const legendText = (await legend.innerText().catch(() => "")).replace(/\s+/g, " ");
+    check(legendText.includes("도로를 따라간 길") && !legendText.includes("추정값") && !legendText.includes("걸어서"), "범례에는 그린 선 모양만", legendText);
     const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
     const before = await size();
     await page.screenshot({ path: join(folder, `days-${view.id}.png`) });

@@ -17,14 +17,13 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, moveInOrder, planRoute, repricePlan, reorderPlan, roadEndOverrides, roadEndsFromPaths, routePoints, splitPlanByDay, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { DAY_COLORS, daysDrawing, MODE_COLORS } from "@/lib/core/mapDrawing";
+import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
 import StepNav from "@/components/StepNav";
-import MapLegend from "@/components/map/MapLegend";
 import { resolveStep, type Step } from "@/lib/core/steps";
 import type { WeatherState } from "@/components/result/WeatherNotice";
 import { centerOf, fetchForecasts } from "@/lib/client/weather";
@@ -712,6 +711,7 @@ export default function Workspace() {
                   onSelectDay={handleSelectDay}
                   hiddenDays={result.hiddenDays}
                   onShowDay={handleShowDay}
+                  legend={legendItems(result.settings.mode, drawing?.lines ?? [])}
                   showArrows={showArrows}
                   onShowArrows={setShowArrows}
                   onSplit={handleSplit}
@@ -767,14 +767,6 @@ export default function Workspace() {
                 onPick={handleMapPick}
               />
             </div>
-            {drawing && drawing.lines.length > 0 && result && (
-              <MapLegend
-                color={result.days ? "#374151" : MODE_COLORS[result.settings.mode]}
-                days={result.days ? result.days.map((_, i) => DAY_COLORS[i % DAY_COLORS.length]) : null}
-                followsRoad={result.settings.mode === "car"}
-                hasWalk={drawing.lines.some((s) => s.kind === "walk")}
-              />
-            )}
             {pickingId && (
               <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
                 <span>
