@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 05(화면 틀과 디자인) — 구현 끝, PR 머지와 배포 확인이 남음. 03은 03-0까지 끝.** 진행 순서: (07 · 03-0 완료) → 05 → 04 → 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05 다시 정함). 확정 2026-12-05. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: 없음 — 다음은 04(결과 지도 다시 그리기). 03은 03-0까지 끝.** 진행 순서: (07 · 03-0 · 05 완료) → 04 → 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05 다시 정함). 확정 2026-12-05. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -46,9 +46,9 @@
 |---|---|---|---|---|
 | [01](plans/done/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 완료 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
 | [02](plans/done/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 완료 | `.env`(커밋 안 함) `README.md` |
-| [03](plans/03-car-route.md) | 자차 동선 다듬기 — 확인 스크립트 → 기준 측정 → 측정 결과에 따른 보완 | 수정 | 진행 중 (03-0 끝, 나머지는 05 · 04 뒤) | `scripts/check/` `lib/server/kakaoNavi.ts` `lib/core/tsp.ts` `lib/core/roadEnd.ts` |
-| [04](plans/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기 | 기능 | 대기 | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
-| [05](plans/05-screen-flow.md) | 화면 틀과 디자인 (시안대로, 먼저 · 패널은 왼쪽) — 크기가 고정된 지도 · 단계 표시 · 결과 탭 · 이름표로 검사하는 확인 스크립트 | 기능 | 진행 중 | `components/Workspace.tsx` `components/map/KakaoMap.tsx` `scripts/check/screen.mjs` `app/globals.css` |
+| [03](plans/03-car-route.md) | 자차 동선 다듬기 — 확인 스크립트 → 기준 측정 → 측정 결과에 따른 보완 | 수정 | 대기 (03-0 끝, 나머지는 04 뒤) | `scripts/check/` `lib/server/kakaoNavi.ts` `lib/core/tsp.ts` `lib/core/roadEnd.ts` |
+| [04](plans/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기 | 기능 | 대기 (다음) | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
+| [05](plans/done/05-screen-flow.md) | 화면 틀과 디자인 (시안대로, 먼저 · 패널은 왼쪽) — 크기가 고정된 지도 · 단계 표시 · 결과 탭 · 이름표로 검사하는 확인 스크립트 | 기능 | 완료 | `components/Workspace.tsx` `components/map/KakaoMap.tsx` `scripts/check/screen.mjs` `app/globals.css` |
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
 | [08](plans/08-mode-compare-export.md) | 이동 수단 비교 · 지도 앱으로 보내기 (옛 05에서 옮김) | 기능 | 대기 | `components/result/` `lib/core/` |
 | [07](plans/done/07-docs-restructure.md) | 문서 구조 정리 — 원작자 PRD · PLAN · DESIGN을 보관하고, 지금 쓰는 규칙 · 설계를 `docs/DESIGN.md` 하나로 | 정리 | 완료 | `docs/archive/original/` `docs/DESIGN.md` `CLAUDE.md` |
@@ -56,3 +56,7 @@
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
 남은 작은 결정: 날씨 키(`DATA_GO_KR_SERVICE_KEY`)는 없이 진행하고 여유가 있을 때 다시 본다(2026-12-05 사용자 결정). 없어도 동선은 그대로이고 날씨 자리에 '가져오지 못했어요' 한 줄이 뜬다. 받으면 Vercel 환경 변수에 더하고 다시 배포한다.
+
+- **휴대폰의 순서표:** 지도 상자(화면 절반) 안에서 가로 · 세로로 스크롤해 좁다. 수정을 고려해 보되 지금은 넘어간다 (2026-12-05 사용자)
+- **켜지지 않는 `dark:` 스타일:** `.dark` 이름표가 붙지 않아 화면은 밝게 고정돼 있다. 남은 글자를 지울지, 다크 모드를 다시 볼 때까지 둘지 (05에서 옮김)
+
