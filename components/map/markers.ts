@@ -1,5 +1,7 @@
 // 지도 마커 그림: 그림 파일 없이 SVG로 직접 만든다. scale은 지도 확대 단계에 맞춘 크기 비율이다(lib/core/mapDrawing의 mapScale).
 
+import { labelSize } from "@/lib/core/mapLabels";
+
 export type MarkerArt = {
   src: string;
   width: number;
@@ -25,13 +27,19 @@ export function parcelPin(color: string, checked: boolean, scale: number): Marke
   return art(32, 40, 16, 40, scale, drop(color) + mark);
 }
 
-/** 방문 순번 마커: 순번만이면 물방울, 일차-순번(1-3)이면 가로로 긴 알약 모양 */
-export function orderMarker(text: string, color: string, scale: number): MarkerArt {
-  const label = (x: number, y: number, size: number) => `<text x='${x}' y='${y}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${text}</text>`;
-  if (!text.includes("-")) return art(32, 40, 16, 40, scale, drop(color) + label(16, text.length > 1 ? 21 : 22, text.length > 1 ? 13 : 15));
-  const width = text.length > 3 ? 50 : 42;
-  const mid = width / 2;
-  return art(width, 33, mid, 33, scale, `<path d='M${mid - 5} 22l5 10 5-10z' fill='${color}'/><rect x='1' y='1' width='${width - 2}' height='23' rx='11.5' fill='${color}' stroke='white' stroke-width='1.5'/>` + label(mid, 17, 13));
+/** 방문 순번 라벨: 둥근 말풍선의 글 부분. 실제 위치까지 잇는 선과 점은 따로 그린다(라벨이 겹치면 라벨만 옮기기 때문). 크기는 labelSize와 같다 */
+export function orderLabel(text: string, color: string, scale: number): MarkerArt {
+  const { width, height } = labelSize(text, 1);
+  const size = text.includes("-") || text.length > 1 ? 13 : 14;
+  const body =
+    `<rect x='1' y='1' width='${width - 2}' height='${height - 2}' rx='${(height - 2) / 2}' fill='${color}' stroke='white' stroke-width='1.5'/>` +
+    `<text x='${width / 2}' y='${height / 2 + size * 0.36}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${text}</text>`;
+  return art(width, height, width / 2, height / 2, scale, body);
+}
+
+/** 라벨이 가리키는 실제 위치의 점 */
+export function anchorDot(color: string, scale: number): MarkerArt {
+  return art(12, 12, 6, 6, scale, `<circle cx='6' cy='6' r='4.5' fill='${color}' stroke='white' stroke-width='2'/>`);
 }
 
 /** 출발지(도착지) 마커: 검은 네모 */

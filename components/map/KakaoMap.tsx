@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import { arrowElement, orderMarker, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
+import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
+import { layoutLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
 
@@ -19,7 +20,12 @@ type KakaoMapInstance = {
 };
 type KakaoPoint = { getLat: () => number; getLng: () => number };
 type KakaoMarkerImage = unknown;
-type KakaoMarker = { setMap: (map: KakaoMapInstance | null) => void; setImage: (image: KakaoMarkerImage) => void; setZIndex: (z: number) => void };
+type KakaoMarker = {
+  setMap: (map: KakaoMapInstance | null) => void;
+  setImage: (image: KakaoMarkerImage) => void;
+  setPosition: (position: KakaoLatLng) => void;
+  setZIndex: (z: number) => void;
+};
 type KakaoOverlay = { setMap: (map: KakaoMapInstance | null) => void };
 type KakaoPolyline = { setMap: (map: KakaoMapInstance | null) => void };
 type KakaoClickHandler = (e: { latLng: { getLat: () => number; getLng: () => number } }) => void;
@@ -124,6 +130,8 @@ export default function KakaoMap({
   const originMarkerRef = useRef<KakaoMarker | null>(null);
   const linesRef = useRef<KakaoPolyline[]>([]);
   const arrowsRef = useRef<KakaoOverlay[]>([]);
+  /** 라벨과 실제 위치를 잇는 선 · 점 */
+  const leadersRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>([]);
   const imagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -212,28 +220,6 @@ export default function KakaoMap({
     fitTo(map, [...(origin ? [origin] : []), ...located.map((p) => p.coord!)]);
   }, [mapReady, parcels, origin]);
 
-  // 마커 그림: 동선에 들어 있으면 방문 순번(나눴으면 일차-순번), 아니면 선택 여부. 꺼 둔 날의 필지는 숨긴다
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!mapReady || !map || !window.kakao) return;
-    const size = scale.marker;
-    const selected = new Set(selectedIds);
-    const hidden = new Set(route?.hiddenIds);
-    originMarkerRef.current?.setImage(markerImage(`origin@${size}`, () => originMarker(size)));
-    originMarkerRef.current?.setZIndex(20);
-    markersRef.current.forEach((marker, id) => {
-      const label = route?.labels[id];
-      const image = label
-        ? markerImage(`${label.text}:${label.color}@${size}`, () => orderMarker(label.text, label.color, size))
-        : selected.has(id)
-          ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
-          : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size));
-      marker.setImage(image);
-      marker.setZIndex(label ? 10 : 0);
-      marker.setMap(hidden.has(id) ? null : map);
-    });
-  }, [mapReady, markerVersion, selectedIds, route, scale.marker]);
-
   // 경로선: 동선이나 확대 단계(굵기)가 바뀌면 다시 그린다
   useEffect(() => {
     const kakao = window.kakao;
@@ -288,6 +274,62 @@ export default function KakaoMap({
     fittedRef.current = route.fitKey;
     fitTo(map, route.points);
   }, [mapReady, route]);
+
+  // 마커 그림과 자리: 동선에 들어 있으면 방문 순번 라벨(나눴으면 일차-순번), 아니면 선택 여부에 따른 핀. 꺼 둔 날의 필지는 숨긴다.
+  // 라벨이 겹치면 라벨만 빈 자리로 옮기고 실제 위치의 점까지 선을 늘인다. 지도를 맞춘 뒤의 범위로 정해야 하므로 위의 '맞추기'보다 뒤에 둔다
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !map || !kakao) return;
+    const mpp = metersPerPixel(map.getLevel());
+    const size = mapScale(mpp).marker;
+    const latLng = (c: Coord) => new kakao.maps.LatLng(c.lat, c.lng);
+    const selected = new Set(selectedIds);
+    const hidden = new Set(route?.hiddenIds);
+    leadersRef.current.forEach((l) => l.setMap(null));
+    leadersRef.current = [];
+    originMarkerRef.current?.setImage(markerImage(`origin@${size}`, () => originMarker(size)));
+    originMarkerRef.current?.setZIndex(20);
+
+    const items = parcels.flatMap((p) => (p.coord && route?.labels[p.id] ? [{ id: p.id, point: p.coord, text: route.labels[p.id].text }] : []));
+    const bounds = map.getBounds();
+    const [sw, ne] = [bounds.getSouthWest(), bounds.getNorthEast()];
+    const placed = new Map(
+      layoutLabels(items, {
+        metersPerPixel: mpp,
+        scale: size,
+        avoid: origin ? [{ point: origin, size: 28 * size }] : [],
+        bounds: { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() },
+      }).map((l) => [l.id, l]),
+    );
+    const coords = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
+
+    markersRef.current.forEach((marker, id) => {
+      const label = route?.labels[id];
+      const spot = placed.get(id);
+      marker.setPosition(latLng(spot?.at ?? coords.get(id)!));
+      marker.setImage(
+        label
+          ? markerImage(`${label.text}:${label.color}@${size}`, () => orderLabel(label.text, label.color, size))
+          : selected.has(id)
+            ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
+            : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
+      );
+      marker.setZIndex(label ? 10 : 0);
+      marker.setMap(hidden.has(id) ? null : map);
+      if (!label || !spot) return;
+      const path = [latLng(spot.point), latLng(spot.at)];
+      for (const [strokeWeight, strokeColor, zIndex] of [[4, "#ffffff", 100], [2, label.color, 101]] as const) {
+        const line = new kakao.maps.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: 1, strokeStyle: "solid", zIndex });
+        line.setMap(map);
+        leadersRef.current.push(line);
+      }
+      const dot = new kakao.maps.Marker({ position: latLng(spot.point), image: markerImage(`dot:${label.color}@${size}`, () => anchorDot(label.color, size)) });
+      dot.setZIndex(5);
+      dot.setMap(map);
+      leadersRef.current.push(dot);
+    });
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view?.mpp]);
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);

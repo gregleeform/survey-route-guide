@@ -128,9 +128,9 @@ async function checkView(browser, view, folder) {
         tiles: images.filter((i) => /^https?:\/\/mts\d*\./.test(i.src) && i.naturalWidth > 0).length,
         numbered: markers.filter((m) => m.number).length,
         outside: markers.filter((m) => !m.inside).map((m) => (m.number ? `${m.number}번` : "출발지")),
-        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개)
+        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개). 라벨까지 잇는 2px 선은 뺀다
         lines: [...el.querySelectorAll("svg path")]
-          .filter((p) => p.style.stroke === "rgb(37, 99, 235)")
+          .filter((p) => p.style.stroke === "rgb(37, 99, 235)" && parseFloat(p.style.strokeWidth) >= 3)
           .map((p) => (p.getAttribute("d")?.match(/-?\d+(\.\d+)?/g)?.length ?? 0) / 2),
       };
     });
@@ -288,6 +288,18 @@ async function checkView(browser, view, folder) {
   }
 }
 
+/** 지도에서 서로 겹친 번호 라벨의 짝 수 (1px 넘게 겹친 것) */
+const overlaps = (map) => map.evaluate((el) => {
+  const boxes = [...el.querySelectorAll("img")]
+    .filter((i) => i.src.startsWith("data:image/svg+xml") && />[\d-]+<\/text>/.test(decodeURIComponent(i.src)))
+    .map((i) => i.getBoundingClientRect());
+  let pairs = 0;
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) pairs += 1;
+  }));
+  return pairs;
+});
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -296,7 +308,8 @@ async function checkDays(browser, view, folder) {
   page.setDefaultTimeout(WAIT_MS);
   const id = (name) => page.getByTestId(name);
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
-  const spot = (n) => ({ lat: 35.15 + (n % 5) * 0.014, lng: 129.04 + Math.floor(n / 5) * 0.016 });
+  // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
+  const spot = (n) => (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
   try {
     await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
     await page.route("**/api/matrix", (r) => {
@@ -332,13 +345,15 @@ async function checkDays(browser, view, folder) {
     };
     const drawn = () => map.evaluate((el) => {
       const labels = [...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d-\d+)<\/text>/)?.[1]).filter(Boolean);
-      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color).length;
+      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color && parseFloat(p.style.strokeWidth) >= 3).length;
       return { day1: labels.filter((l) => l.startsWith("1-")).length, day2: labels.filter((l) => l.startsWith("2-")).length, blue: lines("rgb(29, 78, 216)"), orange: lines("rgb(194, 65, 12)") };
     });
     await settle();
     const all = await drawn();
     check(all.day1 === 18 && all.day2 === 2, "두 날의 번호를 일차-순번으로 함께 표시", `1일차 ${all.day1} · 2일차 ${all.day2}`);
     check(all.blue === 19 && all.orange === 3, "날짜별 색의 경로선", `파랑 ${all.blue}구간 · 주황 ${all.orange}구간`);
+    const pairs = await overlaps(map);
+    check(pairs === 0, "번호 라벨이 서로 겹치지 않음", `겹친 짝 ${pairs}개`);
     const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
     const before = await size();
     await page.screenshot({ path: join(folder, `days-${view.id}.png`) });
