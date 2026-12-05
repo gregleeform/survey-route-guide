@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음 — 다음은 03-0.** 진행 순서: 03-0 → 04 → 03-1 · 03-3 → 05 (큰 결정 8). 확정 2026-12-05. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: 07 문서 구조 정리.** 진행 순서: 07 → 03-0 → 04 → 03-1 · 03-3 → 05 (큰 결정 8, 07은 2026-12-05에 앞에 끼움). 확정 2026-12-05. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -49,6 +49,7 @@
 | [04](plans/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기 | 기능 | 대기 | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
 | [05](plans/05-screen-flow.md) | 화면 흐름 — 단계 표시 · 결과 탭 · 이동 수단 비교 | 기능 | 대기 | `components/Workspace.tsx` `components/result/` |
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
+| [07](plans/07-docs-restructure.md) | 문서 구조 정리 — 원작자 PRD · PLAN · DESIGN을 보관하고, 지금 쓰는 규칙 · 설계를 `docs/DESIGN.md` 하나로 | 정리 | 진행 중 | `docs/archive/original/` `docs/DESIGN.md` `CLAUDE.md` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
