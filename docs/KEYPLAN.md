@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 02.** 확정 2026-12-05.
+> **진행 중인 플랜: 없음 — 다음은 03.** 확정 2026-12-05. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -37,8 +37,8 @@
 | 번호 | 내용 | 종류 | 상태 | 관련 파일 |
 |---|---|---|---|---|
 | [01](plans/done/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 완료 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
-| [02](plans/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 진행 중 | `.env`(커밋 안 함) `README.md` |
+| [02](plans/done/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 완료 | `.env`(커밋 안 함) `README.md` |
 | [03](plans/03-car-route.md) | 자차 동선 다듬기 — 기준 측정 → 지도에 실제 도로 경로선 → 측정 결과에 따른 보완 | 수정 | 대기 | `lib/server/kakaoNavi.ts` `lib/core/route.ts` `components/map/KakaoMap.tsx` |
 | 04 | 필지앱 이식 | 기능 | 보류 | — |
 
-02: 02-1(카카오 키) · 02-2(접속 코드 · 쿠키 비밀 값) 완료(2026-12-05). 다음은 02-3 로컬 실제 호출 확인. 02의 미결 질문(Vercel 연결 방법 · 배포 주소 이름 · 날씨 키)은 02-4 전에 정한다.
+남은 작은 결정: 날씨 키(`DATA_GO_KR_SERVICE_KEY`)를 받을지. 없어도 동선은 그대로이고 날씨 자리에 '가져오지 못했어요' 한 줄이 뜬다. 받으면 Vercel 환경 변수에 더하고 다시 배포한다.
