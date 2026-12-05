@@ -46,6 +46,7 @@ export default function RouteSettingsForm({
   onClearPlaces,
   selectedCount,
   busy,
+  lookingUp,
   onSubmit,
   onChange,
 }: {
@@ -65,6 +66,8 @@ export default function RouteSettingsForm({
   selectedCount: number;
   /** 동선을 계산하는 중이면 버튼을 막는다 */
   busy: boolean;
+  /** 필지 위치를 찾는 중이면 버튼을 막는다 (목록이 바뀌기 전의 동선이 만들어지지 않게) */
+  lookingUp: boolean;
   onSubmit: (settings: RouteSettings) => void;
   /** 날짜·시각·끝내는 곳·이동 수단·조사 시간 중 하나라도 바꾸면 알린다 (이전 결과가 오래됐음을 보여 주는 데 쓴다) */
   onChange?: () => void;
@@ -232,12 +235,14 @@ export default function RouteSettingsForm({
         <button
           type="submit"
           data-testid="route-submit"
-          disabled={selectedCount === 0 || busy}
+          disabled={selectedCount === 0 || busy || lookingUp}
           className="btn btn-primary w-full text-sm!"
         >
           {busy ? "계산 중…" : "동선 만들기"}
         </button>
-        {selectedCount === 0 ? (
+        {lookingUp ? (
+          <p className="mt-1 text-xs text-zinc-600">위치를 찾는 중이에요. 끝나면 만들 수 있어요.</p>
+        ) : selectedCount === 0 ? (
           <p className="mt-1 text-xs text-zinc-600">동선에 넣을 필지를 먼저 골라 주세요.</p>
         ) : (
           <p className="mt-1 text-xs text-zinc-600">선택한 필지 {selectedCount}곳으로 만들어요.</p>

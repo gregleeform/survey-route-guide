@@ -216,6 +216,24 @@ async function checkView(browser, view, folder) {
     const noWeatherKey = weather?.status() === 500 && weatherCode === "NOT_CONFIGURED";
     if (weather && weather.status() >= 400 && !noWeatherKey) badResponses.push(`${weather.status()} /api/weather ${weatherCode ?? ""}`);
     run.note(`날씨 응답 ${weather?.status() ?? "없음"}${noWeatherKey ? " (키를 설정하지 않아 정상, 동선에는 영향 없음)" : ""}`);
+    // 주소를 덧붙여 위치를 찾는 동안에는 동선을 만들 수 없어야 한다 (위치 찾기 응답을 가짜로 늦춘다. 실제 호출 없음)
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    await page.route("**/api/geocode", async (route) => {
+      await held;
+      const results = route.request().postDataJSON().addresses.map((address) => ({ address, status: "notFound" }));
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results }) });
+    });
+    await id("step-1").click();
+    await id("paste-input").fill("확인용 덧붙임 주소 1");
+    await id("paste-add").click();
+    await id("step-2").click();
+    const blocked = await id("route-submit").isDisabled();
+    release();
+    check(blocked, "위치를 찾는 동안에는 동선을 만들 수 없음");
+    await id("route-submit").and(page.locator(":enabled")).waitFor();
+    check(true, "위치를 다 찾으면 다시 만들 수 있음");
+
     check(errors.length === 0 && badResponses.length === 0, "오류 · 실패 요청 없음", [...errors, ...badResponses].join(" / "));
   } catch (e) {
     if (keep) await page.screenshot({ path: join(folder, `failure-${view.id}.png`) }).catch(() => {});

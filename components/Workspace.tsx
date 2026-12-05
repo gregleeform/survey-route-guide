@@ -668,6 +668,7 @@ export default function Workspace() {
               onClearPlaces={() => updatePlaces(EMPTY_PLACES)}
               selectedCount={selectedIds.length}
               busy={routing}
+              lookingUp={lookup.working}
               onSubmit={makeRoute}
               onChange={() => setSettingsChanged(true)}
             />
