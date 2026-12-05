@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
-import { layoutLabels } from "@/lib/core/mapLabels";
+import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
 
@@ -17,6 +17,10 @@ type KakaoMapInstance = {
   setMapTypeId: (id: unknown) => void;
   getLevel: () => number;
   getBounds: () => { getSouthWest: () => KakaoPoint; getNorthEast: () => KakaoPoint };
+  getProjection: () => {
+    coordsFromContainerPoint: (point: unknown) => KakaoPoint;
+    containerPointFromCoords: (position: KakaoLatLng) => { x: number; y: number };
+  };
 };
 type KakaoPoint = { getLat: () => number; getLng: () => number };
 type KakaoMarkerImage = unknown;
@@ -130,6 +134,8 @@ export default function KakaoMap({
   const originMarkerRef = useRef<KakaoMarker | null>(null);
   const linesRef = useRef<KakaoPolyline[]>([]);
   const arrowsRef = useRef<KakaoOverlay[]>([]);
+  /** 지도 위의 지도/스카이뷰 단추: 번호 라벨이 이 밑에 들어가지 않게 한다 */
+  const mapTypeRef = useRef<HTMLDivElement>(null);
   /** 라벨과 실제 위치를 잇는 선 · 점 */
   const leadersRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>([]);
   const imagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
@@ -292,17 +298,29 @@ export default function KakaoMap({
     originMarkerRef.current?.setZIndex(20);
 
     const items = parcels.flatMap((p) => (p.coord && route?.labels[p.id] ? [{ id: p.id, point: p.coord, text: route.labels[p.id].text }] : []));
-    const bounds = map.getBounds();
-    const [sw, ne] = [bounds.getSouthWest(), bounds.getNorthEast()];
+    // 라벨 자리는 지도의 화면 좌표(px)로 정한다. 카카오 지도는 위경도에 대해 조금 기울어 있어 위경도로 어림하면 가장자리가 어긋난다
+    const projection = map.getProjection();
+    const box = ref.current!;
+    const screen = (c: Coord) => projection.containerPointFromCoords(latLng(c));
+    const boxes = items.map((item) => ({ id: item.id, ...screen(item.point), ...labelSize(item.text, size) }));
+    const fixed = [];
+    if (origin) {
+      const { x, y } = screen(origin);
+      const half = (28 * size) / 2;
+      fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half });
+    }
+    const button = mapTypeRef.current;
+    if (button) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
+    const centers = spreadLabels(boxes, { fixed, view: { left: 0, top: 0, right: box.clientWidth, bottom: box.clientHeight } });
     const placed = new Map(
-      layoutLabels(items, {
-        metersPerPixel: mpp,
-        scale: size,
-        avoid: origin ? [{ point: origin, size: 28 * size }] : [],
-        bounds: { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() },
-      }).map((l) => [l.id, l]),
+      items.map((item) => {
+        const { x, y } = centers.get(item.id)!;
+        const at = projection.coordsFromContainerPoint(new kakao.maps.Point(x, y));
+        return [item.id, { point: item.point, at: { lat: at.getLat(), lng: at.getLng() } }] as const;
+      }),
     );
     const coords = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
+    const addresses = new Map(parcels.map((p) => [p.id, p.address]));
 
     markersRef.current.forEach((marker, id) => {
       const label = route?.labels[id];
@@ -324,12 +342,12 @@ export default function KakaoMap({
         line.setMap(map);
         leadersRef.current.push(line);
       }
-      const dot = new kakao.maps.Marker({ position: latLng(spot.point), image: markerImage(`dot:${label.color}@${size}`, () => anchorDot(label.color, size)) });
+      const dot = new kakao.maps.Marker({ position: latLng(spot.point), title: addresses.get(id), image: markerImage(`dot:${label.color}@${size}`, () => anchorDot(label.color, size)) });
       dot.setZIndex(5);
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view?.mpp]);
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
@@ -393,7 +411,7 @@ export default function KakaoMap({
       ) : (
         <div className="relative h-full w-full">
           <div ref={ref} data-testid="map-box" className="h-full w-full" aria-label="지도" />
-          <div className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
+          <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
             {([false, true] as const).map((isSky) => (
               <button
                 key={String(isSky)}

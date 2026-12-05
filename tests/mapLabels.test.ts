@@ -1,8 +1,7 @@
 // 플랜 04: 번호 라벨이 겹치면 라벨은 크기를 두고 자리만 옮기고, 실제 위치까지 선을 늘인다 (지도 SDK와 무관한 순수 계산)
 
 import { describe, expect, it } from "vitest";
-import { LABEL_TAIL_PX, labelSize, layoutLabels, spreadLabels, type LabelBox } from "@/lib/core/mapLabels";
-import { offsetCoord } from "@/lib/core/roadEnd";
+import { LABEL_TAIL_PX, labelSize, spreadLabels, type LabelBox } from "@/lib/core/mapLabels";
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 const rectOf = (c: { x: number; y: number }, w: number, h: number): Rect => ({ left: c.x - w / 2, top: c.y - h / 2, right: c.x + w / 2, bottom: c.y + h / 2 });
@@ -68,6 +67,27 @@ describe("spreadLabels — 겹치지 않는 라벨 자리", () => {
     }
   });
 
+  it("점이 지도 가장자리에 반쯤 걸쳐도 라벨은 지도 안에 둔다", () => {
+    const view: Rect = { left: 0, top: 0, right: 390, bottom: 422 };
+    const l = label("half", -1, 200);
+    expect(rectOf(spreadLabels([l], { view }).get("half")!, l.width, l.height).left).toBeGreaterThanOrEqual(0);
+  });
+
+  it("지도에서 아주 벗어난 필지의 라벨은 억지로 끌어들이지 않는다", () => {
+    const view: Rect = { left: 0, top: 0, right: 390, bottom: 422 };
+    expect(spreadLabels([label("far", -80, 200)], { view }).get("far")!.x).toBe(-80);
+  });
+
+  it("화면에서 떨어져 있으면(확대) 둘 다 제자리 위에, 가까우면(축소) 벌려 놓는다", () => {
+    const moved = (gap: number) => {
+      const two = [label("a", 100, 100), label("b", 100 + gap, 100)];
+      const at = spreadLabels(two);
+      return two.filter((l) => at.get(l.id)!.x !== l.x).length;
+    };
+    expect(moved(7)).toBeGreaterThan(0);
+    expect(moved(120)).toBe(0);
+  });
+
   it("목록의 순서가 달라도 같은 자리를 돌려준다", () => {
     const forward = spreadLabels(cluster);
     const backward = spreadLabels([...cluster].reverse());
@@ -77,23 +97,5 @@ describe("spreadLabels — 겹치지 않는 라벨 자리", () => {
   it("자리가 모자라도 모든 라벨에 자리를 준다", () => {
     const pile = Array.from({ length: 80 }, (_, i) => label(`x${i}`, 100, 100));
     expect(spreadLabels(pile).size).toBe(80);
-  });
-});
-
-describe("layoutLabels — 위경도로 라벨 자리 정하기", () => {
-  const point = { lat: 35.18, lng: 129.07 };
-
-  it("혼자면 라벨은 실제 위치의 북쪽(화면 위)에 놓인다", () => {
-    const [l] = layoutLabels([{ id: "a", point, text: "1" }], { metersPerPixel: 4, scale: 1 });
-    expect(l.point).toEqual(point);
-    expect(l.at.lat).toBeGreaterThan(point.lat);
-    expect(l.at.lng).toBeCloseTo(point.lng, 6);
-  });
-
-  it("가까운 두 지점은 라벨이 겹치지 않게 벌리고, 확대하면(1px당 미터가 작으면) 둘 다 제자리 위에 놓는다", () => {
-    const items = [{ id: "a", point, text: "1-1" }, { id: "b", point: offsetCoord(point, 60, 90), text: "1-2" }];
-    const moved = (mpp: number) => layoutLabels(items, { metersPerPixel: mpp, scale: 1 }).filter((l) => Math.abs(l.at.lng - l.point.lng) > 1e-6).length;
-    expect(moved(8)).toBeGreaterThan(0); // 화면에서 7.5px 떨어짐
-    expect(moved(0.5)).toBe(0); // 120px 떨어짐
   });
 });

@@ -1,8 +1,6 @@
 // Design Ref: §8.7 지도 그리기 — 번호 라벨의 자리. 라벨이 겹치면 크기는 두고 자리만 옮기며, 실제 위치까지는 선을 늘여 잇는다.
 // 지도 SDK를 모르는 순수 계산이다. 화면 좌표(px, 아래로 갈수록 y가 커짐)로 자리를 정한다.
-
-import type { Bounds } from "./mapDrawing";
-import type { Coord } from "./types";
+// 위경도를 화면 좌표로 바꾸는 일은 지도 쪽에서 한다: 지도마다 투영이 달라(카카오 지도는 위경도에 대해 조금 기울어 있다) 여기서 어림하면 가장자리가 어긋난다.
 
 /** 겹치지 않을 때 라벨 아래의 짧은 꼬리 길이(px) */
 export const LABEL_TAIL_PX = 10;
@@ -65,7 +63,9 @@ export function spreadLabels(labels: readonly LabelBox[], options: { fixed?: rea
         return { center, box: rectAt(center, label.width, label.height) };
       }),
     );
-    const inView = view && contains(view, anchor) ? candidates.filter((c) => within(c.box, view)) : candidates;
+    // 점이 조금이라도 보이면(가장자리에 반쯤 걸쳐도) 라벨은 지도 안에 둔다
+    const visible = view && contains({ left: view.left - DOT / 2, top: view.top - DOT / 2, right: view.right + DOT / 2, bottom: view.bottom + DOT / 2 }, anchor);
+    const inView = visible ? candidates.filter((c) => within(c.box, view)) : candidates;
     const usable = inView.length > 0 ? inView : candidates;
     const free = (c: (typeof candidates)[number]) => placed.every((r) => overlapArea(rectAt(c.center, label.width, label.height, GAP), r) === 0);
     const covered = (box: Rect) => placed.reduce((sum, r) => sum + overlapArea(box, r), 0);
@@ -85,42 +85,4 @@ export function spreadLabels(labels: readonly LabelBox[], options: { fixed?: rea
     out.set(label.id, chosen.center);
   }
   return out;
-}
-
-const METERS_PER_DEGREE = 111_320;
-
-export type PlacedLabel = {
-  id: string;
-  /** 필지의 실제 위치 */
-  point: Coord;
-  /** 라벨 가운데를 놓을 위치 */
-  at: Coord;
-};
-
-/**
- * 위경도로 라벨 자리를 정한다. metersPerPixel은 지도의 확대 수준, scale은 라벨 크기 비율,
- * avoid는 비워 둘 자리(가운데 위경도와 화면 크기 px), bounds는 보이는 지도 범위다.
- */
-export function layoutLabels(
-  items: readonly { id: string; point: Coord; text: string }[],
-  options: { metersPerPixel: number; scale: number; avoid?: readonly { point: Coord; size: number }[]; bounds?: Bounds },
-): PlacedLabel[] {
-  if (items.length === 0 || !(options.metersPerPixel > 0)) return [];
-  const base = items[0].point;
-  const unitX = (METERS_PER_DEGREE * Math.cos((base.lat * Math.PI) / 180)) / options.metersPerPixel;
-  const unitY = METERS_PER_DEGREE / options.metersPerPixel;
-  const toPixel = (c: Coord): Point => ({ x: (c.lng - base.lng) * unitX, y: -(c.lat - base.lat) * unitY });
-  const toCoord = (p: Point): Coord => ({ lat: base.lat - p.y / unitY, lng: base.lng + p.x / unitX });
-
-  const boxes = items.map((item) => ({ id: item.id, ...toPixel(item.point), ...labelSize(item.text, options.scale) }));
-  const fixed = (options.avoid ?? []).map((a) => rectAt(toPixel(a.point), a.size, a.size));
-  const { bounds } = options;
-  let view: Rect | undefined;
-  if (bounds) {
-    const topLeft = toPixel({ lat: bounds.north, lng: bounds.west });
-    const bottomRight = toPixel({ lat: bounds.south, lng: bounds.east });
-    view = { left: topLeft.x, top: topLeft.y, right: bottomRight.x, bottom: bottomRight.y };
-  }
-  const centers = spreadLabels(boxes, { fixed, view });
-  return items.map((item) => ({ id: item.id, point: item.point, at: toCoord(centers.get(item.id)!) }));
 }

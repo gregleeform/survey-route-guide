@@ -380,6 +380,43 @@ async function checkDays(browser, view, folder) {
     await settle();
     const again = await drawn();
     check(again.day1 === 18 && again.day2 === 2, "다시 모두 켜면 두 날이 보임", `1일차 ${again.day1} · 2일차 ${again.day2}`);
+
+    // 지도를 끌어도 라벨 자리를 다시 정해, 지도 안에 있는 필지의 라벨은 잘리거나 지도 종류 단추 밑에 들어가지 않는다
+    const hiddenLabels = async () => {
+      const button = await id("map-type").boundingBox();
+      return map.evaluate((el, button) => {
+        const box = el.getBoundingClientRect();
+        const images = [...el.querySelectorAll("img[title]")].filter((i) => i.src.startsWith("data:image/svg+xml"));
+        const isLabel = (i) => />[\d-]+<\/text>/.test(decodeURIComponent(i.src));
+        const dots = new Map(images.filter((i) => !isLabel(i)).map((i) => [i.title, i.getBoundingClientRect()]));
+        return images.filter(isLabel).filter((label) => {
+          const dot = dots.get(label.title);
+          if (!dot) return false;
+          const [x, y] = [dot.left + dot.width / 2, dot.top + dot.height / 2];
+          if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false; // 필지가 지도 밖이면 라벨도 밖이어도 된다
+          const r = label.getBoundingClientRect();
+          const cut = r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1;
+          const covered = Math.min(r.right, button.x + button.width) - Math.max(r.left, button.x) > 1 && Math.min(r.bottom, button.y + button.height) - Math.max(r.top, button.y) > 1;
+          return cut || covered;
+        }).length;
+      }, button);
+    };
+    let bad = 0;
+    let worstPairs = 0;
+    for (const [dx, dy] of [[0, -0.22], [0.22, 0], [-0.4, 0], [0, 0.4], [0.3, -0.25]]) {
+      const area = await map.boundingBox();
+      const from = { x: area.x + area.width * (0.5 - dx / 2), y: area.y + area.height * (0.6 - dy / 2) };
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(from.x + area.width * dx, from.y + area.height * dy, { steps: 10 });
+      await page.mouse.up();
+      await settle();
+      bad += await hiddenLabels();
+      worstPairs = Math.max(worstPairs, await overlaps(map));
+    }
+    await page.screenshot({ path: join(folder, `panned-${view.id}.png`) });
+    check(bad === 0, "지도를 끈 뒤에도 라벨이 잘리거나 단추에 가리지 않음", `잘리거나 가린 라벨 ${bad}개`);
+    check(worstPairs === 0, "지도를 끈 뒤에도 라벨이 겹치지 않음", `겹친 짝 ${worstPairs}개`);
   } finally {
     await context.close();
   }
