@@ -35,7 +35,7 @@
 
 - 키 · 접속 코드 · `SESSION_SECRET` · Vercel 프로젝트를 모두 새로 만든다 (KEYPLAN 큰 결정 1)
 - 키는 `.env`와 Vercel 환경 변수에만 둔다. 채팅 · 커밋 · 문서에 남기지 않는다
-- 날씨 키(`DATA_GO_KR_SERVICE_KEY`)는 없어도 된다. 코드상 날씨 조회가 실패하면 날씨 칸만 빠지고 동선은 그대로다(`lib/client/weather.ts`). 화면에서는 02-3에서 확인한다
+- 날씨 키(`DATA_GO_KR_SERVICE_KEY`)는 없어도 된다. 코드상 날씨 조회가 실패하면 날씨 자리에 '날씨 정보를 가져오지 못했어요' 한 줄이 뜨고 동선은 그대로다(`components/result/WeatherNotice.tsx`). 화면에서는 02-3에서 확인한다
 
 ## 미결 질문
 

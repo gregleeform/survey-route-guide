@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음 — 다음은 01.** 확정 2026-12-05.
+> **진행 중인 플랜: 01.** 확정 2026-12-05.
 
 ## 개요
 
@@ -36,7 +36,7 @@
 
 | 번호 | 내용 | 종류 | 상태 | 관련 파일 |
 |---|---|---|---|---|
-| [01](plans/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 대기 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
+| [01](plans/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 진행 중 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
 | [02](plans/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 대기 | `.env`(커밋 안 함) `README.md` |
 | [03](plans/03-car-route.md) | 자차 동선 다듬기 — 기준 측정 → 지도에 실제 도로 경로선 → 측정 결과에 따른 보완 | 수정 | 대기 | `lib/server/kakaoNavi.ts` `lib/core/route.ts` `components/map/KakaoMap.tsx` |
 | 04 | 필지앱 이식 | 기능 | 보류 | — |
