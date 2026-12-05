@@ -4,15 +4,20 @@
 
 방문 순서를 개인의 감에 맡기던 일을 줄여, 계획 수립 시간(약 30분 → 5분 이내)과 하루 이동 거리를 줄이는 것이 목표입니다.
 
+## 출처
+
+이 저장소는 [ghdnfl2033-collab/survey-route-guide](https://github.com/ghdnfl2033-collab/survey-route-guide)를 원작자의 허락을 받아 포크한 것입니다. 원본과 따로 배포하며, 키·접속 코드·배포 환경을 원본과 나눠 쓰지 않습니다.
+
 ## 배포
 
-- 사이트: https://survey-route-guide.vercel.app (공용 접속 코드가 필요합니다)
-- 저장소: https://github.com/ghdnfl2033-collab/survey-route-guide
+- 사이트: (준비 중 — 새 Vercel 프로젝트로 배포 예정, 공용 접속 코드가 필요합니다)
+- 저장소: https://github.com/gregleeform/survey-route-guide
 
 ## 문서
 
+- [docs/KEYPLAN.md](docs/KEYPLAN.md) — 이 포크의 진행 현황과 큰 결정
 - [PRD.md](PRD.md) — 기획서 (문제 정의, 목표, 기능 범위, 보안·개인정보 검토, 개발 단위)
-- [PLAN.md](PLAN.md) — 계획서 (작업 순서, 완료 기준, 위험과 대응)
+- [PLAN.md](PLAN.md) — 원본 사이클의 계획서 (작업 순서, 완료 기준, 위험과 대응) — 기록으로 둡니다
 - [DESIGN.md](DESIGN.md) — 설계서
 
 ## 주요 기능
