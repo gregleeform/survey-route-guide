@@ -197,19 +197,21 @@
 
 ### 7.2 입장 화면 `/login`
 
+어두운 바탕 가운데에 접속 코드만 받는 작은 창(팝업 모양)을 띄운다. 큰 소개 글 · 움직이는 장식은 두지 않는다(플랜 05, 2026-12-05).
+
 ```
-┌────────────────────────────────────┐
-│         실태조사 길잡이              │
-│                                    │
-│   접속 코드 [______________]        │
-│            [ 입장하기 ]             │
-│   (틀리면: "코드가 맞지 않아요")     │
-└────────────────────────────────────┘
+┌──────────────────────────┐
+│ 실태조사 길잡이            │
+│ 접속 코드                 │
+│ [______________________] │
+│ (틀리면: "코드가 맞지 않아요") │
+│ [        입장하기        ] │
+└──────────────────────────┘
 ```
 
 ### 7.3 메인 화면 `/`
 
-머리(이름 · 단계 표시) 아래에 **왼쪽 패널**과 **지도**가 있다. 단계가 바뀌면 패널 내용이 바뀌고 지도는 그 자리에 그대로 있다. 모양(색 · 글꼴 · 칩 · 버튼)은 플랜 05의 시안을 따르되, 패널은 시안과 달리 왼쪽이다.
+머리(작은 이름 · 단계 표시 · 나가기를 얇게 한 줄, 휴대폰 폭은 두 줄) 아래에 **왼쪽 패널**과 **지도**가 있다. 큰 제목이나 부제는 두지 않는다. 단계가 바뀌면 패널 내용이 바뀌고 지도는 그 자리에 그대로 있다. 모양(색 · 글꼴 · 칩 · 버튼)은 플랜 05의 시안을 따르되, 패널은 시안과 달리 왼쪽이다.
 
 **PC (폭 768px 이상)** — 페이지 전체는 스크롤하지 않고 패널과 순서표만 안에서 스크롤한다.
 
@@ -233,7 +235,7 @@
 **지도 상자 크기는 창 크기로만 정해진다. 단계 · 결과 · 패널 내용 · 알림 문구로 바뀌지 않는다.**
 
 - 머리와 탭 줄은 높이가 늘 같다. 탭 줄은 결과가 없을 때도 자리를 차지한다(순서표 탭과 버튼은 눌리지 않는다).
-- 지도에 관한 것(범례, 위치 찍기 안내, 지도/스카이뷰)은 지도 위에 겹쳐 띄운다. 그 밖의 알림은 패널에 두거나, 자리를 늘리지 않게 띄운다(엑셀 내려받기 완료 안내 등).
+- 지도에 관한 것(범례, 위치 찍기 안내, 지도/스카이뷰)은 지도 위에 겹쳐 띄운다. 휴대폰 폭의 범례는 접어 두고 [범례]를 눌러 펼친다. 그 밖의 알림은 패널에 두거나, 자리를 늘리지 않게 띄운다(엑셀 내려받기 완료 안내 등).
 - 지도는 창 크기가 바뀔 때만 다시 맞춘다(`relayout` 후 경로 범위 맞춤).
 
 #### 단계와 패널
@@ -481,15 +483,15 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │       ├── route-legs/route.ts      # 확정 순서의 구간 값 (자차·도보·대중교통)
 │       └── weather/route.ts         # (nice)
 ├── components/                      # 화면 부품
-│   ├── Workspace.tsx                # 메인 화면의 상태와 흐름 전부 (올리기 → 고르기 → 동선 → 결과)
+│   ├── Workspace.tsx                # 메인 화면의 틀 · 상태 · 흐름 전부 (올리기 → 고르기 → 동선 → 결과)
+│   ├── StepNav.tsx                  # 단계 표시
 │   ├── LogoutButton.tsx
-│   ├── login/Mosaic.tsx
-│   ├── map/KakaoMap.tsx
+│   ├── map/KakaoMap.tsx, MapLegend.tsx
 │   ├── upload/UploadPanel.tsx
 │   ├── parcels/ParcelList.tsx, NeedsCheckList.tsx
 │   ├── groups/GroupPanel.tsx        # (nice) 필지 묶음
 │   ├── settings/RouteSettingsForm.tsx, OriginPlaces.tsx
-│   └── result/ResultPanel.tsx, ExportButton.tsx, WeatherNotice.tsx
+│   └── result/ResultOverview.tsx(③ 패널), ResultPanel.tsx(순서표 · 인쇄), ExportButton.tsx, WeatherNotice.tsx
 ├── lib/
 │   ├── core/                        # 순수 계산 (화면·서버와 무관, 점검 코드 대상)
 │   │   ├── types.ts                 # 8.6 데이터 모양
@@ -498,6 +500,8 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   │   ├── tsp.ts                   # 순서 계산 엔진
 │   │   ├── route.ts                 # 동선 만들기·다시 계산·순서 바꾸기·여러 날 나누기
 │   │   ├── roadEnd.ts               # 도로 끝 판정
+│   │   ├── steps.ts                 # 화면 상태 → 단계
+│   │   ├── summary.ts               # 결과 요약 · 확인할 것
 │   │   └── address.ts, parcels.ts, excelRules.ts, pasteText.ts, selection.ts, settings.ts,
 │   │       groups.ts, places.ts, survey.ts, exportRows.ts, kakaoLink.ts, transitText.ts, weather.ts
 │   ├── client/                      # 브라우저 전용
