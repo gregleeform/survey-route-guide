@@ -2,7 +2,7 @@
 // 지도 SDK를 모르는 순수 계산이다(위경도와 숫자만 주고받는다). 카카오 지도 코드는 이 결과를 그리기만 한다.
 
 import { legPoints, type RoutePlan } from "./route";
-import type { Coord, Parcel, RouteSettings } from "./types";
+import type { Coord, Parcel, RouteSettings, TravelMode } from "./types";
 
 export type DrawnLine = {
   /** road: 길찾기 결과 구간(경로 좌표가 있으면 도로를 따라간다), estimated: 추정값 구간, walk: 도로 끝에서 필지까지 걸어서 */
@@ -152,6 +152,22 @@ export function daysDrawing(
   const range = (values: number[]) => `${Math.min(...values).toFixed(4)}~${Math.max(...values).toFixed(4)}`;
   const fitKey = points.length > 0 ? `${range(points.map((p) => p.lat))},${range(points.map((p) => p.lng))}` : "";
   return { lines, labels, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
+}
+
+// ── 범례 ────────────────────────────────────────────────────────────────
+
+export type LegendItem = { kind: DrawnLine["kind"]; label: string };
+
+const ROAD_LABELS: Record<TravelMode, string> = { car: "도로를 따라간 길", walk: "걸어서 이동 (지점끼리 직선)", transit: "대중교통 이동 (지점끼리 직선)" };
+
+/** 범례에 적을 선 모양: 그린 선에 실제로 있는 종류만, 늘 같은 차례로. 화면 범례와 종이 범례(플랜 10)가 함께 쓴다 */
+export function legendItems(mode: TravelMode, lines: readonly DrawnLine[]): LegendItem[] {
+  const all: LegendItem[] = [
+    { kind: "road", label: ROAD_LABELS[mode] },
+    { kind: "estimated", label: "추정값 (직선거리)" },
+    { kind: "walk", label: "도로 끝에서 걸어서" },
+  ];
+  return all.filter((item) => lines.some((line) => line.kind === item.kind));
 }
 
 // ── 진행 방향 화살표 ────────────────────────────────────────────────────

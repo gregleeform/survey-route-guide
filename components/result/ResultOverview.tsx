@@ -1,7 +1,8 @@
+import MapLegend from "@/components/map/MapLegend";
 import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
 import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
-import { DAY_COLORS } from "@/lib/core/mapDrawing";
+import { DAY_COLORS, MODE_COLORS, type LegendItem } from "@/lib/core/mapDrawing";
 import { planChecks, planEndMinutes, planKm, summarizePlans } from "@/lib/core/summary";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -23,6 +24,7 @@ export default function ResultOverview({
   onSelectDay,
   hiddenDays,
   onShowDay,
+  legend,
   showArrows,
   onShowArrows,
   onSplit,
@@ -46,6 +48,8 @@ export default function ResultOverview({
   /** 지도에서 꺼 둔 일차 */
   hiddenDays: number[];
   onShowDay: (index: number, shown: boolean) => void;
+  /** 지도에 그린 선 모양 */
+  legend: LegendItem[];
   showArrows: boolean;
   onShowArrows: (shown: boolean) => void;
   onSplit: () => void;
@@ -167,6 +171,7 @@ export default function ResultOverview({
 
           <section className="card">
             <h2 className="section-title">지도 표시</h2>
+            <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} />
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
               진행 방향 화살표

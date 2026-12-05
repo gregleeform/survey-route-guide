@@ -1,53 +1,29 @@
-"use client";
+import type { LegendItem } from "@/lib/core/mapDrawing";
 
-import { useState } from "react";
+const LINE_STYLES: Record<LegendItem["kind"], string> = { road: "", estimated: "border-dashed opacity-60", walk: "border-dotted" };
 
-// Design Ref: §7.3 지도 범례 — 지도 위에 겹쳐 띄운다. 휴대폰 폭에서는 지도를 가리지 않게 접어 두고 눌러 펼친다.
+// Design Ref: §7.3 지도 범례 — 지도를 가리지 않게 왼쪽 패널에 둔다. 날짜별 색은 바로 위의 '날짜별 보기'가 보여 준다.
 export default function MapLegend({
+  items,
   color,
-  days,
-  followsRoad,
-  hasWalk,
+  split,
 }: {
+  /** 지도에 실제로 그린 선 모양 */
+  items: LegendItem[];
   /** 선 모양을 설명할 때 쓰는 색 */
   color: string;
-  /** 여러 날로 나눈 경우 날짜별 색 (나누지 않았으면 null) */
-  days: string[] | null;
-  /** 경로선이 도로를 따라가는지 (자차). 아니면 지점끼리 직선으로 잇는다 */
-  followsRoad: boolean;
-  /** 도로 끝에서 걸어가는 선이 있는지 */
-  hasWalk: boolean;
+  /** 여러 날로 나눴는지 */
+  split: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="no-print absolute bottom-6 left-3 z-10 flex flex-col items-start gap-2">
-      <div data-testid="legend" className={`${open ? "block" : "hidden"} rounded-lg border border-line-strong bg-white/95 px-3 py-2 text-xs shadow md:block`}>
-        <p className="mb-1 font-bold">{followsRoad ? "경로" : "경로 (순서대로 직선 연결)"}</p>
-        {days?.map((dayColor, i) => (
-          <p key={dayColor} className="flex items-center gap-2 font-bold">
-            <span className="inline-block w-8 border-t-4" style={{ borderColor: dayColor }} />
-            {i + 1}일차
-          </p>
-        ))}
-        <p className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-4" style={{ borderColor: color }} />
-          {followsRoad ? "도로를 따라간 길" : "길찾기 결과로 계산한 구간"}
+    <div data-testid="legend" className="space-y-1 text-[13px]">
+      {items.map((item) => (
+        <p key={item.kind} className="flex items-center gap-2">
+          <span aria-hidden className={`inline-block w-8 shrink-0 border-t-4 ${LINE_STYLES[item.kind]}`} style={{ borderColor: color }} />
+          {item.label}
         </p>
-        <p className="flex items-center gap-2">
-          <span className="inline-block w-8 border-t-4 border-dashed opacity-60" style={{ borderColor: color }} />
-          추정값 구간
-        </p>
-        {hasWalk && (
-          <p className="flex items-center gap-2">
-            <span className="inline-block w-8 border-t-4 border-dotted" style={{ borderColor: color }} />
-            도로 끝에서 걸어서
-          </p>
-        )}
-        <p className="mt-1 text-muted">{days ? "마커의 1-3은 1일차 3번째 방문이에요." : "마커의 숫자는 방문 순서예요."} 검은 네모는 출발지예요.</p>
-      </div>
-      <button type="button" data-testid="legend-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="btn shadow md:hidden">
-        {open ? "범례 닫기" : "범례"}
-      </button>
+      ))}
+      <p className="text-xs text-muted">{split ? "마커의 1-3은 1일차 3번째 방문이에요." : "마커의 숫자는 방문 순서예요."} 검은 네모는 출발지예요.</p>
     </div>
   );
 }
