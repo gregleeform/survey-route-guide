@@ -25,7 +25,11 @@ export type CheckingResult = {
   days: RoutePlan[] | null;
   dayIndex: number;
   memory: LegMemory;
+  /** 방금 바꾼 순서를 되돌릴 수 있으면 알릴 말과 바꾸기 전 계획 */
+  undo?: Undo | null;
 };
+
+export type Undo = { message: string; plan: RoutePlan; days: RoutePlan[] | null };
 
 export type LegRequest = {
   key: string;
@@ -74,7 +78,7 @@ function retry(memory: LegMemory, legs: readonly Leg[]): LegMemory {
 }
 
 /** 바꾼 계획들(일차 번호별. 나누지 않았으면 0)을 결과에 넣고, 새 구간을 확인 중으로 둔다 */
-function replacePlans<T extends CheckingResult>(result: T, changed: ReadonlyMap<number, DayPlan>): T {
+function replacePlans<T extends CheckingResult>(result: T, changed: ReadonlyMap<number, DayPlan>, message: string): T {
   const plans = plansOf(result);
   // 새 구간이 없어도 순서가 바뀐 계획은 넣는다
   if ([...changed].every(([day, next]) => next.plan === plans[day])) return result;
@@ -84,14 +88,16 @@ function replacePlans<T extends CheckingResult>(result: T, changed: ReadonlyMap<
     const next = changed.get(day);
     return next ? fill(result.settings, next.plan, memory) : plan;
   };
-  return result.days ? { ...result, memory, days: result.days.map(put) } : { ...result, memory, plan: put(result.plan, 0) };
+  const undo: Undo = { message, plan: result.plan, days: result.days };
+  return result.days ? { ...result, memory, undo, days: result.days.map(put) } : { ...result, memory, undo, plan: put(result.plan, 0) };
 }
 
 /** 보고 있는 계획(나눴으면 그 일차)에서 from번째 필지를 to번째 자리로 옮긴다. 바뀌는 것이 없으면 그대로 돌려준다 */
 export function reorderResult<T extends CheckingResult>(result: T, from: number, to: number): T {
   const day = result.days ? result.dayIndex : 0;
   const view = plansOf(result)[day];
-  return replacePlans(result, new Map([[day, reorderPlan(result.settings, view, result.parcels, moveInOrder(view.orderIds, from, to))]]));
+  const moved = reorderPlan(result.settings, view, result.parcels, moveInOrder(view.orderIds, from, to));
+  return replacePlans(result, new Map([[day, moved]]), `${from + 1}번을 ${to + 1}번 자리로 옮겼어요`);
 }
 
 /** 두 필지의 자리를 맞바꾼다. 같은 날이면 그 안에서, 다른 날이면 두 날 사이에서. 바뀌는 것이 없으면 그대로 돌려준다 */
@@ -100,13 +106,22 @@ export function swapResult<T extends CheckingResult>(result: T, a: string, b: st
   const dayOf = (id: string) => plans.findIndex((p) => p.orderIds.includes(id));
   const [first, second] = [dayOf(a), dayOf(b)];
   if (a === b || first < 0 || second < 0) return result;
+  const name = (id: string, day: number) => `${result.days ? `${day + 1}-` : ""}${plans[day].orderIds.indexOf(id) + 1}`;
+  const message = `${name(a, first)} ↔ ${name(b, second)} 바꿨어요`;
   if (first === second) {
     const { orderIds } = plans[first];
     const order = swapInOrder(orderIds, orderIds.indexOf(a), orderIds.indexOf(b));
-    return replacePlans(result, new Map([[first, reorderPlan(result.settings, plans[first], result.parcels, order)]]));
+    return replacePlans(result, new Map([[first, reorderPlan(result.settings, plans[first], result.parcels, order)]]), message);
   }
   const swapped = swapAcrossDays(result.settings, result.parcels, { plan: plans[first], id: a }, { plan: plans[second], id: b });
-  return swapped ? replacePlans(result, new Map([[first, swapped[0]], [second, swapped[1]]])) : result;
+  return swapped ? replacePlans(result, new Map([[first, swapped[0]], [second, swapped[1]]]), message) : result;
+}
+
+/** 방금 바꾼 순서를 되돌린다(바로 앞 한 번). 아는 구간은 기억에서 채우므로 다시 묻지 않는다 */
+export function undoResult<T extends CheckingResult>(result: T): T {
+  const { undo, memory, settings } = result;
+  if (!undo) return result;
+  return { ...result, undo: null, plan: fill(settings, undo.plan, memory), days: undo.days?.map((d) => fill(settings, d, memory)) ?? null };
 }
 
 /** 하루 18곳씩 나눈다. 하루짜리면 그대로 돌려준다 */
@@ -114,7 +129,7 @@ export function splitResult<T extends CheckingResult>(result: T): T {
   const split = splitPlanByDay(result.settings, result.plan, result.parcels);
   if (split.length < 2) return result;
   const memory = retry(result.memory, split.flatMap((d) => d.freshLegIndexes.map((i) => d.plan.legs[i])));
-  return { ...result, memory, days: split.map((d) => fill(result.settings, d.plan, memory)), dayIndex: 0 };
+  return { ...result, memory, undo: null, days: split.map((d) => fill(result.settings, d.plan, memory)), dayIndex: 0 };
 }
 
 /** 길찾기에 물어야 할 구간 (같은 쌍은 한 번) */

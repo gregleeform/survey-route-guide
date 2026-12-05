@@ -500,15 +500,15 @@ async function checkDrag(browser, view) {
     page.setDefaultTimeout(WAIT_MS);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await makeDays(page);
-    await dragSteps({ page, context, check, touch });
+    const legs = await makeDays(page);
+    await dragSteps({ page, context, check, touch, legs });
     check(errors.length === 0, "끌기 검사 중 화면 오류 없음", errors.join(" / "));
   } finally {
     await context.close();
   }
 }
 
-async function dragSteps({ page, context, check, touch }) {
+async function dragSteps({ page, context, check, touch, legs }) {
   const id = (name) => page.getByTestId(name);
   const map = id("map-box");
   const settle = async () => {
@@ -620,6 +620,29 @@ async function dragSteps({ page, context, check, touch }) {
     check(after.origin !== before.origin && kept, "번호 위에서 바로 움직이면 지도가 움직이고 순서는 그대로", `출발지 ${before.origin} → ${after.origin}`);
   }
   check((await id("drag-layer").evaluate((el) => el.childElementCount)) === 0, "끌고 난 뒤 겹친 그림이 남지 않음");
+
+  // 되돌리기: 끌어 교환한 것을 되돌리면 처음 자리로, 새 길찾기 없이
+  await id("undo-toast").waitFor({ state: "detached" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle();
+  const mine = await read();
+  await drag(mine.labels["1-12"], mine.labels["1-13"]);
+  const message = await id("undo-toast").locator("span").innerText();
+  check(message === "1-12 ↔ 1-13 바꿨어요" && swapped(mine, await read(), "1-12", "1-13"), "끌어 교환하면 되돌리기 알림", message);
+  await page.waitForTimeout(800); // 새 구간을 물은 뒤
+  const asked = legs.calls;
+  await id("undo").click();
+  await page.waitForTimeout(1200);
+  const restored = await read();
+  check(same(mine, restored) && legs.calls === asked && (await id("undo-toast").count()) === 0, "되돌리면 처음 순서로, 새 길찾기 없이", `새 조회 ${legs.calls - asked}번`);
+  await id("tab-table").click();
+  await id("route-row").nth(3).getByRole("button", { name: /한 칸 아래로/ }).click();
+  const moved = await id("undo-toast").locator("span").innerText();
+  const shownAt = Date.now();
+  check(moved === "3번을 4번 자리로 옮겼어요", "순서표에서 옮겨도 되돌리기 알림", moved);
+  await id("undo-toast").waitFor({ state: "detached" });
+  const seconds5 = (Date.now() - shownAt) / 1000;
+  check(seconds5 > 4 && seconds5 < 7, "알림은 5초쯤 뒤 사라짐", `${seconds5.toFixed(1)}초`);
 }
 
 await run.main(async () => {

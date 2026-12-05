@@ -17,7 +17,7 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, swapResult, type LegMemory, type LegRequest } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -46,6 +46,8 @@ type Lookup = { working: boolean; done: number; total: number; error: string };
 const ORIGIN_PICK = "__origin__";
 /** 마지막으로 순서를 바꾼 뒤 이만큼 더 바꾸지 않으면 길찾기에 묻는다(ms) */
 const ASK_DELAY_MS = 500;
+/** 되돌리기 알림을 띄워 두는 시간(ms) */
+const UNDO_MS = 5000;
 
 const EMPTY_ORIGIN: OriginState = { address: "", coord: null, status: "idle", message: "" };
 
@@ -67,6 +69,8 @@ export default function Workspace() {
     calc: number;
     /** 길찾기로 확인한 구간의 기억 (이 결과가 사는 동안만) */
     memory: LegMemory;
+    /** 방금 바꾼 순서의 되돌리기 알림 */
+    undo?: Undo | null;
     settings: RouteSettings;
     plan: RoutePlan;
     parcels: Parcel[];
@@ -342,6 +346,14 @@ export default function Workspace() {
     setResult((current) => (current ? swapResult(current, a, b) : current));
   }
 
+  /** 되돌리기 알림은 잠깐만 띄운다. 새로 바꾸면 그 바꾸기의 알림으로 다시 센다 */
+  const undo = result?.undo ?? null;
+  useEffect(() => {
+    if (!undo) return;
+    const timer = setTimeout(() => setResult((current) => (current?.undo === undo ? { ...current, undo: null } : current)), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
   // 필지가 많을 때 하루 18곳씩 나눈다. 끊는 자리에서 새로 생긴 구간만 확인한다.
   function handleSplit() {
     if (routing || refreshing) return;
@@ -351,7 +363,7 @@ export default function Workspace() {
   /** 나눈 일정을 하나로 되돌린다 (전체 동선은 그대로 남아 있다) */
   function handleMerge() {
     if (refreshing) return;
-    setResult((current) => (current ? { ...current, days: null, dayIndex: 0, hiddenDays: [] } : current));
+    setResult((current) => (current ? { ...current, undo: null, days: null, dayIndex: 0, hiddenDays: [] } : current));
   }
 
   function handleSelectDay(index: number) {
@@ -767,6 +779,15 @@ export default function Workspace() {
                 </span>
                 <button type="button" onClick={() => setPickingId(null)} className="btn shrink-0">
                   취소
+                </button>
+              </div>
+            )}
+            {/* 지도와 순서표 어느 쪽에서 바꿔도 아래에 겹쳐 띄운다 (지도 크기는 그대로) */}
+            {undo && (
+              <div data-testid="undo-toast" role="status" className="no-print absolute bottom-4 left-1/2 z-30 flex w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg">
+                <span>{undo.message}</span>
+                <button type="button" data-testid="undo" onClick={() => setResult((current) => (current ? undoResult(current) : current))} className="btn shrink-0">
+                  되돌리기
                 </button>
               </div>
             )}
