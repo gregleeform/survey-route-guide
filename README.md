@@ -16,9 +16,8 @@
 ## 문서
 
 - [docs/KEYPLAN.md](docs/KEYPLAN.md) — 이 포크의 진행 현황과 큰 결정
-- [PRD.md](PRD.md) — 기획서 (문제 정의, 목표, 기능 범위, 보안·개인정보 검토, 개발 단위)
-- [PLAN.md](PLAN.md) — 원본 사이클의 계획서 (작업 순서, 완료 기준, 위험과 대응) — 기록으로 둡니다
-- [DESIGN.md](DESIGN.md) — 설계서
+- [docs/DESIGN.md](docs/DESIGN.md) — 규칙(기능 · 범위 · 보안 · 개인정보)과 설계
+- [docs/archive/original/](docs/archive/original/) — 원작자의 기획서 · 계획서 · 설계서 (기록으로 보관)
 
 ## 주요 기능
 
