@@ -16,7 +16,7 @@
 - 자기 키 · 자기 Vercel 프로젝트로 독립시킨다
 - 자차 동선의 계산을 개선한다 (무엇을 고칠지는 실제 키로 잰 뒤 정한다)
 - 화면 틀과 디자인을 시안대로 먼저 바꾼다 — 크기가 고정된 지도 · 단계 표시 · 결과 탭 · 검사하기 쉬운 화면 (05)
-- 결과 지도를 다시 그린다 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기 (04)
+- 결과 지도를 다시 그린다 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기(라벨을 끌어 교환, 길찾기를 기다리지 않고 계속 바꾸기, 되돌리기) (04)
 - 결과 지도를 덜어 내 경로가 먼저 보이게 하고, 현장에서 보기 쉽게 한다 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (09)
 - 현장에 가져가는 A4 한 장에 결과 지도와 순서표를 함께 인쇄한다 — 가로 · 세로를 그때그때 고른다 (10)
 - 결과 화면에 기능을 더한다 — 이동 수단 비교 · 지도 앱으로 보내기 (08)
@@ -49,7 +49,7 @@
 | [01](plans/done/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 완료 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
 | [02](plans/done/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 완료 | `.env`(커밋 안 함) `README.md` |
 | [03](plans/03-car-route.md) | 자차 동선 다듬기 — 확인 스크립트 → 기준 측정 → 측정 결과에 따른 보완 | 수정 | 대기 (03-0 끝, 03-1 · 03-3은 10 다음) | `scripts/check/` `lib/server/kakaoNavi.ts` `lib/core/tsp.ts` `lib/core/roadEnd.ts` |
-| [04](plans/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 순서 바꾸기 | 기능 | 진행 중 (04-3까지 끝, 다음 04-4) | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
+| [04](plans/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 끌어 교환 · 기다리지 않고 계속 바꾸기 · 되돌리기 | 기능 | 진행 중 (04-3까지 끝, 다음 04-4) | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
 | [05](plans/done/05-screen-flow.md) | 화면 틀과 디자인 (시안대로, 먼저 · 패널은 왼쪽) — 크기가 고정된 지도 · 단계 표시 · 결과 탭 · 이름표로 검사하는 확인 스크립트 | 기능 | 완료 | `components/Workspace.tsx` `components/map/KakaoMap.tsx` `scripts/check/screen.mjs` `app/globals.css` |
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
 | [07](plans/done/07-docs-restructure.md) | 문서 구조 정리 — 원작자 PRD · PLAN · DESIGN을 보관하고, 지금 쓰는 규칙 · 설계를 `docs/DESIGN.md` 하나로 | 정리 | 완료 | `docs/archive/original/` `docs/DESIGN.md` `CLAUDE.md` |
