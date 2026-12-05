@@ -1,4 +1,4 @@
-// Design Ref: §4 ParcelGroup — 필지 묶음은 이 컴퓨터의 브라우저에만 저장한다 (서버로 보내지 않음). 주소와 좌표만 저장한다.
+// Design Ref: §8 ParcelGroup — 필지 묶음은 이 컴퓨터의 브라우저에만 저장한다 (서버로 보내지 않음). 주소와 좌표만 저장한다.
 
 import { parseStoredGroups, type ParcelGroup } from "@/lib/core/groups";
 

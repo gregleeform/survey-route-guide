@@ -62,7 +62,7 @@ function RecordCells({
   );
 }
 
-// Design Ref: §3.3 ④ 결과 — 총 소요 시간, 방문 순서표(순번·다음 필지까지 거리·시간), 추정값 표시
+// Design Ref: §7.3 ④ 결과 — 총 소요 시간, 방문 순서표(순번·다음 필지까지 거리·시간), 추정값 표시
 export default function ResultPanel({
   settings,
   plan,

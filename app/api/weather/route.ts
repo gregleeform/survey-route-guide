@@ -1,7 +1,7 @@
 import { ForecastAuthError, fetchWeather } from "@/lib/server/kma";
 import { isInKorea } from "@/lib/core/parcels";
 
-// Design Ref: §5 — POST /api/weather: 좌표 하나 → 오늘부터 며칠 치 날씨 요약. 좌표만 받고 저장하지 않는다.
+// Design Ref: §9 — POST /api/weather: 좌표 하나 → 오늘부터 며칠 치 날씨 요약. 좌표만 받고 저장하지 않는다.
 // (접속 코드를 통과하지 않은 요청은 proxy.ts가 먼저 401로 막는다)
 function error(status: number, code: string, message: string) {
   return Response.json({ error: { code, message } }, { status });

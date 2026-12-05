@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MAX_GROUPS, MAX_GROUP_NAME_LENGTH, type ParcelGroup } from "@/lib/core/groups";
 
-// Design Ref: §3.3 ② 필지 고르기 — 묶음으로 저장 / 묶음 불러오기·이름 바꾸기·삭제 (nice 2, 이 컴퓨터의 브라우저에만 저장)
+// Design Ref: §7.3 ② 필지 고르기 — 묶음으로 저장 / 묶음 불러오기·이름 바꾸기·삭제 (nice 2, 이 컴퓨터의 브라우저에만 저장)
 export default function GroupPanel({
   groups,
   selectedCount,

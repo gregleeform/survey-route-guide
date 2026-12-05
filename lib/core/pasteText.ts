@@ -1,5 +1,5 @@
 // 붙여넣은 글자를 주소 목록으로 바꾼다 (순수 계산)
-// Plan SC: PRD 5장 must 1 — 엑셀과 같은 규칙: 한 줄에 주소 하나, 빈 줄 건너뜀, 같은 주소는 하나로 합침,
+// Plan SC: DESIGN 3.1 — 엑셀과 같은 규칙: 한 줄에 주소 하나, 빈 줄 건너뜀, 같은 주소는 하나로 합침,
 //          여러 열을 복사해 붙여도 첫 번째 열만 읽는다 (다른 열은 읽지 않음).
 
 import { addressKey, mergeDuplicateAddresses, type MergedAddress } from "./address";

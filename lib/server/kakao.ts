@@ -1,4 +1,4 @@
-// Design Ref: §5 /api/geocode — 카카오 로컬 API로 지번 주소를 좌표로 바꾼다 (서버 전용, 키는 서버에서만 사용)
+// Design Ref: §9 /api/geocode — 카카오 로컬 API로 지번 주소를 좌표로 바꾼다 (서버 전용, 키는 서버에서만 사용)
 // 개인정보: 주소 문자열만 카카오에 보내고, 서버에 저장하거나 로그에 남기지 않는다.
 
 import type { GeocodeItem } from "@/lib/core/types";

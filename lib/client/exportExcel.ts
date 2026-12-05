@@ -1,4 +1,4 @@
-// Design Ref: §4.2 ⑨ — 결과 엑셀 파일은 브라우저에서만 만들어 내려받는다 (서버로 보내지 않음, 서버에 저장하지 않음)
+// Design Ref: §8.2 ⑨ — 결과 엑셀 파일은 브라우저에서만 만들어 내려받는다 (서버로 보내지 않음, 서버에 저장하지 않음)
 // 공공기관 표 양식: 첫 줄부터 테두리 있는 동선표, 아래에 유의사항, A4 가로 인쇄 설정
 
 import { buildExportContent, exportFileName, type ExportContent } from "@/lib/core/exportRows";

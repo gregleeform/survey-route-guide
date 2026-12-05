@@ -1,6 +1,6 @@
 import { MAX_PARCELS_PER_ROUTE, type Parcel } from "@/lib/core/types";
 
-// Design Ref: §3.3 ② 필지 고르기 — 위치를 찾은 필지를 체크박스로 골라 동선에 넣는다 (최대 30필지)
+// Design Ref: §7.3 ② 필지 고르기 — 위치를 찾은 필지를 체크박스로 골라 동선에 넣는다 (최대 30필지)
 export default function ParcelList({
   parcels,
   selectedIds,

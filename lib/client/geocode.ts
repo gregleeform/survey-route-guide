@@ -1,4 +1,4 @@
-// Design Ref: §4.1 ③ — 주소만 서버(/api/geocode)로 보내 좌표를 받는다. 100건씩 나눠 보낸다.
+// Design Ref: §8.1 ③ — 주소만 서버(/api/geocode)로 보내 좌표를 받는다. 100건씩 나눠 보낸다.
 
 import type { GeocodeItem } from "@/lib/core/types";
 

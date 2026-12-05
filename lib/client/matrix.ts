@@ -1,4 +1,4 @@
-// Design Ref: §4.1 ⑤ — 좌표만 서버(/api/matrix)로 보내 자차 구간 시간표를 받는다.
+// Design Ref: §8.1 ⑤ — 좌표만 서버(/api/matrix)로 보내 자차 구간 시간표를 받는다.
 
 import type { Timetable } from "@/lib/core/route";
 import type { Coord } from "@/lib/core/types";

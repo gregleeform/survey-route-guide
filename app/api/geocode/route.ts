@@ -1,7 +1,7 @@
 import { KakaoAuthError, geocodeMany } from "@/lib/server/kakao";
 import { MAX_ADDRESS_LENGTH } from "@/lib/core/excelRules";
 
-// Design Ref: §5 — POST /api/geocode: 주소 → 좌표. 요청당 100건씩 나눠 보내며, 받은 주소는 저장하지 않는다.
+// Design Ref: §9 — POST /api/geocode: 주소 → 좌표. 요청당 100건씩 나눠 보내며, 받은 주소는 저장하지 않는다.
 // (접속 코드를 통과하지 않은 요청은 proxy.ts가 먼저 401로 막는다)
 const MAX_ADDRESSES_PER_REQUEST = 100;
 

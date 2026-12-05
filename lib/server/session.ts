@@ -1,4 +1,4 @@
-// Design Ref: §6 — 접속 코드 통과 쿠키 (서명된 값, 12시간 유효)
+// Design Ref: §5.2 — 접속 코드 통과 쿠키 (서명된 값, 12시간 유효)
 // 웹 표준 암호화(Web Crypto)만 써서 proxy.ts와 Route Handler 양쪽에서 같이 쓴다.
 
 export const SESSION_COOKIE = "survey_session";

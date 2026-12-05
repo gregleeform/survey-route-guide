@@ -6,7 +6,7 @@ import type { RoutePlan } from "@/lib/core/route";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
-// Design Ref: §3.3 ④ 결과 — [엑셀 내려받기]. 파일은 브라우저에서만 만든다.
+// Design Ref: §7.3 ④ 결과 — [엑셀 내려받기]. 파일은 브라우저에서만 만든다.
 export default function ExportButton({
   settings,
   plan,

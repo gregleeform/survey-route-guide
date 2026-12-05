@@ -9,7 +9,7 @@ const PASTE_PLACEHOLDER = ["한 줄에 지번 주소 하나씩", "예) 서울 �
 
 type Loaded = { read: Extract<ExcelReadResult, { ok: true }>; merged: MergeResult };
 
-// Design Ref: §3.3 ① 목록 올리기 — 파일 선택, 개인정보 안내, 읽은 결과·합친 결과 안내
+// Design Ref: §7.3 ① 목록 올리기 — 파일 선택, 개인정보 안내, 읽은 결과·합친 결과 안내
 // 읽고 합친 주소 목록은 onLoaded로 넘기고, 위치 찾기는 작업 공간(Workspace)이 이어서 한다.
 export default function UploadPanel({
   onLoaded,

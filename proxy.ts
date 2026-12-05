@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE, sessionSecret, verifySessionToken } from "@/lib/server/session";
 
-// Design Ref: §6 — 모든 화면·API 앞에서 접속 코드 통과 여부를 확인하는 문지기
+// Design Ref: §5.2 — 모든 화면·API 앞에서 접속 코드 통과 여부를 확인하는 문지기
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
