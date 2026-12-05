@@ -161,6 +161,19 @@ export function splitResult<T extends CheckingResult>(result: T): T {
   return { ...result, memory, undo: null, days: split.map((d) => fill(result.settings, d.plan, memory)), dayIndex: 0 };
 }
 
+/** 나눈 동선을 하나로 합친다: 지금의 날마다 순서를 1일차부터 이어 붙인다. 바꾸지 않았으면 나누기 전 동선 그대로다 */
+export function mergeResult<T extends CheckingResult>(result: T): T {
+  const { days, plan, settings, parcels } = result;
+  if (!days) return result;
+  const order = days.flatMap((d) => d.orderIds);
+  const merged = { ...result, days: null, dayIndex: 0, undo: null };
+  if (order.join() === plan.orderIds.join()) return { ...merged, plan: fill(settings, plan, result.memory) };
+  // 아는 구간과 도로 끝 표시는 나누기 전 동선과 날마다의 동선에서 이어받는다
+  const next = reorderPlan(settings, { ...plan, legs: [...plan.legs, ...days.flatMap((d) => d.legs)] }, parcels, order);
+  const memory = retry(result.memory, next.freshLegIndexes.map((i) => next.plan.legs[i]));
+  return { ...merged, memory, plan: fill(settings, next.plan, memory) };
+}
+
 /** 길찾기에 물어야 할 구간 (같은 쌍은 한 번) */
 export function pendingRequests(result: CheckingResult): LegRequest[] {
   const out = new Map<string, LegRequest>();

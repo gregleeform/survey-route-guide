@@ -164,6 +164,10 @@ export default function KakaoMap({
   const [skyview, setSkyview] = useState(false);
   const scale = mapScale(view?.mpp ?? metersPerPixel(10));
 
+  // 작은 창은 연 때의 번호 글 · 보던 범위가 그대로일 때만 보인다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
+  const menuShown = !!menu && menu.view === view && !picking && route?.labels[menu.id]?.text === menu.text;
+  if (menu && !menuShown) setMenu(null);
+
   // 일반 지도 ↔ 스카이뷰(위성 사진 + 지명) 전환
   useEffect(() => {
     const kakao = window.kakao;
@@ -471,7 +475,7 @@ export default function KakaoMap({
         <div className="relative h-full w-full">
           <div ref={ref} data-testid="map-box" className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
-          {menu && menu.view === view && !picking && route?.labels[menu.id]?.text === menu.text && (
+          {menu && menuShown && (
             <div className="no-print absolute z-30" style={menu.style}>
               {renderMenu(menu.id, () => setMenu(null))}
             </div>

@@ -18,7 +18,7 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { applyAnswers, initialMemory, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -393,10 +393,10 @@ export default function Workspace() {
     setResult((current) => (current && !current.days ? { ...splitResult(current), hiddenDays: [] } : current));
   }
 
-  /** 나눈 일정을 하나로 되돌린다 (전체 동선은 그대로 남아 있다) */
+  /** 나눈 일정을 하나로 합친다 (바꾼 순서는 1일차부터 이어 붙인다) */
   function handleMerge() {
     if (refreshing) return;
-    setResult((current) => (current ? { ...current, undo: null, days: null, dayIndex: 0, hiddenDays: [] } : current));
+    setResult((current) => (current ? { ...mergeResult(current), hiddenDays: [] } : current));
   }
 
   function handleSelectDay(index: number) {

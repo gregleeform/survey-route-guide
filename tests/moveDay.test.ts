@@ -1,7 +1,7 @@
 // 플랜 04-5-4: 작은 창 — 앞 · 뒤 순서로, 다른 날로 옮기기(가장 적게 돌아가는 자리에, 빈 날은 합침)
 
 import { describe, expect, it } from "vitest";
-import { applyAnswers, initialMemory, moveDayResult, pendingLegCount, pendingRequests, splitResult, stepResult, undoResult, type CheckingResult } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, splitResult, stepResult, undoResult, type CheckingResult } from "@/lib/core/legMemory";
 import { cheapestInsert, planRoute, repricePlan, type LegActual } from "@/lib/core/route";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -98,5 +98,29 @@ describe("moveDayResult — 다른 날로 옮기기", () => {
     expect(moveDayResult(split, id, 5)).toBe(split);
     const whole = make(5);
     expect(moveDayResult(whole, whole.plan.orderIds[0], 1)).toBe(whole);
+  });
+});
+
+describe("mergeResult — 하나로 합치기 (PR #20 리뷰)", () => {
+  const split = answered(splitResult(make(22)));
+
+  it("바꾸지 않았으면 나누기 전 동선 그대로다", () => {
+    const merged = mergeResult(split);
+    expect(merged.days).toBeNull();
+    expect(merged.plan).toEqual(split.plan);
+    expect(pendingRequests(merged)).toEqual([]);
+  });
+
+  it("바꾼 순서를 1일차 다음 2일차로 이어 붙인다. 모든 필지는 정확히 한 번씩이고 새 구간만 확인한다", () => {
+    const changed = answered(moveDayResult(stepResult(split, split.days![0].orderIds[0], 1), split.days![0].orderIds[5], 1));
+    const order = changed.days!.flatMap((d) => d.orderIds);
+    const merged = mergeResult({ ...changed, dayIndex: 1 });
+    expect(merged.plan.orderIds).toEqual(order);
+    expect(merged.plan.manual).toBe(true);
+    expect(merged.dayIndex).toBe(0);
+    expect(merged.undo).toBeNull();
+    expect(pendingLegCount(merged)).toBeGreaterThan(0);
+    expect(pendingLegCount(merged)).toBeLessThanOrEqual(3);
+    visitsOnce(merged);
   });
 });

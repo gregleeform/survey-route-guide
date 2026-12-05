@@ -697,6 +697,25 @@ async function dragSteps({ page, context, check, touch, legs }) {
   await id("undo").click();
   await settle();
   check((await id("day-visible-2").count()) === 1, "합친 것도 되돌리면 다시 두 날", "");
+
+  // 작은 창을 연 채 합쳤다가 다시 나눠도 옛 창이 다시 뜨지 않고, 합치면 바꾼 순서가 이어진다
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle();
+  const split = await read();
+  await drag(split.labels["1-2"], split.labels["1-3"]);
+  await settle();
+  const swappedDays = await read();
+  await press(swappedDays.labels["1-7"]);
+  const opened = await menu.count();
+  await page.getByRole("button", { name: "하나로 합치기" }).click();
+  await page.waitForTimeout(1500);
+  await id("tab-table").click();
+  const rowsText = await id("route-row").locator("td:nth-child(3)").allInnerTexts();
+  check(rowsText[2].includes(swappedDays.labels["1-2"].address) && rowsText[3].includes(swappedDays.labels["1-3"].address), "합치면 바꾼 순서를 이어 붙임", `2번 ${rowsText[2]} · 3번 ${rowsText[3]}`);
+  await id("tab-map").click();
+  await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+  await page.waitForTimeout(1500);
+  check(opened === 1 && (await menu.count()) === 0, "합쳤다가 다시 나눠도 옛 작은 창이 뜨지 않음", `창 ${await menu.count()}개`);
 }
 
 await run.main(async () => {
