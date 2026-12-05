@@ -494,6 +494,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │       ├── kakaoWalk.ts             # 카카오 도보
 │       ├── kakaoTransit.ts          # 카카오 대중교통
 │       └── kma.ts                   # (nice) 기상청 단기예보
+├── scripts/check/                   # 실제 키로 부르는 확인 스크립트 (서버 API · 화면, npm test와 따로)
 └── tests/                           # Vitest 점검 코드
 ```
 
@@ -527,6 +528,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 | L1 엑셀 | 제목 행 없음, 첫 열만, 빈 줄, 못 읽은 줄 번호, 중복 합침 | Vitest + 샘플 파일 |
 | L2 화면 | 화면 요소가 모두 보이고 동작 (원본 DESIGN 3.4 체크리스트, 보관) | 브라우저에서 직접 확인 |
 | L3 전체 흐름 | 입장 → 올리기 → 고르기 → 동선 → 엑셀 받기 | 30필지 샘플로 실행 |
+| 실제 호출 | 로컬 · 배포에서 서버 API 응답과 자차 흐름(지도 · 엑셀 포함) | `scripts/check/` (공개 장소 지번 4필지, 명령은 CLAUDE.md 8장) |
 | 속도 | 30필지 자차·도보 10초, 대중교통 30초 | 3회 측정 평균 기록 |
 | 개인정보 | 네트워크 요청에 주소·좌표 외 값 없음, 브라우저 코드에 서버 키 없음 | 브라우저 네트워크 탭·빌드 결과 검색 |
 
