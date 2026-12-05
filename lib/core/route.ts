@@ -2,7 +2,7 @@
 // Plan SC: DESIGN 3.2 — 모든 필지 정확히 1번, 출발지 시작, 조사 시간 포함, 표에 순번·다음까지 거리·시간
 
 import { buildFallbackMatrix } from "./fallback";
-import { needsRoadEndWalk } from "./roadEnd";
+import { distanceMeters, needsRoadEndWalk } from "./roadEnd";
 import { solveOrder } from "./tsp";
 import type { Coord, Leg, Parcel, Ride, RouteSettings } from "./types";
 
@@ -343,6 +343,43 @@ export function swapAcrossDays(
   const rebuild = (own: { plan: RoutePlan; id: string }, incoming: string) =>
     planFromOrder(settings, { ...own.plan, legs }, parcels, own.plan.orderIds.map((id) => (id === own.id ? incoming : id)), true);
   return [rebuild(first, second.id), rebuild(second, first.id)];
+}
+
+/** 방문 순서에 필지 하나를 끼울 때, 직선거리로 가장 적게 돌아가게 되는 자리(0부터). */
+export function cheapestInsert(settings: RouteSettings, parcels: readonly Parcel[], orderIds: readonly string[], id: string): number {
+  const coordOf = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
+  const origin = settings.origin.coord;
+  const target = coordOf.get(id) as Coord;
+  let best = 0;
+  let least = Infinity;
+  for (let i = 0; i <= orderIds.length; i++) {
+    const before = i === 0 ? origin : (coordOf.get(orderIds[i - 1]) as Coord);
+    const after = i < orderIds.length ? (coordOf.get(orderIds[i]) as Coord) : settings.endMode === "return" ? origin : null;
+    const added = distanceMeters(before, target) + (after ? distanceMeters(target, after) - distanceMeters(before, after) : 0);
+    if (added < least) [best, least] = [i, added];
+  }
+  return best;
+}
+
+/**
+ * 필지 하나를 다른 날로 옮긴다. 받는 날에서는 가장 적게 돌아가는 자리에 넣는다.
+ * 아는 구간과 도로 끝 표시는 두 날의 계획 모두에서 이어받는다. 보내는 날은 비게 될 수 있다. 필지가 보내는 날에 없으면 null.
+ */
+export function moveAcrossDays(
+  settings: RouteSettings,
+  parcels: readonly Parcel[],
+  from: { plan: RoutePlan; id: string },
+  to: RoutePlan,
+): { from: DayPlan; to: DayPlan; index: number } | null {
+  if (!from.plan.orderIds.includes(from.id) || to.orderIds.includes(from.id)) return null;
+  const legs = [...from.plan.legs, ...to.legs];
+  const index = cheapestInsert(settings, parcels, to.orderIds, from.id);
+  const received = [...to.orderIds.slice(0, index), from.id, ...to.orderIds.slice(index)];
+  return {
+    from: planFromOrder(settings, { ...from.plan, legs }, parcels, from.plan.orderIds.filter((id) => id !== from.id), true),
+    to: planFromOrder(settings, { ...to, legs }, parcels, received, true),
+    index,
+  };
 }
 
 /** 하루에 조사할 수 있는 필지 수 (DESIGN 3.3: 여러 날로 나누기는 하루 18필지씩) */

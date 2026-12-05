@@ -602,13 +602,23 @@ async function dragSteps({ page, context, check, touch, legs }) {
     check(!during.labels["1-11"] && dragged.origin === held.origin, "뒤집히는 동안 바로 다시 끌어도 끌기가 풀리지 않음", `집은 번호 ${during.labels["1-11"] ? "다시 나타남" : "숨은 채"} · 출발지 ${held.origin} → ${dragged.origin}`);
   }
 
-  // 짧게 누르기만 하면 결과는 그대로다
+  // 짧게 누르면 작은 창이 열리고, 누르기만으로는 바뀌지 않는다
+  const press = async (p) => {
+    if (touch) await page.touchscreen.tap(p.x, p.y);
+    else await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(500);
+  };
   const still = await read();
-  const tap = still.labels["1-5"];
-  if (touch) await page.touchscreen.tap(tap.x, tap.y);
-  else await page.mouse.click(tap.x, tap.y);
-  await page.waitForTimeout(700);
-  check((await id("route-total").count()) === 1 && same(still, await read()), "번호를 짧게 눌러도 결과는 그대로");
+  await press(still.labels["1-5"]);
+  const menu = id("label-menu");
+  check((await menu.count()) === 1 && (await menu.innerText()).includes(still.labels["1-5"].address) && same(still, await read()), "번호를 짧게 누르면 작은 창이 열리고 순서는 그대로");
+  const inside = async () => {
+    const [m, b] = [await menu.boundingBox(), await map.boundingBox()];
+    return m.x >= b.x - 1 && m.y >= b.y - 1 && m.x + m.width <= b.x + b.width + 1 && m.y + m.height <= b.y + b.height + 1;
+  };
+  check(await inside(), "작은 창이 지도 안에 있음");
+  await id("menu-close").click();
+  check((await menu.count()) === 0, "닫기를 누르면 닫힘");
 
   if (touch) {
     // 꾹 누르기 전에 움직이면 지도가 움직인다
@@ -643,6 +653,50 @@ async function dragSteps({ page, context, check, touch, legs }) {
   await id("undo-toast").waitFor({ state: "detached" });
   const seconds5 = (Date.now() - shownAt) / 1000;
   check(seconds5 > 4 && seconds5 < 7, "알림은 5초쯤 뒤 사라짐", `${seconds5.toFixed(1)}초`);
+
+  // 작은 창: 뒤 순서로
+  await id("tab-map").click();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle();
+  const a = await read();
+  await press(a.labels["1-5"]);
+  await id("menu-next").click();
+  await page.waitForTimeout(900);
+  check(swapped(a, await read(), "1-5", "1-6") && (await menu.count()) === 0, "작은 창의 뒤 순서로가 지도에 반영되고 창이 닫힘", await id("undo-toast").locator("span").innerText());
+  // 다른 날로 옮기기: 17곳 · 3곳, 순서표와 합계도 함께
+  const b = await read();
+  await press(b.labels["1-2"]);
+  await id("menu-day-2").click();
+  await page.waitForTimeout(1500);
+  const c = await read();
+  const dayMoved = await id("undo-toast").locator("span").innerText();
+  check(count(c, "1-") === 17 && count(c, "2-") === 3 && /^1일차 2번을 2일차 \d번 자리로 옮겼어요$/.test(dayMoved), "작은 창에서 다른 날로 옮김", `1일차 ${count(c, "1-")} · 2일차 ${count(c, "2-")} · ${dayMoved}`);
+  await id("tab-table").click();
+  const tableRows = await id("route-row").count();
+  await id("tab-map").click();
+  const dayList = await page.getByRole("tab", { name: /일차/ }).allInnerTexts();
+  check(tableRows === 18 && dayList[0].includes("17곳") && dayList[1].includes("3곳"), "순서표와 날짜별 요약도 함께 바뀜", `1일차 표 ${tableRows}줄(출발지 + 17곳)`);
+  // 받는 날이 18곳 이상이면 알리고, 한 날이 비면 하루로 합친다
+  for (let left = 3; left > 0; left--) {
+    await settle();
+    const now2 = await read();
+    await press(now2.labels["2-1"]);
+    if (left === 3) check((await id("menu-day-1").innerText()).includes("18곳이 돼요"), "18곳 이상이 되면 알림", (await id("menu-day-1").innerText()).replace(/\s+/g, " "));
+    const covered = await menu.evaluate((el) => [...el.querySelectorAll("button:enabled")].filter((b) => {
+      const r = b.getBoundingClientRect();
+      return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    }).length);
+    check(covered === 0, "작은 창의 단추가 알림에 가리지 않음", `가린 단추 ${covered}개`);
+    await id("menu-day-1").click({ timeout: 5000 });
+    await page.waitForTimeout(1500);
+  }
+  await settle();
+  const merged = await map.evaluate((el) => [...el.querySelectorAll("img")].filter((i) => />\d-\d+<\/text>/.test(decodeURIComponent(i.src)) && i.getBoundingClientRect().width).length);
+  const last = await id("undo-toast").locator("span").innerText();
+  check(merged === 0 && (await id("day-visible-2").count()) === 0 && last.endsWith("하루로 합쳤어요"), "한 날이 비면 하루로 합침", last);
+  await id("undo").click();
+  await settle();
+  check((await id("day-visible-2").count()) === 1, "합친 것도 되돌리면 다시 두 날", "");
 }
 
 await run.main(async () => {
