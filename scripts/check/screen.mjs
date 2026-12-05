@@ -8,7 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ExcelJS from "exceljs";
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
 import { SAMPLE_ORIGIN, SAMPLE_PARCELS, createRun, seconds, targetUrl } from "./common.mjs";
 
 const base = targetUrl();
@@ -300,6 +300,46 @@ const overlaps = (map) => map.evaluate((el) => {
   return pairs;
 });
 
+/** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
+async function makeDays(page) {
+  const id = (name) => page.getByTestId(name);
+  const legs = { delay: 0, calls: 0 };
+  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
+  const spot = (n) => (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
+  await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
+  await page.route("**/api/matrix", (r) => {
+    const { points } = r.request().postDataJSON();
+    const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
+    return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+  });
+  // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
+  await page.route("**/api/route-legs", async (r) => {
+    const { points } = r.request().postDataJSON();
+    legs.calls += 1;
+    if (legs.delay) await new Promise((resolve) => setTimeout(resolve, legs.delay));
+    return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
+  });
+  await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
+
+  await page.goto(`${base}/`);
+  await id("access-code").fill(run.accessCode);
+  await id("login-submit").click();
+  const count = 20;
+  await id("paste-input").fill(Array.from({ length: count }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
+  await id("paste-add").click();
+  await id("step-next").and(page.locator(":enabled")).click();
+  await id("select-all").click();
+  await id("origin-input").fill("확인용 지점 0");
+  await id("origin-find").click();
+  await id("origin-found").waitFor();
+  await id("route-submit").click();
+  await id("route-total").waitFor();
+  await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+  await id("day-visible-2").waitFor();
+  return legs;
+}
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -307,42 +347,8 @@ async function checkDays(browser, view, folder) {
   const page = await context.newPage();
   page.setDefaultTimeout(WAIT_MS);
   const id = (name) => page.getByTestId(name);
-  const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
-  // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
-  const spot = (n) => (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
   try {
-    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
-    await page.route("**/api/matrix", (r) => {
-      const { points } = r.request().postDataJSON();
-      const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
-      return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
-    });
-    // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
-    let legDelay = 0;
-    let legCalls = 0;
-    await page.route("**/api/route-legs", async (r) => {
-      const { points } = r.request().postDataJSON();
-      legCalls += 1;
-      if (legDelay) await new Promise((resolve) => setTimeout(resolve, legDelay));
-      return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
-    });
-    await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
-
-    await page.goto(`${base}/`);
-    await id("access-code").fill(run.accessCode);
-    await id("login-submit").click();
-    const count = 20;
-    await id("paste-input").fill(Array.from({ length: count }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
-    await id("paste-add").click();
-    await id("step-next").and(page.locator(":enabled")).click();
-    await id("select-all").click();
-    await id("origin-input").fill("확인용 지점 0");
-    await id("origin-find").click();
-    await id("origin-found").waitFor();
-    await id("route-submit").click();
-    await id("route-total").waitFor();
-    await page.getByRole("button", { name: "여러 날로 나누기" }).click();
-    await id("day-visible-2").waitFor();
+    const legs = await makeDays(page);
     const map = id("map-box");
     const settle = async () => {
       await page.waitForLoadState("networkidle");
@@ -401,7 +407,7 @@ async function checkDays(browser, view, folder) {
         const dots = new Map(images.filter((i) => !isLabel(i)).map((i) => [i.title, i.getBoundingClientRect()]));
         return images.filter(isLabel).filter((label) => {
           const dot = dots.get(label.title);
-          if (!dot) return false;
+          if (!dot || !dot.width) return false; // 지도 밖의 점은 크기가 없다
           const [x, y] = [dot.left + dot.width / 2, dot.top + dot.height / 2];
           if (x < box.left || x > box.right || y < box.top || y > box.bottom) return false; // 필지가 지도 밖이면 라벨도 밖이어도 된다
           const r = label.getBoundingClientRect();
@@ -411,11 +417,24 @@ async function checkDays(browser, view, folder) {
         }).length;
       }, button);
     };
+    await page.evaluate(() => window.scrollTo(0, 0));
+    /** 지도를 끌 때는 번호 라벨(끌면 교환한다)을 피해 빈 곳을 짚는다 */
+    const clearOfLabels = (p) => page.evaluate(([x, y]) => {
+      for (let step = 0; step < 40; step++) {
+        const at = [x + (step % 8) * 12 - 42, y + Math.floor(step / 8) * 14];
+        const onLabel = [...document.querySelectorAll('[data-testid="map-box"] img')].some((i) => {
+          const r = i.getBoundingClientRect();
+          return i.src.startsWith("data:image/svg+xml") && at[0] > r.left - 8 && at[0] < r.right + 8 && at[1] > r.top - 8 && at[1] < r.bottom + 8;
+        });
+        if (!onLabel) return { x: at[0], y: at[1] };
+      }
+      return { x, y };
+    }, [p.x, p.y]);
     let bad = 0;
     let worstPairs = 0;
     for (const [dx, dy] of [[0, -0.22], [0.22, 0], [-0.4, 0], [0, 0.4], [0.3, -0.25]]) {
       const area = await map.boundingBox();
-      const from = { x: area.x + area.width * (0.5 - dx / 2), y: area.y + area.height * (0.6 - dy / 2) };
+      const from = await clearOfLabels({ x: area.x + area.width * (0.5 - dx / 2), y: area.y + area.height * (0.6 - dy / 2) });
       await page.mouse.move(from.x, from.y);
       await page.mouse.down();
       await page.mouse.move(from.x + area.width * dx, from.y + area.height * dy, { steps: 10 });
@@ -430,7 +449,7 @@ async function checkDays(browser, view, folder) {
 
     // 길찾기를 기다리지 않고 계속 바꾼다: 확인 중에도 순서표에서 또 바꿀 수 있고, 엑셀 받기만 확인이 끝난 뒤에 된다
     await id("export-excel").and(page.locator(":enabled")).waitFor();
-    legDelay = 4000;
+    legs.delay = 4000;
     await id("tab-table").click();
     const order = () => id("route-row").locator("td:nth-child(3)").allInnerTexts();
     const start = await order();
@@ -439,10 +458,10 @@ async function checkDays(browser, view, folder) {
     await down(2).click();
     await id("table-checking-legs").waitFor();
     check(await id("export-excel").isDisabled(), "확인 중에는 엑셀 받기가 막힘");
-    const asked = legCalls;
+    const asked = legs.calls;
     await page.waitForFunction(() => document.querySelector('[data-testid="table-checking-legs"]'));
     await page.waitForTimeout(1200); // 0.5초를 지나 길찾기에 물은 뒤
-    const inFlight = legCalls - asked;
+    const inFlight = legs.calls - asked;
     check((await down(6).isEnabled()) && (await up(6).isEnabled()), "확인 중에도 순서 바꾸기 단추가 눌림");
     await down(6).click();
     const changed = await order();
@@ -451,22 +470,156 @@ async function checkDays(browser, view, folder) {
     const estimated = await id("route-row").filter({ hasText: /추정값|확인 중/ }).count();
     check(estimated === 0 && (await id("export-excel").isEnabled()), "확인이 끝나면 추정값 구간이 없고 엑셀 받기가 됨", `추정값 · 확인 중 ${estimated}줄`);
     // 아는 구간은 다시 묻지 않는다: 두 번 되돌려 처음 순서로
-    const before2 = legCalls;
+    const before2 = legs.calls;
     await up(7).click();
     await up(3).click();
     await page.waitForTimeout(1500);
-    check((await order()).join() === start.join() && legCalls === before2, "아는 순서로 돌아가면 다시 묻지 않음", `새 조회 ${legCalls - before2}번`);
+    check((await order()).join() === start.join() && legs.calls === before2, "아는 순서로 돌아가면 다시 묻지 않음", `새 조회 ${legs.calls - before2}번`);
     // 빠르게 연달아 바꾸면 마지막 순서만 묻는다
-    legDelay = 0;
-    const before3 = legCalls;
+    legs.delay = 0;
+    const before3 = legs.calls;
     await down(10).click();
     await down(11).click();
     await down(12).click();
     await page.waitForTimeout(1500);
-    check(legCalls - before3 > 0 && legCalls - before3 <= 3, "연달아 바꾸면 지나간 순서는 묻지 않음", `조회 ${legCalls - before3}번`);
+    check(legs.calls - before3 > 0 && legs.calls - before3 <= 3, "연달아 바꾸면 지나간 순서는 묻지 않음", `조회 ${legs.calls - before3}번`);
   } finally {
     await context.close();
   }
+}
+
+/** 지도에서 번호를 끌어 교환하기: PC는 마우스, 휴대폰은 손가락으로 꾹 눌러 */
+async function checkDrag(browser, view) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
+  // 카카오 지도는 접속 환경(UA)이 휴대폰이어야 손가락 입력으로 지도를 움직인다. 휴대폰 폭은 실제 휴대폰 환경을 흉내 낸다
+  const touch = !!view.mapHeight;
+  const size = { width: view.width, height: view.height };
+  const context = await browser.newContext({ ...(touch ? devices["Pixel 7"] : {}), viewport: size, locale: "ko-KR" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await makeDays(page);
+    await dragSteps({ page, context, check, touch });
+    check(errors.length === 0, "끌기 검사 중 화면 오류 없음", errors.join(" / "));
+  } finally {
+    await context.close();
+  }
+}
+
+async function dragSteps({ page, context, check, touch }) {
+  const id = (name) => page.getByTestId(name);
+  const map = id("map-box");
+  const settle = async () => {
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+  };
+  if (touch) await page.evaluate(() => window.scrollTo(0, 0));
+  await settle();
+  const cdp = touch ? await context.newCDPSession(page) : null;
+  const finger = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+  /** 지도의 번호 라벨(글 → 주소와 가운데 자리)과 출발지 자리 */
+  const read = () => map.evaluate((el) => {
+    const labels = {};
+    let origin = "";
+    for (const img of el.querySelectorAll("img")) {
+      if (!img.src.startsWith("data:image/svg+xml")) continue;
+      const svg = decodeURIComponent(img.src);
+      const r = img.getBoundingClientRect();
+      if (svg.includes("fill='#111827'")) origin = `${Math.round(r.left)},${Math.round(r.top)}`;
+      const text = svg.match(/>(\d-\d+)<\/text>/)?.[1];
+      if (text && r.width) labels[text] = { address: img.title, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    return { labels, origin };
+  });
+  async function drag(from, to, { hold = 600 } = {}) {
+    // 손가락은 집은 라벨을 44px 위에 띄우므로, 놓을 곳보다 그만큼 아래를 짚는다
+    const end = { x: to.x, y: to.y + (touch ? 44 : 0) };
+    const along = (i) => ({ x: from.x + ((end.x - from.x) * i) / 10, y: from.y + ((end.y - from.y) * i) / 10 });
+    if (touch) {
+      await finger("touchStart", from);
+      await page.waitForTimeout(hold);
+      for (let i = 1; i <= 10; i++) await finger("touchMove", along(i));
+      await finger("touchEnd");
+    } else {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 10; i++) await page.mouse.move(along(i).x, along(i).y);
+      await page.mouse.up();
+    }
+    await page.waitForTimeout(900);
+  }
+  const how = touch ? "꾹 눌러 끌어" : "끌어";
+  const swapped = (a, b, x, y) => a.labels[x]?.address === b.labels[y]?.address && a.labels[y]?.address === b.labels[x]?.address;
+  const same = (a, b) => Object.keys(a.labels).every((k) => a.labels[k].address === b.labels[k]?.address);
+
+  const start = await read();
+  await drag(start.labels["1-2"], start.labels["1-7"]);
+  const one = await read();
+  check(swapped(start, one, "1-2", "1-7") && Object.keys(start.labels).filter((k) => start.labels[k].address !== one.labels[k]?.address).length === 2, `번호를 ${how} 놓으면 두 필지만 맞바뀜`, "1-2 ↔ 1-7");
+  check(one.origin === start.origin, "끌어 교환해도 지도는 움직이지 않음", `출발지 ${start.origin} → ${one.origin}`);
+  await id("tab-table").click();
+  const rows = await id("route-row").locator("td:nth-child(3)").allInnerTexts();
+  check(rows[2].includes(one.labels["1-2"].address) && rows[7].includes(one.labels["1-7"].address), "순서표도 함께 바뀜", `2번 ${rows[2]} · 7번 ${rows[7]}`);
+  await id("tab-map").click();
+  await settle();
+
+  // 빈 곳: 모든 라벨에서 먼 자리를 고른다
+  const area = await map.boundingBox();
+  const now = await read();
+  const spots = [[0.08, 0.3], [0.9, 0.85], [0.9, 0.35], [0.08, 0.65], [0.5, 0.08]].map(([fx, fy]) => ({ x: area.x + area.width * fx, y: area.y + area.height * fy }));
+  const far = (p) => Math.min(...Object.values(now.labels).map((l) => Math.hypot(l.x - p.x, l.y - p.y)));
+  const empty = spots.reduce((best, p) => (far(p) > far(best) ? p : best));
+  await drag(now.labels["1-3"], empty);
+  const missed = await read();
+  check(far(empty) > 60 && same(now, missed) && missed.origin === now.origin, "빈 곳에 놓으면 아무것도 바뀌지 않음", `가장 가까운 라벨까지 ${Math.round(far(empty))}px`);
+
+  await drag(missed.labels["1-3"], missed.labels["2-1"]);
+  const across = await read();
+  const count = (r, day) => Object.keys(r.labels).filter((k) => k.startsWith(day)).length;
+  check(swapped(missed, across, "1-3", "2-1") && count(across, "1-") === 18 && count(across, "2-") === 2, "다른 날의 번호와도 교환하고 날마다 필지 수는 그대로", `1일차 ${count(across, "1-")} · 2일차 ${count(across, "2-")}`);
+
+  if (!touch) {
+    // 숫자가 뒤집히는 동안(0.36초) 다른 번호를 바로 집어도, 앞 교환의 뒷정리가 새 끌기를 풀지 않는다
+    const held = await read();
+    const [from, to, next] = [held.labels["1-8"], held.labels["1-9"], held.labels["1-11"]];
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await page.mouse.up();
+    await page.mouse.move(next.x, next.y);
+    await page.mouse.down();
+    await page.mouse.move(next.x + 30, next.y + 30, { steps: 3 });
+    await page.waitForTimeout(700);
+    const during = await read();
+    await page.mouse.move(next.x + 120, next.y + 90, { steps: 5 });
+    await page.waitForTimeout(300);
+    const dragged = await read();
+    await page.mouse.move(next.x, next.y, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    check(!during.labels["1-11"] && dragged.origin === held.origin, "뒤집히는 동안 바로 다시 끌어도 끌기가 풀리지 않음", `집은 번호 ${during.labels["1-11"] ? "다시 나타남" : "숨은 채"} · 출발지 ${held.origin} → ${dragged.origin}`);
+  }
+
+  // 짧게 누르기만 하면 결과는 그대로다
+  const still = await read();
+  const tap = still.labels["1-5"];
+  if (touch) await page.touchscreen.tap(tap.x, tap.y);
+  else await page.mouse.click(tap.x, tap.y);
+  await page.waitForTimeout(700);
+  check((await id("route-total").count()) === 1 && same(still, await read()), "번호를 짧게 눌러도 결과는 그대로");
+
+  if (touch) {
+    // 꾹 누르기 전에 움직이면 지도가 움직인다
+    const before = await read();
+    await drag(before.labels["1-5"], { x: before.labels["1-5"].x - 40, y: before.labels["1-5"].y - 44 }, { hold: 0 });
+    await settle();
+    const after = await read();
+    const kept = Object.keys(after.labels).every((k) => !before.labels[k] || before.labels[k].address === after.labels[k].address);
+    check(after.origin !== before.origin && kept, "번호 위에서 바로 움직이면 지도가 움직이고 순서는 그대로", `출발지 ${before.origin} → ${after.origin}`);
+  }
+  check((await id("drag-layer").evaluate((el) => el.childElementCount)) === 0, "끌고 난 뒤 겹친 그림이 남지 않음");
 }
 
 await run.main(async () => {
@@ -478,6 +631,7 @@ await run.main(async () => {
       // 한 크기에서 멈춰도 다른 크기는 확인한다
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
+      await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
     }
   } finally {
     await browser.close();

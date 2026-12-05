@@ -2,7 +2,7 @@
 // 길찾기 결과를 순서 번호가 아니라 "어느 필지 → 어느 필지" 쌍으로 기억한다. 결과가 늦게 와도 그 쌍이 지금 순서에 있으면 넣고, 없으면 기억만 한다.
 // 기억은 결과 하나(계산 번호)가 사는 동안만 화면 상태에 둔다.
 
-import { legPoints, moveInOrder, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, withLegs, type LegActual, type RoutePlan } from "./route";
+import { legPoints, moveInOrder, priceLeg, reorderPlan, roadEndsFromPaths, splitPlanByDay, swapAcrossDays, swapInOrder, withLegs, type DayPlan, type LegActual, type RoutePlan } from "./route";
 import type { Coord, Leg, Parcel, RouteSettings } from "./types";
 
 export type LegMemory = {
@@ -73,14 +73,40 @@ function retry(memory: LegMemory, legs: readonly Leg[]): LegMemory {
   return { ...memory, failed };
 }
 
+/** 바꾼 계획들(일차 번호별. 나누지 않았으면 0)을 결과에 넣고, 새 구간을 확인 중으로 둔다 */
+function replacePlans<T extends CheckingResult>(result: T, changed: ReadonlyMap<number, DayPlan>): T {
+  const plans = plansOf(result);
+  // 새 구간이 없어도 순서가 바뀐 계획은 넣는다
+  if ([...changed].every(([day, next]) => next.plan === plans[day])) return result;
+  const fresh = [...changed.values()].flatMap((d) => d.freshLegIndexes.map((i) => d.plan.legs[i]));
+  const memory = retry(result.memory, fresh);
+  const put = (plan: RoutePlan, day: number) => {
+    const next = changed.get(day);
+    return next ? fill(result.settings, next.plan, memory) : plan;
+  };
+  return result.days ? { ...result, memory, days: result.days.map(put) } : { ...result, memory, plan: put(result.plan, 0) };
+}
+
 /** 보고 있는 계획(나눴으면 그 일차)에서 from번째 필지를 to번째 자리로 옮긴다. 바뀌는 것이 없으면 그대로 돌려준다 */
 export function reorderResult<T extends CheckingResult>(result: T, from: number, to: number): T {
-  const view = result.days ? result.days[result.dayIndex] : result.plan;
-  const next = reorderPlan(result.settings, view, result.parcels, moveInOrder(view.orderIds, from, to));
-  if (next.freshLegIndexes.length === 0) return result;
-  const memory = retry(result.memory, next.freshLegIndexes.map((i) => next.plan.legs[i]));
-  const plan = fill(result.settings, next.plan, memory);
-  return result.days ? { ...result, memory, days: result.days.map((d, i) => (i === result.dayIndex ? plan : d)) } : { ...result, memory, plan };
+  const day = result.days ? result.dayIndex : 0;
+  const view = plansOf(result)[day];
+  return replacePlans(result, new Map([[day, reorderPlan(result.settings, view, result.parcels, moveInOrder(view.orderIds, from, to))]]));
+}
+
+/** 두 필지의 자리를 맞바꾼다. 같은 날이면 그 안에서, 다른 날이면 두 날 사이에서. 바뀌는 것이 없으면 그대로 돌려준다 */
+export function swapResult<T extends CheckingResult>(result: T, a: string, b: string): T {
+  const plans = plansOf(result);
+  const dayOf = (id: string) => plans.findIndex((p) => p.orderIds.includes(id));
+  const [first, second] = [dayOf(a), dayOf(b)];
+  if (a === b || first < 0 || second < 0) return result;
+  if (first === second) {
+    const { orderIds } = plans[first];
+    const order = swapInOrder(orderIds, orderIds.indexOf(a), orderIds.indexOf(b));
+    return replacePlans(result, new Map([[first, reorderPlan(result.settings, plans[first], result.parcels, order)]]));
+  }
+  const swapped = swapAcrossDays(result.settings, result.parcels, { plan: plans[first], id: a }, { plan: plans[second], id: b });
+  return swapped ? replacePlans(result, new Map([[first, swapped[0]], [second, swapped[1]]])) : result;
 }
 
 /** 하루 18곳씩 나눈다. 하루짜리면 그대로 돌려준다 */
