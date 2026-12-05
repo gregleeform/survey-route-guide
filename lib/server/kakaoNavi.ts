@@ -10,6 +10,7 @@
 
 import { straightDistanceKm } from "@/lib/core/distance";
 import { buildFallbackMatrix } from "@/lib/core/fallback";
+import { thinPath } from "@/lib/core/mapDrawing";
 import { distanceMeters, PROBE_RINGS_M, probeRing } from "@/lib/core/roadEnd";
 import type { Coord } from "@/lib/core/types";
 import { KakaoAuthError } from "./kakao";
@@ -312,8 +313,8 @@ export const ROAD_END_SEARCH_CONCURRENCY = 3;
 export const NO_ROAD_CODE = 103;
 
 export type RouteEnd =
-  /** 길찾기 성공: 시간·거리와, 경로가 실제로 끝나는 도로 위 지점 */
-  | { ok: true; minutes: number; km: number; end: Coord }
+  /** 길찾기 성공: 시간·거리, 경로가 실제로 끝나는 도로 위 지점(end), 도로를 따라가는 경로 좌표(path) */
+  | { ok: true; minutes: number; km: number; end: Coord; path: Coord[] }
   | { ok: false; code: number | null };
 
 type FullRoute = {
@@ -322,22 +323,24 @@ type FullRoute = {
   sections?: { roads?: { vertexes?: number[] }[] }[];
 };
 
-/** 경로 전체 응답의 마지막 좌표 = 차로 갈 수 있는 도로 끝 */
-function lastVertex(route: FullRoute): Coord | null {
-  const sections = route.sections ?? [];
-  for (let s = sections.length - 1; s >= 0; s--) {
-    const roads = sections[s].roads ?? [];
-    for (let r = roads.length - 1; r >= 0; r--) {
-      const v = roads[r].vertexes;
-      if (v && v.length >= 2 && Number.isFinite(v[v.length - 1]) && Number.isFinite(v[v.length - 2])) {
-        return { lng: v[v.length - 2], lat: v[v.length - 1] };
+/** 경로 전체 응답의 좌표를 순서대로 이은 목록. 마지막 점이 차로 갈 수 있는 도로 끝이다. 도로가 이어지는 곳의 같은 점은 하나로 친다. */
+function routePath(route: FullRoute): Coord[] {
+  const path: Coord[] = [];
+  for (const section of route.sections ?? []) {
+    for (const road of section.roads ?? []) {
+      const v = road.vertexes ?? [];
+      for (let i = 0; i + 1 < v.length; i += 2) {
+        const [lng, lat] = [v[i], v[i + 1]];
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) continue;
+        const last = path.at(-1);
+        if (last?.lng !== lng || last.lat !== lat) path.push({ lat, lng });
       }
     }
   }
-  return null;
+  return path;
 }
 
-/** 두 지점 사이의 자차 길찾기(경로 전체)로 시간·거리와 도로 끝 좌표를 가져온다. */
+/** 두 지점 사이의 자차 길찾기(경로 전체)로 시간·거리, 경로 좌표, 도로 끝 좌표를 가져온다. */
 export async function fetchRouteEnd(
   from: Coord,
   to: Coord,
@@ -367,9 +370,10 @@ export async function fetchRouteEnd(
   }
   const duration = route?.summary?.duration;
   const distance = route?.summary?.distance;
-  const end = route ? lastVertex(route) : null;
+  const path = route ? routePath(route) : [];
+  const end = path.at(-1);
   if (route?.result_code === 0 && Number.isFinite(duration) && Number.isFinite(distance) && end) {
-    return { ok: true, minutes: round2((duration as number) / 60), km: round2((distance as number) / 1000), end };
+    return { ok: true, minutes: round2((duration as number) / 60), km: round2((distance as number) / 1000), end, path };
   }
   return { ok: false, code: typeof route?.result_code === "number" ? route.result_code : null };
 }
@@ -447,12 +451,12 @@ export async function buildCarMatrixWithRoadEnds(
 }
 
 export type CarLegResult =
-  /** endGapMeters: 구간의 도착점(필지)과 길찾기가 실제로 끝나는 도로 끝 사이의 거리(미터) */
-  | { ok: true; minutes: number; km: number; endGapMeters: number }
+  /** endGapMeters: 구간의 도착점(필지)과 길찾기가 실제로 끝나는 도로 끝 사이의 거리(미터). path: 지도에 그릴 도로 좌표(솎은 것) */
+  | { ok: true; minutes: number; km: number; endGapMeters: number; path: Coord[] }
   | { ok: false; status: number | null };
 
 /**
- * 지점 목록을 순서대로 이은 구간들(points[i] → points[i+1])의 자차 시간·거리와, 도착점의 도로 끝까지 거리를 구한다.
+ * 지점 목록을 순서대로 이은 구간들(points[i] → points[i+1])의 자차 시간·거리, 도착점의 도로 끝까지 거리, 경로 좌표를 구한다.
  * 결과는 구간 순서와 같다. 시간 예산이 지나면 남은 구간은 조회하지 않는다.
  * 인증 문제(키·서비스 설정)는 KakaoAuthError로 던진다.
  */
@@ -469,7 +473,7 @@ export async function fetchCarLegs(
     if (now() >= deadline) return;
     const r = await fetchRouteEnd(points[i], points[i + 1], restKey, fetchImpl);
     results[i] = r.ok
-      ? { ok: true, minutes: r.minutes, km: r.km, endGapMeters: Math.round(distanceMeters(points[i + 1], r.end)) }
+      ? { ok: true, minutes: r.minutes, km: r.km, endGapMeters: Math.round(distanceMeters(points[i + 1], r.end)), path: thinPath(r.path) }
       : { ok: false, status: r.code };
   });
   return results;

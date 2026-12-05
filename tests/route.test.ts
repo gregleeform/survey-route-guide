@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDuration, legPoints, parseClock, planRoute, repricePlan, roadEndOverrides, routeDrawing, routePoints, type Timetable } from "@/lib/core/route";
+import { formatClock, formatDuration, legPoints, parseClock, planRoute, repricePlan, roadEndOverrides, routePoints, type Timetable } from "@/lib/core/route";
 import { buildFallbackMatrix, DETOUR_FACTOR, SPEED_KMH, TRANSIT_OVERHEAD_MINUTES } from "@/lib/core/fallback";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -377,52 +377,6 @@ describe("자차 — 도로에서 먼 필지 (도로 끝에서 도보 이동 필
     const at = plan.orderIds.indexOf("p-2") + 1;
     expect(pts[at]).toEqual(end);
     expect(pts[0]).toEqual(ORIGIN);
-  });
-});
-
-describe("routeDrawing — 지도에 그릴 경로", () => {
-  const four = [parcel(1, 0.01), parcel(2, 0.02), parcel(3, 0.03), parcel(4, 0.04)];
-
-  it("방문 순번은 1부터 순서대로 필지에 붙는다", () => {
-    const s = settings({ endMode: "lastParcel" });
-    const plan = planRoute(s, four);
-    const d = routeDrawing(s, plan, four);
-    expect(Object.keys(d.order).sort()).toEqual(["p-1", "p-2", "p-3", "p-4"]);
-    plan.orderIds.forEach((id, i) => expect(d.order[id]).toBe(i + 1));
-  });
-
-  it("선은 구간마다 하나이고, 앞 선의 끝이 다음 선의 시작이다 (출발지에서 시작)", () => {
-    const s = settings({ endMode: "lastParcel" });
-    const d = routeDrawing(s, planRoute(s, four), four);
-    expect(d.segments).toHaveLength(4);
-    expect(d.segments[0].from).toEqual(ORIGIN);
-    for (let i = 1; i < d.segments.length; i++) expect(d.segments[i].from).toEqual(d.segments[i - 1].to);
-  });
-
-  it("출발지로 돌아오기: 마지막 선이 출발지로 돌아온다", () => {
-    const s = settings({ endMode: "return" });
-    const d = routeDrawing(s, planRoute(s, four), four);
-    expect(d.segments).toHaveLength(5);
-    expect(d.segments.at(-1)?.to).toEqual(ORIGIN);
-  });
-
-  it("추정값 구간만 estimated로 표시된다 (점선 대상)", () => {
-    const s = settings({ mode: "walk", endMode: "lastParcel" });
-    const plan = planRoute(s, four);
-    const next = repricePlan(s, plan, [{ ok: true, minutes: 5, km: 1 }, { ok: false }, { ok: true, minutes: 5, km: 1 }, { ok: false }]);
-    expect(routeDrawing(s, next, four).segments.map((x) => x.estimated)).toEqual([false, true, false, true]);
-  });
-
-  it("모든 지점(경로가 지나는 곳)이 points에 담긴다", () => {
-    const s = settings({ endMode: "return" });
-    const d = routeDrawing(s, planRoute(s, four), four);
-    expect(d.points).toHaveLength(6); // 출발지, 필지 4개, 다시 출발지
-  });
-
-  it("필지가 없으면 그릴 것이 없다", () => {
-    const s = settings();
-    const d = routeDrawing(s, planRoute(s, []), []);
-    expect(d).toEqual({ segments: [], order: {}, points: [] });
   });
 });
 

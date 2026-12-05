@@ -43,7 +43,7 @@ async function runScript(scenario: Scenario) {
         return send(200, { minutes: grid(() => 5), km: grid(() => 1), estimated: grid((i, j) => i === from && j === to), roadEnds: scenario.roadEnds ?? [], noRoad: [] });
       }
       legPoints = body.points;
-      return send(200, { legs: body.points.slice(1).map(() => ({ ok: true, minutes: 5, km: 1, endGapMeters: 10 })) });
+      return send(200, { legs: body.points.slice(1).map((to: object, i: number) => ({ ok: true, minutes: 5, km: 1, endGapMeters: 10, path: [body.points[i], to] })) });
     });
   });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));

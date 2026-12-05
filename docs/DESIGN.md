@@ -290,9 +290,9 @@
 ⑥ 순서 계산 엔진 (브라우저에서 실행, 1~2초 이내)
   │
   │ ⑦ 확정된 순서의 구간 값 요청 ─▶ /api/route-legs ──────────▶ 카카오모빌리티(자차) / 카카오 도보·대중교통
-  │ ◀──────── 구간별 거리·시간·환승·노선·도로 끝 거리 ┘
+  │ ◀──────── 구간별 거리·시간·환승·노선·도로 끝 거리·도로 좌표(자차) ┘
   ▼
-⑧ 지도 선(지점끼리 직선) + 순서표  ──▶ ⑨ 엑셀 내려받기 (브라우저에서 파일 생성)
+⑧ 지도 선(자차는 도로를 따라) + 순서표 ──▶ ⑨ 엑셀 내려받기 (브라우저에서 파일 생성)
                          ──▶ (nice) 묶음은 브라우저 저장소에 주소+좌표만
 ```
 
@@ -306,8 +306,8 @@
 | ④ 고르기 | 브라우저 | 필지 목록 | 수동 좌표 입력, 최대 30개 선택 | 동선 대상 필지 |
 | ⑤ 시간표 | 서버 → 외부 (자차) / 브라우저 (도보·대중교통) | 출발지+필지 좌표 | 구간 시간표 생성 (8.3) | N×N 시간·거리 + 구간별 "추정" 여부 (자차는 도로 끝 정보 포함) |
 | ⑥ 순서 계산 | 브라우저 | 시간표, 끝내는 곳, 조사 시간 | 최단 순서 탐색 (8.4) | 방문 순서 |
-| ⑦ 구간 값 | 서버 → 외부 | 확정 순서의 구간들 | 구간마다 길찾기 조회 | 거리·시간·환승·노선·배지 (경로 좌표는 돌려주지 않음) |
-| ⑧ 보여 주기 | 브라우저 | 결과 | 지도 그리기, 표 만들기 | 화면 |
+| ⑦ 구간 값 | 서버 → 외부 | 확정 순서의 구간들 | 구간마다 길찾기 조회 | 거리·시간·환승·노선·배지, 자차는 지도에 그릴 도로 좌표(8.7) |
+| ⑧ 보여 주기 | 브라우저 | 결과 | 지도 그리기(8.7), 표 만들기 | 화면 |
 | ⑨ 내려받기 | 브라우저 | 결과(+조사 기록) | 엑셀 파일 생성. 열: 순번, 지번 주소, 다음 필지까지 거리(km), 시간(분), 환승 횟수, 표시(추정값·도보 구간·도로 끝에서 도보 이동 필요), (nice 1) 조사 완료·이용 현황·메모. 표와 같은 "0 출발지" 줄과 총 소요 시간 요약을 포함 | .xlsx 파일 |
 
 ### 8.3 구간 시간표를 빠르게 만드는 방법 (속도 목표의 핵심)
@@ -327,6 +327,7 @@
 - 차량 접근이 어려운 필지(자차에만 적용, `lib/server/kakaoNavi.ts`·`lib/core/roadEnd.ts`):
   - ⑤에서 출발지 → 필지가 결과 코드 103(도착 지점 주변 도로 없음)이면, 필지 둘레를 300·700·1500·3000m 고리로 살펴 길찾기가 되는 가장 가까운 도로 지점을 찾고(최대 6필지), 그 지점으로 옮겨 시간표를 다시 계산한다.
   - ⑦에서 경로가 끝난 도로 지점과 필지의 거리가 100m를 넘으면 "도로 끝에서 도보 이동 필요" 표시.
+  - 순서를 바꾸거나 여러 날로 나눈 뒤 새 구간을 조회할 때, 걸어 들어가야 하는 필지는 바꾸기 전 계획의 경로 마지막 점(도로 끝)으로 묻는다(`roadEndsFromPaths`). 필지 좌표로 물으면 도로가 없는 필지는 길찾기가 실패한다.
   - 도로 지점을 못 찾은 필지는 직선거리 추정값으로 채우고 "추정값"과 "도로 끝에서 도보 이동 필요"를 함께 표시한다.
   - 주소의 "산" 번지 표기만으로 판정하는 규칙과 섬 판정은 하지 않는다 (3.2, 후속 과제).
 
@@ -404,7 +405,7 @@ type Leg = {
   walkFallback: boolean;             // "도보 구간"
   roadEndWalk: boolean;              // "도로 끝에서 도보 이동 필요"
   roadEndMeters?: number;            // 도로 끝에서 필지까지(m)
-  path?: { lat: number; lng: number }[];  // 지도 경로선 — 자리만 있고 아직 채우지 않는다 (KEYPLAN 04-1)
+  path?: { lat: number; lng: number }[];  // 자차: 길찾기가 준 도로 좌표(솎은 것, 8.7). 추정값 구간 · 도보 · 대중교통에는 없다
 };
 
 // (nice 1) 조사 기록 — 화면 상태에만, 서버 저장 없음
@@ -413,6 +414,19 @@ type SurveyRecord = { parcelId: string; done: boolean; usage: string; memo: stri
 // (nice 2) 필지 묶음 — 브라우저 저장소에 주소+좌표만
 type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; lat: number; lng: number }[] };
 ```
+
+### 8.7 지도 그리기
+
+- **경계:** 무엇을 어떤 선으로 그릴지는 `lib/core/mapDrawing.ts`의 순수 함수가 위경도만 주고받으며 정한다. `components/map/KakaoMap.tsx`는 그 결과를 카카오 지도에 그리기만 한다. 지도를 바꿔도 그리는 부분만 바꾸면 되게 한다.
+- **선 조각:**
+
+| 종류 | 언제 | 모양 |
+|---|---|---|
+| 길찾기 구간 | 추정값이 아닌 구간. 도로 좌표(`path`)가 있으면 도로를 따라가고, 없으면(도보 · 대중교통, 조회 실패) 지점끼리 직선 | 흰 테두리를 두른 실선 |
+| 추정값 구간 | 직선거리로 추정한 구간 | 긴 점선 직선 |
+| 걸어서 | 도로 끝에서 걸어야 하는 필지: 도착 구간의 경로 마지막 점 → 필지 | 점선. 경로 좌표가 없으면 그리지 않는다 |
+
+- **도로 좌표 솎기:** 서버가 응답 전에 소수 6자리(약 0.1m)로 줄이고, 선 모양이 2m 넘게 달라지지 않는 점을 버린다(`thinPath`). 부산 시내 23구간(129km)에서 잰 응답: 그대로 131KB(gzip 37KB) → 46KB(gzip 9KB). 길찾기 호출은 늘지 않는다.
 
 ## 9. 서버 API (Route Handler)
 
@@ -424,7 +438,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 | POST | `/api/auth/logout` | 통과 쿠키 삭제 | – | 200 |
 | POST | `/api/geocode` | 주소 → 좌표 | `{ addresses: string[] }` | `{ results: [{ address, status: "found"|"notFound"|"error", coord? }] }` (notFound=못 찾음→확인 필요, error=일시 실패) |
 | POST | `/api/matrix` | 구간 시간표 만들기 (자차만) | `{ points, mode: "car" }` (지점 2~31개, 0번이 출발지) | `{ minutes[][], km[][], estimated[][], roadEnds, noRoad }` (roadEnds = 도로 끝으로 옮긴 필지 `{ index, lat, lng, meters }`, noRoad = 도로를 못 찾은 필지 번호) |
-| POST | `/api/route-legs` | 확정 순서의 구간별 값 | `{ points, mode }` (mode: `car`·`walk`·`transit`, 구간 i = points[i] → points[i+1]) | `{ legs: [{ ok, minutes, km, transfers?, lines?, rides?, walk?, endGapMeters? }] }` (walk = 도보 구간, endGapMeters = 자차 도로 끝까지 거리) |
+| POST | `/api/route-legs` | 확정 순서의 구간별 값 | `{ points, mode }` (mode: `car`·`walk`·`transit`, 구간 i = points[i] → points[i+1]) | `{ legs: [{ ok, minutes, km, transfers?, lines?, rides?, walk?, endGapMeters?, path? }] }` (walk = 도보 구간, endGapMeters = 자차 도로 끝까지 거리, path = 자차 도로 좌표 `{ lat, lng }[]`) |
 | POST | `/api/weather` (nice) | 날씨 (좌표가 주소창에 남지 않게 POST) | `{ lat, lng }` | `{ forecasts: [{ date, … }] }` — 오늘부터 며칠 치, 조사 날짜는 브라우저에서 고른다 |
 
 **오류 응답 모양 (공통):** `{ "error": { "code": "INVALID_INPUT", "message": "사용자에게 보여 줄 한국어 문장" } }`
@@ -501,6 +515,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   │   ├── tsp.ts                   # 순서 계산 엔진
 │   │   ├── route.ts                 # 동선 만들기·다시 계산·순서 바꾸기·여러 날 나누기
 │   │   ├── roadEnd.ts               # 도로 끝 판정
+│   │   ├── mapDrawing.ts            # 지도에 그릴 선 조각 · 경로 솎기 (8.7)
 │   │   ├── steps.ts                 # 화면 상태 → 단계
 │   │   ├── summary.ts               # 결과 요약 · 확인할 것
 │   │   └── address.ts, parcels.ts, excelRules.ts, pasteText.ts, selection.ts, settings.ts,

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
-import type { RouteDrawing } from "@/lib/core/route";
+import type { DrawnLine, RouteDrawing } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
 
 // 카카오 지도 SDK의 필요한 부분만 최소로 선언 (전체 타입 패키지는 쓰지 않음)
@@ -34,6 +34,7 @@ type KakaoMapsApi = {
     strokeColor: string;
     strokeOpacity: number;
     strokeStyle: string;
+    zIndex?: number;
   }) => KakaoPolyline;
   event: {
     addListener: (target: unknown, type: string, handler: KakaoClickHandler | (() => void)) => void;
@@ -98,11 +99,21 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
   map.setBounds(bounds, top, side, side, side);
 }
 
+/** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 모든 테두리 위에 색선), 추정값은 긴 점선, 걷는 길은 점선 */
+function lineStyles(kind: DrawnLine["kind"], color: string) {
+  if (kind === "estimated") return [{ strokeWeight: 5, strokeColor: color, strokeOpacity: 0.6, strokeStyle: "shortdash", zIndex: 2 }];
+  if (kind === "walk") return [{ strokeWeight: 4, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "shortdot", zIndex: 3 }];
+  return [
+    { strokeWeight: 9, strokeColor: "#ffffff", strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 1 },
+    { strokeWeight: 5, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 2 },
+  ];
+}
+
 /** 경로선과 번호 마커 색: 이동 수단마다 다르게 */
 export const ROUTE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#ea580c" } as const;
 
 // Design Ref: §7.3 지도 — 위치를 찾은 필지를 마커로 표시한다. 마커를 누르면 선택·해제, 찍기 모드에서는 지도 클릭 위치를 알려 준다.
-// 동선 결과가 있으면 방문 순서대로 번호 마커와 경로선(실제 길찾기 구간은 실선, 추정값 구간은 점선)을 그린다.
+// 동선 결과가 있으면 방문 순서대로 번호 마커와 경로선(lib/core/mapDrawing의 선 조각)을 그린다.
 export default function KakaoMap({
   parcels,
   origin,
@@ -255,15 +266,12 @@ export default function KakaoMap({
     if (!route || route.segments.length === 0) return;
 
     for (const seg of route.segments) {
-      const line = new kakao.maps.Polyline({
-        path: [new kakao.maps.LatLng(seg.from.lat, seg.from.lng), new kakao.maps.LatLng(seg.to.lat, seg.to.lng)],
-        strokeWeight: 5,
-        strokeColor: routeColor,
-        strokeOpacity: seg.estimated ? 0.6 : 0.9,
-        strokeStyle: seg.estimated ? "shortdash" : "solid",
-      });
-      line.setMap(map);
-      linesRef.current.push(line);
+      const path = seg.points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
+      for (const style of lineStyles(seg.kind, routeColor)) {
+        const line = new kakao.maps.Polyline({ path, ...style });
+        line.setMap(map);
+        linesRef.current.push(line);
+      }
     }
 
     fitTo(map, route.points);
