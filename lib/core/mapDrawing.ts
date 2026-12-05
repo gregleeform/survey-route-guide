@@ -121,7 +121,7 @@ export type DaysDrawing = {
   hiddenIds: string[];
   /** 지도를 맞출 범위 */
   points: Coord[];
-  /** 지도를 맞출 범위가 같은지 가리는 값. 이 값이 바뀔 때만 지도를 다시 맞춘다 */
+  /** 지도에 보이는 필지와 출발지를 가리는 값. 이 값이 바뀔 때만 지도를 다시 맞춘다 */
   fitKey: string;
 };
 
@@ -149,8 +149,9 @@ export function daysDrawing(
   const labels: DaysDrawing["labels"] = {};
   shown.forEach((d) => d.plan.orderIds.forEach((id, i) => (labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color })));
   const points = shown.length > 0 ? shown.flatMap((d) => d.drawing.points) : [settings.origin.coord];
-  const range = (values: number[]) => `${Math.min(...values).toFixed(4)}~${Math.max(...values).toFixed(4)}`;
-  const fitKey = points.length > 0 ? `${range(points.map((p) => p.lat))},${range(points.map((p) => p.lng))}` : "";
+  // 보이는 필지와 출발지가 같으면 같은 값: 순서를 바꿔 경로 모양이 달라져도 보던 위치를 지킨다
+  const { lat, lng } = settings.origin.coord;
+  const fitKey = `${lat},${lng}:${shown.flatMap((d) => d.plan.orderIds).sort().join()}`;
   return { lines, labels, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
 }
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Script from "next/script";
+import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
 import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
@@ -12,6 +13,7 @@ type KakaoLatLng = unknown;
 type KakaoMapInstance = {
   setBounds: (bounds: unknown, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number) => void;
   relayout: () => void;
+  setDraggable: (draggable: boolean) => void;
   setCenter: (latlng: KakaoLatLng) => void;
   setLevel: (level: number) => void;
   setMapTypeId: (id: unknown) => void;
@@ -113,6 +115,7 @@ export default function KakaoMap({
   onToggle,
   picking,
   onPick,
+  onSwap,
 }: {
   parcels: Parcel[];
   /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
@@ -127,6 +130,8 @@ export default function KakaoMap({
   /** true이면 지도를 클릭한 위치를 onPick으로 알려 준다 ("확인 필요" 필지의 위치 직접 찍기) */
   picking: boolean;
   onPick: (coord: Coord) => void;
+  /** 번호 라벨을 끌어 다른 라벨에 놓았을 때 (두 필지의 순서를 맞바꾼다) */
+  onSwap: (a: string, b: string) => void;
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -140,6 +145,12 @@ export default function KakaoMap({
   /** 라벨과 실제 위치를 잇는 선 · 점 */
   const leadersRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>([]);
   const imagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
+  /** 지금 지도에 놓인 번호 라벨의 자리 (끌어 교환의 판정에 쓴다) */
+  const placedRef = useRef<PlacedLabel[]>([]);
+  const dragLayerRef = useRef<HTMLDivElement>(null);
+  /** 집었거나 뒤집히는 중이라 숨겨 둘 라벨 */
+  const hiddenRef = useRef<Set<string>>(new Set());
+  const routeRef = useRef(route);
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [view, setView] = useState<View | null>(null);
@@ -161,7 +172,25 @@ export default function KakaoMap({
   useEffect(() => {
     onPickRef.current = onPick;
     onToggleRef.current = onToggle;
-  }, [onPick, onToggle]);
+    routeRef.current = route;
+  }, [onPick, onToggle, route]);
+
+  // 번호 라벨 끌어 교환하기 (결과가 있고 위치를 찍는 중이 아닐 때)
+  useLabelDrag({
+    boxRef: ref,
+    layerRef: dragLayerRef,
+    labelsRef: placedRef,
+    enabled: mapReady && !!route && !picking,
+    onDragState: (id, hide) => {
+      const map = mapRef.current;
+      if (!map) return;
+      map.setDraggable(!id);
+      const next = new Set(hide);
+      new Set([...hiddenRef.current, ...next]).forEach((p) => markersRef.current.get(p)?.setMap(next.has(p) || routeRef.current?.hiddenIds.includes(p) ? null : map));
+      hiddenRef.current = next;
+    },
+    onSwap,
+  });
 
   // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
   useEffect(() => {
@@ -220,7 +249,8 @@ export default function KakaoMap({
     for (const p of located) {
       const marker = new kakao.maps.Marker({ position: new kakao.maps.LatLng(p.coord!.lat, p.coord!.lng), title: p.address });
       marker.setMap(map);
-      kakao.maps.event.addListener(marker, "click", () => onToggleRef.current(p.id));
+      // 결과의 번호 라벨은 눌러도 선택을 바꾸지 않는다 (끌어 교환하다가 결과가 사라지지 않게)
+      kakao.maps.event.addListener(marker, "click", () => !routeRef.current?.labels[p.id] && onToggleRef.current(p.id));
       markersRef.current.set(p.id, marker);
     }
     setMarkerVersion((v) => v + 1);
@@ -320,6 +350,16 @@ export default function KakaoMap({
         return [item.id, { point: item.point, at: { lat: at.getLat(), lng: at.getLng() } }] as const;
       }),
     );
+    placedRef.current = boxes.map((b) => ({
+      id: b.id,
+      point: { x: b.x, y: b.y },
+      center: centers.get(b.id)!,
+      width: b.width,
+      height: b.height,
+      text: route!.labels[b.id].text,
+      color: route!.labels[b.id].color,
+      scale: size,
+    }));
     const coords = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
     const addresses = new Map(parcels.map((p) => [p.id, p.address]));
 
@@ -335,7 +375,7 @@ export default function KakaoMap({
             : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
       );
       marker.setZIndex(label ? 10 : 0);
-      marker.setMap(hidden.has(id) ? null : map);
+      marker.setMap(hidden.has(id) || hiddenRef.current.has(id) ? null : map);
       if (!label || !spot) return;
       const path = [latLng(spot.point), latLng(spot.at)];
       for (const [strokeWeight, strokeColor, zIndex] of [[4, "#ffffff", 100], [2, label.color, 101]] as const) {
@@ -411,7 +451,8 @@ export default function KakaoMap({
         <div data-testid="map-error" role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-700">{error}</div>
       ) : (
         <div className="relative h-full w-full">
-          <div ref={ref} data-testid="map-box" className="h-full w-full" aria-label="지도" />
+          <div ref={ref} data-testid="map-box" className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
+          <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
             {([false, true] as const).map((isSky) => (
               <button

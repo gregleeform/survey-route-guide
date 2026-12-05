@@ -17,7 +17,7 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, type LegMemory, type LegRequest } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, pendingLegCount, pendingRequests, reorderResult, splitResult, swapResult, type LegMemory, type LegRequest } from "@/lib/core/legMemory";
 import { daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
@@ -334,6 +334,12 @@ export default function Workspace() {
   function handleMove(from: number, to: number) {
     if (routing) return;
     setResult((current) => (current ? reorderResult(current, from, to) : current));
+  }
+
+  // 지도에서 번호를 끌어 다른 번호에 놓으면 두 필지의 순서를 맞바꾼다 (다른 날 사이에서도)
+  function handleSwap(a: string, b: string) {
+    if (routing) return;
+    setResult((current) => (current ? swapResult(current, a, b) : current));
   }
 
   // 필지가 많을 때 하루 18곳씩 나눈다. 끊는 자리에서 새로 생긴 구간만 확인한다.
@@ -750,6 +756,7 @@ export default function Workspace() {
                 onToggle={handleToggle}
                 picking={!!pickingId}
                 onPick={handleMapPick}
+                onSwap={handleSwap}
               />
             </div>
             {pickingId && (

@@ -320,6 +320,31 @@ export function reorderPlan(
   return planFromOrder(settings, plan, parcels, newOrderIds, true);
 }
 
+/** 두 자리의 필지만 맞바꾼다 (0부터). 범위를 벗어나면 그대로 돌려준다. */
+export function swapInOrder(orderIds: readonly string[], a: number, b: number): string[] {
+  const next = [...orderIds];
+  if (a < 0 || a >= next.length || b < 0 || b >= next.length) return next;
+  [next[a], next[b]] = [next[b], next[a]];
+  return next;
+}
+
+/**
+ * 두 날 사이에서 필지 하나씩을 맞바꾼다. 두 날의 필지 수는 그대로다.
+ * 아는 구간과 도로 끝 표시는 두 날의 계획 모두에서 이어받는다. 필지가 그날에 없으면 null.
+ */
+export function swapAcrossDays(
+  settings: RouteSettings,
+  parcels: readonly Parcel[],
+  first: { plan: RoutePlan; id: string },
+  second: { plan: RoutePlan; id: string },
+): [DayPlan, DayPlan] | null {
+  if (!first.plan.orderIds.includes(first.id) || !second.plan.orderIds.includes(second.id)) return null;
+  const legs = [...first.plan.legs, ...second.plan.legs];
+  const rebuild = (own: { plan: RoutePlan; id: string }, incoming: string) =>
+    planFromOrder(settings, { ...own.plan, legs }, parcels, own.plan.orderIds.map((id) => (id === own.id ? incoming : id)), true);
+  return [rebuild(first, second.id), rebuild(second, first.id)];
+}
+
 /** 하루에 조사할 수 있는 필지 수 (DESIGN 3.3: 여러 날로 나누기는 하루 18필지씩) */
 export const PARCELS_PER_DAY = 18;
 
