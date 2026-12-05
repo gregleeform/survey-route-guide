@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
 import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, type MarkerArt } from "@/components/map/markers";
+import ViewToggles from "@/components/map/ViewToggles";
+import { dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
@@ -47,6 +49,7 @@ type KakaoMapsApi = {
   Size: new (w: number, h: number) => unknown;
   Point: new (x: number, y: number) => unknown;
   LatLngBounds: new () => { extend: (latlng: KakaoLatLng) => void };
+  Polygon: new (opts: { path: KakaoLatLng[][]; strokeWeight: number; fillColor: string; fillOpacity: number; zIndex?: number }) => KakaoPolyline;
   Polyline: new (opts: {
     path: KakaoLatLng[];
     strokeWeight: number;
@@ -99,6 +102,20 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
   ];
 }
 
+/** 흐리게 덮는 흰 면의 진하기: 도로 이름은 읽힐 만큼 */
+const DIM_OPACITY = 0.58;
+
+/** 작은 창을 라벨의 아래 · 위 가운데 자리가 넓은 쪽에 놓고, 실제 크기를 재서 지도 상자를 벗어나지 않게 당긴다. 상자보다 크면 안에서 스크롤한다 */
+function placeMenu(el: HTMLElement | null, box: HTMLElement | null, at: { x: number; y: number }) {
+  if (!el || !box) return;
+  const [edge, gap] = [6, 20];
+  el.style.maxHeight = `${box.clientHeight - edge * 2}px`;
+  const { offsetWidth: width, offsetHeight: height } = el;
+  const top = at.y < box.clientHeight / 2 ? at.y + gap : at.y - gap - height;
+  el.style.left = `${Math.max(edge, Math.min(at.x - width / 2, box.clientWidth - width - edge))}px`;
+  el.style.top = `${Math.max(edge, Math.min(top, box.clientHeight - height - edge))}px`;
+}
+
 /** 카카오 지도의 확대 단계 1은 화면 1px이 약 0.25m이고, 한 단계 멀어질 때마다 두 배가 된다 */
 const metersPerPixel = (level: number) => 0.25 * 2 ** (level - 1);
 
@@ -118,6 +135,8 @@ export default function KakaoMap({
   onPick,
   onSwap,
   renderMenu,
+  views,
+  onViews,
 }: {
   parcels: Parcel[];
   /** 출발지 위치 (정해졌을 때만 검은 네모 마커로 표시) */
@@ -136,6 +155,9 @@ export default function KakaoMap({
   onSwap: (a: string, b: string) => void;
   /** 번호를 짧게 눌렀을 때 그 옆에 띄울 작은 창 */
   renderMenu: (id: string, close: () => void) => ReactNode;
+  /** 지도 보기(흐리게 등)의 켜고 끈 상태 */
+  views: MapViews;
+  onViews: (views: MapViews) => void;
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -146,6 +168,8 @@ export default function KakaoMap({
   const arrowsRef = useRef<KakaoOverlay[]>([]);
   /** 지도 위의 지도/스카이뷰 단추: 번호 라벨이 이 밑에 들어가지 않게 한다 */
   const mapTypeRef = useRef<HTMLDivElement>(null);
+  /** 지도 보기 단추: 번호 라벨이 이 밑에 들어가지 않게 한다 */
+  const togglesRef = useRef<HTMLDivElement>(null);
   /** 라벨과 실제 위치를 잇는 선 · 점 */
   const leadersRef = useRef<{ setMap: (map: KakaoMapInstance | null) => void }[]>([]);
   const imagesRef = useRef<Map<string, KakaoMarkerImage>>(new Map());
@@ -158,14 +182,16 @@ export default function KakaoMap({
   const [sdkLoaded, setSdkLoaded] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [view, setView] = useState<View | null>(null);
-  /** 작은 창을 연 번호: 누른 때의 번호 글 · 보던 범위가 그대로일 때만 보인다 (지도를 움직이거나 순서가 바뀌면 닫힌다) */
-  const [menu, setMenu] = useState<{ id: string; text: string; view: View | null; style: CSSProperties } | null>(null);
+  /** 작은 창: 누른 번호와 그 자리(지도 상자 안의 px), 연 때의 번호 배치 · 보던 범위 (지도를 움직이거나 번호가 바뀌면 닫힌다) */
+  const [menu, setMenu] = useState<{ id: string; shape: string; view: View | null; at: { x: number; y: number } } | null>(null);
   const [error, setError] = useState("");
   const [skyview, setSkyview] = useState(false);
   const scale = mapScale(view?.mpp ?? metersPerPixel(10));
 
-  // 작은 창은 연 때의 번호 글 · 보던 범위가 그대로일 때만 보인다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
-  const menuShown = !!menu && menu.view === view && !picking && route?.labels[menu.id]?.text === menu.text;
+  // 작은 창은 연 때의 번호 배치(어느 필지가 몇 번으로 보이는지) · 보던 범위가 그대로일 때만 보인다. 다른 필지의 순서나 날짜 표시가 바뀌어도
+  // 라벨 자리가 달라질 수 있어 닫는다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
+  const labelShape = useMemo(() => (route ? [...Object.entries(route.labels).map(([id, l]) => `${id}=${l.text}`), ...route.hiddenIds].sort().join() : ""), [route]);
+  const menuShown = !!menu && menu.view === view && !picking && menu.shape === labelShape;
   if (menu && !menuShown) setMenu(null);
 
   // 일반 지도 ↔ 스카이뷰(위성 사진 + 지명) 전환
@@ -200,18 +226,7 @@ export default function KakaoMap({
       hiddenRef.current = next;
     },
     onSwap,
-    onTap: (label) => {
-      const box = ref.current;
-      if (!label || !box) return setMenu(null);
-      const { x, y } = label.center;
-      const width = 224;
-      // 라벨의 아래 · 위 가운데 자리가 넓은 쪽에 띄운다
-      const style: CSSProperties = {
-        left: Math.max(6, Math.min(x - width / 2, box.clientWidth - width - 6)),
-        ...(y < box.clientHeight / 2 ? { top: y + 20 } : { bottom: box.clientHeight - y + 20 }),
-      };
-      setMenu({ id: label.id, text: label.text, view, style });
-    },
+    onTap: (label) => setMenu(label ? { id: label.id, shape: labelShape, view, at: label.center } : null),
   });
 
   // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
@@ -298,6 +313,23 @@ export default function KakaoMap({
     });
   }, [mapReady, route, scale]);
 
+  // 흐리게: 우리나라를 덮는 흰 면에서 경로 주변과 필지 · 출발지 둘레만 뚫는다. 확대 단계나 동선이 바뀔 때만 다시 만든다.
+  // 스카이뷰(지형을 보려고 켠다)와 위치를 찍는 동안에는 걷는다
+  const dimOn = views.dim && !!route && !skyview && !picking;
+  const mpp = view?.mpp;
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !dimOn || !route || !mpp) return;
+    const shown = parcels.flatMap((p) => (p.coord && route.labels[p.id] ? [p.coord] : []));
+    const polygons = dimPolygons(route.lines.map((l) => l.points), [...shown, ...(origin ? [origin] : [])], mpp).map((rings) => {
+      const polygon = new kakao.maps.Polygon({ path: rings.map((ring) => ring.map((c) => new kakao.maps.LatLng(c.lat, c.lng))), strokeWeight: 0, fillColor: "#ffffff", fillOpacity: DIM_OPACITY, zIndex: 0 });
+      polygon.setMap(map);
+      return polygon;
+    });
+    return () => polygons.forEach((p) => p.setMap(null));
+  }, [mapReady, dimOn, route, parcels, origin, mpp]);
+
   // 방향 화살표: 화면 안의 것만, 확대 단계에 맞춘 크기로
   useEffect(() => {
     const kakao = window.kakao;
@@ -362,8 +394,9 @@ export default function KakaoMap({
       const half = (28 * size) / 2;
       fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half });
     }
-    const button = mapTypeRef.current;
-    if (button) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
+    for (const button of [mapTypeRef.current, togglesRef.current]) {
+      if (button) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
+    }
     const centers = spreadLabels(boxes, { fixed, view: { left: 0, top: 0, right: box.clientWidth, bottom: box.clientHeight } });
     const placed = new Map(
       items.map((item) => {
@@ -476,8 +509,13 @@ export default function KakaoMap({
           <div ref={ref} data-testid="map-box" className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           {menu && menuShown && (
-            <div className="no-print absolute z-30" style={menu.style}>
+            <div className="no-print absolute z-30 flex overflow-y-auto" ref={(el) => placeMenu(el, ref.current, menu.at)}>
               {renderMenu(menu.id, () => setMenu(null))}
+            </div>
+          )}
+          {route && (
+            <div ref={togglesRef} data-testid="view-toggles" className="no-print absolute left-3 top-3 z-10">
+              <ViewToggles views={views} onChange={onViews} />
             </div>
           )}
           <div ref={mapTypeRef} data-testid="map-type" className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
