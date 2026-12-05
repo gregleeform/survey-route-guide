@@ -84,39 +84,41 @@ export default function UploadPanel({
           accept=".xlsx,.csv"
           onChange={onFileChange}
           disabled={busy || disabled}
-          className="block w-full text-sm file:mr-3 file:rounded file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white"
+          className="block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-ink file:px-4 file:text-white"
         />
       </label>
 
-      <p className="text-xs text-zinc-500">
+      <p className="text-xs text-zinc-600">
         ⓘ 첫 번째 시트의 첫 번째 열에 지번 주소만 적어 올려 주세요. 제목 행 없이 첫 줄부터 읽어요.
         이름·연락처 같은 개인정보는 엑셀에 넣지 마세요.
       </p>
 
-      <div className="space-y-1 border-t border-zinc-200 pt-3 dark:border-zinc-700">
+      <div className="space-y-2 border-t border-line pt-3">
         <label htmlFor="paste-addresses" className="text-sm font-medium">주소 직접 붙여넣기</label>
         <textarea
           id="paste-addresses"
+          data-testid="paste-input"
           value={pasteText}
           onChange={(e) => setPasteText(e.target.value)}
           rows={4}
           disabled={disabled}
           placeholder={PASTE_PLACEHOLDER}
-          className="w-full rounded border border-zinc-300 bg-transparent px-2 py-1.5 text-sm dark:border-zinc-600"
+          className="field text-sm"
         />
         <div className="flex items-center gap-2">
           <button
             type="button"
+            data-testid="paste-add"
             onClick={addPasted}
             disabled={disabled || pasteText.trim() === ""}
-            className="rounded bg-blue-600 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            className="btn btn-primary shrink-0"
           >
             목록에 추가
           </button>
-          <span className="text-xs text-zinc-500">최대 {MAX_PASTE_LINES}줄 · 지금 목록에 이어서 추가돼요</span>
+          <span className="text-xs text-zinc-600">최대 {MAX_PASTE_LINES}줄 · 지금 목록에 이어서 추가돼요</span>
         </div>
-        <p className="text-xs text-zinc-500">엑셀에서 주소 칸을 복사해 붙여넣어도 돼요. 여러 열을 복사해도 첫 번째 열만 읽어요.</p>
-        {pasteError && <p role="alert" className="text-sm text-red-600">{pasteError}</p>}
+        <p className="text-xs text-zinc-600">엑셀에서 주소 칸을 복사해 붙여넣어도 돼요. 여러 열을 복사해도 첫 번째 열만 읽어요.</p>
+        {pasteError && <p role="alert" className="text-sm text-red-700">{pasteError}</p>}
         {pasteInfo.length > 0 && (
           <div className="space-y-0.5 text-sm" aria-live="polite">
             {pasteInfo.map((line) => (
@@ -129,7 +131,7 @@ export default function UploadPanel({
       {busy && <p className="text-sm">읽는 중…</p>}
 
       {error && (
-        <p role="alert" className="text-sm text-red-600">{error}</p>
+        <p role="alert" className="text-sm text-red-700">{error}</p>
       )}
 
       {loaded && (
@@ -138,15 +140,15 @@ export default function UploadPanel({
             <strong>{loaded.read.fileName}</strong>에서 주소 <strong>{loaded.merged.parcels.length}곳</strong>을 읽었어요.
           </p>
           {loaded.merged.mergedCount > 0 && (
-            <p className="text-blue-700 dark:text-blue-400">
+            <p className="font-medium">
               같은 주소가 겹쳐 {loaded.merged.mergedCount}건을 하나로 합쳤어요.
             </p>
           )}
           {loaded.read.blankCount > 0 && (
-            <p className="text-zinc-500">빈 줄 {loaded.read.blankCount}개는 건너뛰었어요.</p>
+            <p className="text-zinc-600">빈 줄 {loaded.read.blankCount}개는 건너뛰었어요.</p>
           )}
           {loaded.read.unreadableRows.length > 0 && (
-            <p role="alert" className="text-red-600">
+            <p role="alert" className="text-red-700">
               {loaded.read.unreadableRows.join(", ")}번째 줄은 주소로 읽지 못했어요. (숫자·날짜이거나 너무 긴 칸)
             </p>
           )}

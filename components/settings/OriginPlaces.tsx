@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MAX_FAVORITE_NAME, MAX_FAVORITES, type PlaceEntry, type StoredPlaces } from "@/lib/core/places";
 
-const smallButton = "rounded border border-zinc-400 px-2 py-1 text-xs disabled:opacity-50";
+const smallButton = "btn";
 
 // 출발지 즐겨찾기(집·회사 등)와 최근 출발지 기록. 이 컴퓨터의 브라우저에만 저장된다.
 export default function OriginPlaces({
@@ -44,11 +44,11 @@ export default function OriginPlaces({
       {places.favorites.length > 0 && (
         <div className="flex flex-wrap gap-1" aria-label="즐겨찾기 출발지">
           {places.favorites.map((f) => (
-            <span key={f.id} className="inline-flex items-center overflow-hidden rounded-full border border-blue-600 text-xs">
-              <button type="button" onClick={() => onSelect(f)} title={f.address} className="px-2.5 py-1 font-medium text-blue-700 dark:text-blue-300">
+            <span key={f.id} className="inline-flex items-center overflow-hidden rounded-full border border-ink text-[13px]">
+              <button type="button" onClick={() => onSelect(f)} title={f.address} className="min-h-11 px-3 font-medium">
                 {f.name}
               </button>
-              <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="border-l border-blue-600 px-1.5 py-1 text-zinc-500">
+              <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="min-h-11 min-w-11 border-l border-ink text-zinc-600">
                 ×
               </button>
             </span>
@@ -73,7 +73,7 @@ export default function OriginPlaces({
               }}
               placeholder="예: 집, 회사"
               aria-label="즐겨찾기 이름"
-              className="w-28 rounded border border-zinc-300 bg-transparent px-2 py-1 text-xs dark:border-zinc-600"
+              className="field w-32! text-[13px]"
             />
             <button type="button" onClick={save} className={smallButton}>등록</button>
             <button type="button" onClick={() => setNaming(false)} className={smallButton}>취소</button>
@@ -96,16 +96,16 @@ export default function OriginPlaces({
         )}
       </div>
 
-      {notice && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
+      {notice && <p role="status" className="text-xs text-amber-800">{notice}</p>}
 
       {showRecents && places.recents.length > 0 && (
-        <ul className="max-h-40 divide-y divide-zinc-200 overflow-y-auto rounded border border-zinc-300 text-xs dark:divide-zinc-700 dark:border-zinc-600">
+        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong text-[13px]">
           {places.recents.map((r) => (
             <li key={`${r.coord.lat},${r.coord.lng}`} className="flex items-center">
-              <button type="button" onClick={() => onSelect(r)} className="min-w-0 flex-1 truncate px-2 py-1.5 text-left">
+              <button type="button" onClick={() => onSelect(r)} className="min-h-11 min-w-0 flex-1 truncate px-2 text-left">
                 {r.address}
               </button>
-              <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="px-2 py-1.5 text-zinc-500">
+              <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="min-h-11 min-w-11 text-zinc-600">
                 ×
               </button>
             </li>
@@ -114,10 +114,10 @@ export default function OriginPlaces({
       )}
 
       {hasAny && (
-        <p className="text-xs text-zinc-500">
-          이 컴퓨터의 브라우저에만 저장돼요. 공용 컴퓨터라면 쓴 뒤 지워 주세요.{" "}
-          <button type="button" onClick={onClearAll} className="underline">모두 지우기</button>
-        </p>
+        <div className="text-xs text-zinc-600">
+          <p>이 컴퓨터의 브라우저에만 저장돼요. 공용 컴퓨터라면 쓴 뒤 지워 주세요.</p>
+          <button type="button" onClick={onClearAll} className="btn btn-link -ml-2">모두 지우기</button>
+        </div>
       )}
     </div>
   );

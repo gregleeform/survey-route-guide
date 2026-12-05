@@ -8,7 +8,8 @@ import type { Coord, Parcel } from "@/lib/core/types";
 // 카카오 지도 SDK의 필요한 부분만 최소로 선언 (전체 타입 패키지는 쓰지 않음)
 type KakaoLatLng = unknown;
 type KakaoMapInstance = {
-  setBounds: (bounds: unknown) => void;
+  setBounds: (bounds: unknown, paddingTop?: number, paddingRight?: number, paddingBottom?: number, paddingLeft?: number) => void;
+  relayout: () => void;
   setCenter: (latlng: KakaoLatLng) => void;
   setLevel: (level: number) => void;
   setMapTypeId: (id: unknown) => void;
@@ -45,8 +46,11 @@ declare global {
   }
 }
 
-// 서울시청 근처를 기본 중심으로
-const DEFAULT_CENTER = { lat: 37.5665, lng: 126.978 };
+// 필지·출발지가 없을 때 보여 줄 범위: 부산 전체(남서쪽 끝, 북동쪽 끝). 특정한 곳을 가리키지 않게 넓게 비춘다
+const DEFAULT_AREA = [
+  { lat: 34.99, lng: 128.79 },
+  { lat: 35.39, lng: 129.31 },
+];
 
 /** 마커 그림: 선택 안 됨(파랑) / 선택됨(초록 + 체크). 그림 파일 없이 SVG로 직접 만든다. */
 function pinSvg(color: string, checked: boolean): string {
@@ -76,6 +80,22 @@ function numberedSvg(n: number, color: string): string {
     `<path d='M16 1C7.7 1 1 7.7 1 16c0 10.5 15 23 15 23s15-12.5 15-23C31 7.7 24.3 1 16 1z' fill='${color}' stroke='white' stroke-width='1.5'/>` +
     `<text x='16' y='${n >= 10 ? 21 : 22}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${n}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+/** 주어진 지점이 모두 보이게 지도를 맞춘다. 마커(높이 40px)가 가장자리에 걸리지 않게 여백을 둔다 (처음 화면에는 마커가 없어 여백을 두지 않는다) */
+function fitTo(map: KakaoMapInstance, points: readonly Coord[]) {
+  const maps = window.kakao?.maps;
+  if (!maps || points.length === 0) return;
+  if (points.length === 1) {
+    // 마커가 하나뿐이면 너무 확대되지 않게 중심과 크기를 직접 정한다
+    map.setCenter(new maps.LatLng(points[0].lat, points[0].lng));
+    map.setLevel(4);
+    return;
+  }
+  const bounds = new maps.LatLngBounds();
+  points.forEach((p) => bounds.extend(new maps.LatLng(p.lat, p.lng)));
+  const [top, side] = points === DEFAULT_AREA ? [0, 0] : [56, 40];
+  map.setBounds(bounds, top, side, side, side);
 }
 
 /** 경로선과 번호 마커 색: 이동 수단마다 다르게 */
@@ -152,9 +172,10 @@ export default function KakaoMap({
         origin: new kakao.maps.MarkerImage(originSvg(), size, opts),
       };
       mapRef.current = new kakao.maps.Map(ref.current, {
-        center: new kakao.maps.LatLng(DEFAULT_CENTER.lat, DEFAULT_CENTER.lng),
-        level: 7,
+        center: new kakao.maps.LatLng((DEFAULT_AREA[0].lat + DEFAULT_AREA[1].lat) / 2, (DEFAULT_AREA[0].lng + DEFAULT_AREA[1].lng) / 2),
+        level: 10,
       });
+      fitTo(mapRef.current, DEFAULT_AREA);
       setMapReady(true);
     });
   }, [sdkLoaded]);
@@ -191,21 +212,12 @@ export default function KakaoMap({
     originMarkerRef.current = null;
 
     const located = parcels.filter((p) => p.coord);
-    const total = located.length + (origin ? 1 : 0);
-    if (total === 0) return;
 
-    const bounds = new kakao.maps.LatLngBounds();
     if (origin) {
       const position = new kakao.maps.LatLng(origin.lat, origin.lng);
       const marker = new kakao.maps.Marker({ position, title: "출발지", image: images.origin });
       marker.setMap(map);
       originMarkerRef.current = marker;
-      bounds.extend(position);
-      if (total === 1) {
-        // 마커가 하나뿐이면 너무 확대되지 않게 중심과 크기를 직접 정한다
-        map.setCenter(position);
-        map.setLevel(4);
-      }
     }
     for (const p of located) {
       const position = new kakao.maps.LatLng(p.coord!.lat, p.coord!.lng);
@@ -217,9 +229,8 @@ export default function KakaoMap({
       marker.setMap(map);
       kakao.maps.event.addListener(marker, "click", () => onToggleRef.current(p.id));
       markersRef.current.set(p.id, marker);
-      bounds.extend(position);
     }
-    if (total > 1) map.setBounds(bounds);
+    fitTo(map, [...(origin ? [origin] : []), ...located.map((p) => p.coord!)]);
   }, [mapReady, parcels, origin]);
 
   // 선택이나 동선 결과가 바뀌면 마커 그림만 바꾼다 (지도 위치는 그대로)
@@ -255,10 +266,31 @@ export default function KakaoMap({
       linesRef.current.push(line);
     }
 
-    const bounds = new kakao.maps.LatLngBounds();
-    route.points.forEach((p) => bounds.extend(new kakao.maps.LatLng(p.lat, p.lng)));
-    map.setBounds(bounds);
+    fitTo(map, route.points);
   }, [mapReady, route, routeColor]);
+
+  // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
+  const shownRef = useRef<readonly Coord[]>([]);
+  useEffect(() => {
+    const markers = [...(origin ? [origin] : []), ...parcels.flatMap((p) => (p.coord ? [p.coord] : []))];
+    shownRef.current = route?.points.length ? route.points : markers.length ? markers : DEFAULT_AREA;
+  }, [route, parcels, origin]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!mapReady || !el) return;
+    let last = `${el.clientWidth}×${el.clientHeight}`;
+    const observer = new ResizeObserver(() => {
+      const map = mapRef.current;
+      if (!map || el.clientWidth === 0 || el.clientHeight === 0) return; // 인쇄할 때는 지도를 숨긴다
+      const size = `${el.clientWidth}×${el.clientHeight}`;
+      if (size === last) return;
+      last = size;
+      map.relayout();
+      fitTo(map, shownRef.current);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [mapReady]);
 
   // 찍기 모드: 지도를 클릭한 위치를 알려 준다
   useEffect(() => {
@@ -295,18 +327,18 @@ export default function KakaoMap({
         onError={() => setError("지도를 불러오지 못했어요. 인터넷 연결과 카카오 사이트 주소 설정을 확인해 주세요.")}
       />
       {error ? (
-        <div role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-600">{error}</div>
+        <div data-testid="map-error" role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-700">{error}</div>
       ) : (
         <div className="relative h-full w-full">
-          <div ref={ref} className="h-full w-full" aria-label="지도" />
-          <div className="absolute right-3 top-3 z-10 flex overflow-hidden rounded border border-zinc-300 bg-white text-xs shadow">
+          <div ref={ref} data-testid="map-box" className="h-full w-full" aria-label="지도" />
+          <div className="absolute right-3 top-3 z-10 flex overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow">
             {([false, true] as const).map((isSky) => (
               <button
                 key={String(isSky)}
                 type="button"
                 onClick={() => setSkyview(isSky)}
                 aria-pressed={skyview === isSky}
-                className={`px-3 py-1.5 ${skyview === isSky ? "bg-blue-600 text-white" : "text-zinc-800"}`}
+                className={`min-h-11 px-3.5 ${skyview === isSky ? "bg-ink text-white" : "text-gray-700"}`}
               >
                 {isSky ? "스카이뷰" : "지도"}
               </button>

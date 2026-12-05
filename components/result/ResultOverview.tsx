@@ -1,0 +1,177 @@
+import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
+import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
+import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
+import { planChecks, planEndMinutes, planKm, summarizePlans } from "@/lib/core/summary";
+import type { Parcel, RouteSettings } from "@/lib/core/types";
+
+const shortDate = (date: string) => date.slice(5).replace("-", "/");
+
+// Design Ref: §7.3 ③ 결과 · 내보내기 패널 — 설정 요약, 날씨, 총 소요 시간, 날짜별 요약, 확인할 것
+export default function ResultOverview({
+  settings,
+  plan,
+  days,
+  dayIndex,
+  parcels,
+  excludedCount,
+  weather,
+  stale,
+  unsaved,
+  refreshing,
+  onEditSettings,
+  onSelectDay,
+  onSplit,
+  onMerge,
+}: {
+  /** 결과를 만들 때의 설정 (날짜는 첫날) */
+  settings: RouteSettings;
+  /** 나누기 전 전체 동선 */
+  plan: RoutePlan;
+  /** 여러 날로 나눈 경우 일차별 동선 (나누지 않았으면 null) */
+  days: RoutePlan[] | null;
+  dayIndex: number;
+  parcels: Parcel[];
+  excludedCount: number;
+  weather: WeatherState;
+  stale: boolean;
+  unsaved: boolean;
+  refreshing: boolean;
+  onEditSettings: () => void;
+  onSelectDay: (index: number) => void;
+  onSplit: () => void;
+  onMerge: () => void;
+}) {
+  const plans = days ?? [plan];
+  const sum = summarizePlans(plans);
+  const checks = planChecks(plans);
+  const byId = new Map(parcels.map((p) => [p.id, p]));
+  const dayName = (day: number) => (days ? `${day + 1}일차 ` : "");
+  const estimatedByDay = plans.map((_, day) => checks.flatMap((c) => (c.kind === "estimated" && c.day === day ? [c.order === null ? "돌아오는 길" : `${c.order}번`] : [])));
+  const roadEnds = checks.flatMap((c) => (c.kind === "roadEnd" ? [c] : []));
+  const checkCount = checks.length;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="chip border-ink! bg-ink! font-bold text-white">{MODE_LABELS[settings.mode]}</span>
+        <span className="chip">
+          출발 {settings.origin.address} {settings.departTime}
+        </span>
+        <span className="chip">{END_MODE_LABELS[settings.endMode]}</span>
+        <span className="chip">필지당 조사 {settings.inspectMinutes}분</span>
+        <button type="button" data-testid="edit-settings" onClick={onEditSettings} className="btn btn-link">
+          설정 바꾸기
+        </button>
+      </div>
+
+      {stale && (
+        <p role="status" className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+          ⚠ 설정을 바꿨어요. 아래 결과는 이전 설정({MODE_LABELS[settings.mode]} · {settings.date} · {settings.departTime} 출발 · 필지당 {settings.inspectMinutes}분)으로 만든 거예요.
+          &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
+        </p>
+      )}
+
+      {sum.parcels === 0 ? (
+        <p className="card text-muted">
+          {excludedCount > 0 ? "고른 필지가 모두 '조사 완료'라서 계산할 필지가 없어요. 순서표에서 완료 표시를 풀 수 있어요." : "계산할 필지가 없어요."}
+        </p>
+      ) : (
+        <>
+          <section className="card space-y-1">
+            <p className="text-[13px] text-muted">
+              {MODE_LABELS[settings.mode]} · {days ? `${days.length}일 합계 · ` : `${settings.date} · `}
+              {sum.parcels}필지
+            </p>
+            <p data-testid="route-total" className="text-[28px] font-bold leading-tight">
+              총 {formatDuration(sum.totalMinutes)}
+            </p>
+            <p className="text-[13px] text-muted">
+              이동 {formatDuration(sum.travelMinutes)} ({sum.km.toFixed(1)}km) + 조사 {formatDuration(sum.inspectMinutes)}
+              {sum.estimatedLegs > 0 && ` · 추정값 ${sum.estimatedLegs}구간 포함`}
+            </p>
+            {!days && (
+              <p className="text-[13px] text-muted">
+                {plan.returnMinutes !== undefined ? "출발지 복귀" : "조사 끝"} 예정 {formatClock(planEndMinutes(plan, settings.inspectMinutes))}
+              </p>
+            )}
+          </section>
+
+          <div className="card">
+            <WeatherNotice weather={weather} date={addDaysToDate(settings.date, days ? dayIndex : 0)} mode={settings.mode} />
+          </div>
+
+          {days ? (
+            <section className="card space-y-2">
+              <h2 className="section-title">날짜별 보기</h2>
+              <div role="tablist" aria-label="일차 선택" className="space-y-2">
+                {days.map((d, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === dayIndex}
+                    onClick={() => onSelectDay(i)}
+                    className={`btn w-full flex-col items-start! gap-0! py-2 text-left ${i === dayIndex ? "border-2! border-ink!" : ""}`}
+                  >
+                    <span className="font-bold">
+                      {i + 1}일차 · {shortDate(addDaysToDate(settings.date, i))} · {d.orderIds.length}곳
+                    </span>
+                    <span className="text-xs text-muted">
+                      {formatClock(d.departMinutes)} → {formatClock(planEndMinutes(d, settings.inspectMinutes))} · {formatDuration(d.totalMinutes)} · {planKm(d).toFixed(1)}km
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted">
+                전체 최단 순서를 하루 {PARCELS_PER_DAY}곳씩 끊었어요. 하루마다 출발지에서 시작하고, 조사 날짜부터 하루씩 이어서 잡았어요(주말도 건너뛰지 않아요).
+                지도 · 순서표 · 엑셀 · 인쇄는 지금 고른 일차 기준이에요.
+              </p>
+              <button type="button" onClick={onMerge} className="btn">
+                하나로 합치기
+              </button>
+            </section>
+          ) : (
+            plan.orderIds.length > PARCELS_PER_DAY && (
+              <section className="card space-y-2">
+                <p className="text-[13px]">
+                  필지가 {plan.orderIds.length}곳이에요. 하루에 {PARCELS_PER_DAY}곳씩 나누면 {Math.ceil(plan.orderIds.length / PARCELS_PER_DAY)}일 일정이 돼요.
+                </p>
+                <button type="button" onClick={onSplit} disabled={refreshing} className="btn">
+                  여러 날로 나누기
+                </button>
+              </section>
+            )
+          )}
+
+          {checkCount > 0 && (
+            <section aria-label="확인할 것" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-900">
+              <h2 className="font-bold">확인할 것 {checkCount}건</h2>
+              {estimatedByDay.map(
+                (orders, day) =>
+                  orders.length > 0 && (
+                    <p key={day}>
+                      {dayName(day)}
+                      {orders.join(", ")}: 가는 길을 찾지 못해 직선거리로 계산했어요(추정값). 실제 시간은 다를 수 있어요.
+                    </p>
+                  ),
+              )}
+              {roadEnds.map((c) => (
+                <p key={`${c.day}-${c.order}`}>
+                  {dayName(c.day)}
+                  {c.order}번 {byId.get(plans[c.day].orderIds[c.order - 1])?.address}: 차는 도로 끝까지만 가요.
+                  {c.meters !== undefined ? ` 필지까지 약 ${c.meters}m를 걸어야 해요.` : " 걸어서 가야 해요."}
+                </p>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+
+      {unsaved && (
+        <p role="note" className="text-xs text-red-700">
+          ⚠ 아직 엑셀로 내려받지 않은 조사 기록이 있어요. 창을 닫으면 사라져요.
+        </p>
+      )}
+    </div>
+  );
+}

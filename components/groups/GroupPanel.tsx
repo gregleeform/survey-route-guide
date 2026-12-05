@@ -26,12 +26,12 @@ export default function GroupPanel({
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
-  const inputClass = "min-w-0 flex-1 rounded border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-600";
-  const btn = "rounded border border-zinc-400 px-2 py-0.5 disabled:opacity-50";
+  const inputClass = "field min-w-0 flex-1";
+  const btn = "btn";
 
   return (
-    <div className="mt-4 space-y-2 border-t border-zinc-200 pt-3 text-xs dark:border-zinc-700">
-      <h3 className="text-sm font-semibold">필지 묶음</h3>
+    <div className="space-y-2 text-xs">
+      <h2 className="section-title">필지 묶음</h2>
 
       <form
         className="flex gap-1"
@@ -49,22 +49,22 @@ export default function GroupPanel({
           aria-label="묶음 이름"
           className={inputClass}
         />
-        <button type="submit" disabled={selectedCount === 0} className={btn}>
+        <button type="submit" disabled={selectedCount === 0} className={`${btn} shrink-0`}>
           묶음으로 저장
         </button>
       </form>
-      <p className="text-zinc-500">
+      <p className="text-zinc-600">
         지금 고른 필지({selectedCount}곳)의 주소와 위치만 이 컴퓨터의 브라우저에 저장해요. 서버로 보내지 않고, 다른 컴퓨터에서는 보이지 않으며, 브라우저 기록을 지우면 함께 지워져요. ({groups.length}/{MAX_GROUPS}개)
       </p>
 
       {notice && (
-        <p role="status" aria-live="polite" className="text-blue-700 dark:text-blue-400">
+        <p role="status" aria-live="polite" className="font-medium">
           {notice}
         </p>
       )}
 
       {groups.length === 0 ? (
-        <p className="text-zinc-500">저장한 묶음이 없어요.</p>
+        <p className="text-zinc-600">저장한 묶음이 없어요.</p>
       ) : (
         <ul className="space-y-1">
           {groups.map((g) => (
@@ -93,7 +93,7 @@ export default function GroupPanel({
                 <>
                   <span className="min-w-0 flex-1 break-all">
                     <strong>{g.name}</strong>
-                    <span className="ml-1 text-zinc-500">
+                    <span className="ml-1 text-zinc-600">
                       {g.parcels.length}곳 · {g.savedAt.slice(0, 10)}
                     </span>
                   </span>
