@@ -52,14 +52,14 @@ await run.main(async () => {
   const size = points.length;
   const pairs = size * (size - 1);
   const estimated = matrix.data.estimated.flatMap((row, i) => row.filter((v, j) => i !== j && v)).length;
-  run.check(estimated < pairs, "자차 시간표", `${seconds(matrix.ms)} · 추정값 ${estimated}/${pairs}구간`);
+  run.check(estimated === 0, "자차 시간표", `${seconds(matrix.ms)} · 추정값 ${estimated}/${pairs}구간`);
   const roadEnds = matrix.data.roadEnds ?? [];
   run.note(`도로 끝으로 옮겨 계산한 지점 ${roadEnds.length}곳${roadEnds.map((r) => ` · ${addresses[r.index]} (약 ${r.meters}m)`).join("")}`);
   const noRoad = matrix.data.noRoad ?? [];
   run.note(`가까운 도로를 못 찾은 지점 ${noRoad.length}곳${noRoad.map((i) => ` · ${addresses[i]}`).join("")}`);
 
   // 구간 값: 앱처럼 도로 끝이 있는 필지는 도로 끝 좌표로 묻는다
-  const moved = new Map(roadEnds.map((r) => [r.index, r.coord]));
+  const moved = new Map(roadEnds.map((r) => [r.index, { lat: r.lat, lng: r.lng }]));
   const route = [...points.map((p, i) => moved.get(i) ?? p), points[0]];
   const legs = await post("/api/route-legs", { points: route, mode: "car" });
   run.require(legs.res.ok, "구간 값 요청", why(legs));

@@ -34,7 +34,7 @@ await run.main(async () => {
     const errors = [];
     const badResponses = [];
     let mapSdkStatus = 0;
-    let weatherStatus = 0;
+    let weather;
     page.on("pageerror", (e) => errors.push(`화면 오류: ${e.message}`));
     page.on("console", (m) => {
       // 실패한 응답은 아래에서 주소와 함께 따로 모은다
@@ -47,7 +47,7 @@ await run.main(async () => {
     page.on("response", (r) => {
       const url = new URL(r.url());
       if (url.pathname === "/v2/maps/sdk.js") mapSdkStatus = r.status();
-      if (url.pathname === "/api/weather") weatherStatus = r.status();
+      if (url.pathname === "/api/weather") weather = r; // 아래에서 응답 내용까지 보고 판정한다
       else if (r.status() >= 400) badResponses.push(`${r.status()} ${bare(r.url())}`);
     });
 
@@ -84,7 +84,9 @@ await run.main(async () => {
     const rows = result.locator("table").first().locator("tbody tr");
     const badges = (text) => rows.locator("span").filter({ hasText: text }).count();
     run.check((await rows.count()) === count + 1, "자차 동선", `${seconds(performance.now() - started)} · ${total}`);
-    run.note(`추정값 구간 ${await badges("추정값")}개 · 도로 끝 도보 필지 ${await badges("도로 끝에서 도보 이동 필요")}곳`);
+    const estimated = await badges("추정값");
+    run.check(estimated === 0, "추정값 구간 없음", `${estimated}개`);
+    run.note(`도로 끝 도보 필지 ${await badges("도로 끝에서 도보 이동 필요")}곳`);
 
     // 지도: SDK · 지도 그림 · 마커 · 경로선 · 실패 문구
     await page.waitForLoadState("networkidle");
@@ -143,8 +145,12 @@ await run.main(async () => {
     });
     run.check(notes.some((n) => n.includes("교통 상황")), "엑셀 교통 기준 안내", `안내 ${notes.length}줄`);
 
-    // 날씨는 키가 없으면 실패하는 것이 정상이라 알리기만 한다
-    run.note(`날씨 응답 ${weatherStatus || "없음"}${weatherStatus >= 400 ? " (날씨 키가 없으면 정상, 동선에는 영향 없음)" : ""}`);
+    // 날씨는 키를 설정하지 않아 실패하는 것만 정상이다. 키 거부 · 기상청 장애 같은 다른 실패는 모은다
+    await page.getByText("날씨를 확인하는 중이에요").waitFor({ state: "hidden" });
+    const weatherCode = weather && weather.status() >= 400 ? (await weather.json().catch(() => null))?.error?.code : undefined;
+    const noWeatherKey = weather?.status() === 500 && weatherCode === "NOT_CONFIGURED";
+    if (weather && weather.status() >= 400 && !noWeatherKey) badResponses.push(`${weather.status()} /api/weather ${weatherCode ?? ""}`);
+    run.note(`날씨 응답 ${weather?.status() ?? "없음"}${noWeatherKey ? " (키를 설정하지 않아 정상, 동선에는 영향 없음)" : ""}`);
     run.check(errors.length === 0 && badResponses.length === 0, "오류 · 실패 요청 없음", [...errors, ...badResponses].join(" / "));
   } catch (e) {
     if (keep && page) await page.screenshot({ path: join(folder, "failure.png") }).catch(() => {});
