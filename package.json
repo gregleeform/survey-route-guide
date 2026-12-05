@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check:api": "node scripts/check/api.mjs",
+    "check:screen": "node scripts/check/screen.mjs"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
@@ -23,6 +25,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright": "^1.65.2",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^3.2.7"

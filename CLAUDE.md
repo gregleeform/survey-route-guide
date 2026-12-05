@@ -70,6 +70,10 @@
 - 시험: `npm test`
 - 빌드: `npm run build`
 - 린트: `npm run lint`
+- 서버 API 실제 호출 확인: `npm run check:api [-- 대상 주소]` (입장 → 위치 찾기 → 자차 시간표 → 구간 값)
+- 화면 실제 확인: `npm run check:screen [-- 대상 주소] [--keep]` (입장 → 동선 → 지도 → 엑셀). 처음 한 번은 `npx playwright install chromium`
+  - 대상 주소를 안 주면 `http://localhost:3000`이다(개발 서버를 먼저 띄운다). 접속 코드는 `.env`에서 읽고 출력하지 않는다
+  - 카카오 하루 호출 한도를 쓰므로 `npm test`와 따로 실행한다. `--keep`은 캡처 · 엑셀을 임시 폴더에 남긴다(확인한 뒤 지운다)
 
 ## 9. 검증 규칙 (시행착오에서 정한 것)
 
