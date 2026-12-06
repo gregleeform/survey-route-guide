@@ -82,6 +82,13 @@ describe("POST /api/route-legs", () => {
     for (const body of bad) expect((await post(body)).status).toBe(400);
   });
 
+  it("키가 없어도 도보 요청은 500이 아니라 400이다 (수단 검사가 먼저)", async () => {
+    vi.stubEnv("KAKAO_REST_API_KEY", "");
+    const res = await post({ points: [A, B], mode: "walk" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("UNSUPPORTED_MODE");
+  });
+
   it("도보는 이동 수단이 아니라 400 (2026-12-07 플랜 12: 도보를 없앴다)", async () => {
     vi.stubEnv("KAKAO_REST_API_KEY", "K");
     const res = await post({ points: [A, B], mode: "walk" });

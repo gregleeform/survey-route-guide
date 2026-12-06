@@ -27,11 +27,6 @@ function isCoord(v: unknown): v is Coord {
 }
 
 export async function POST(request: Request) {
-  const restKey = process.env.KAKAO_REST_API_KEY;
-  if (!restKey) {
-    return error(500, "NOT_CONFIGURED", "서버에 길찾기 서비스 키가 설정되지 않았어요. 관리자에게 알려 주세요.");
-  }
-
   let body: { points?: unknown; mode?: unknown };
   try {
     body = await request.json();
@@ -45,6 +40,12 @@ export async function POST(request: Request) {
   const { points } = body;
   if (!Array.isArray(points) || points.length < 2 || points.length > MAX_POINTS || !points.every(isCoord)) {
     return error(400, "INVALID_INPUT", `지점은 대한민국 안의 좌표 2~${MAX_POINTS}개로 보내 주세요.`);
+  }
+
+  // 요청이 올바른지 먼저 가린 뒤에 서버 설정을 본다: 키가 없어도 지원하지 않는 수단은 늘 400이다
+  const restKey = process.env.KAKAO_REST_API_KEY;
+  if (!restKey) {
+    return error(500, "NOT_CONFIGURED", "서버에 길찾기 서비스 키가 설정되지 않았어요. 관리자에게 알려 주세요.");
   }
 
   try {
