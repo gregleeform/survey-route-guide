@@ -31,8 +31,7 @@ describe("카카오맵 길찾기 링크", () => {
     expect(decodeURIComponent(from)).toBe("서울 중구 세종대로 110,37.5663,126.9779");
     expect(decodeURIComponent(to)).toBe("강남구 역삼동 1-2 3,37.4979,127.0276");
   });
-  it("자차·도보 주소", () => {
+  it("자차 주소", () => {
     expect(kakaoDirectionsUrl("car", A, B)).toContain("/link/by/car/");
-    expect(kakaoDirectionsUrl("walk", A, B)).toContain("/link/by/walk/");
   });
 });

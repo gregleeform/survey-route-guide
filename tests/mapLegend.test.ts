@@ -9,7 +9,6 @@ const lines = (...kinds: DrawnLine["kind"][]) => kinds.map((kind) => ({ kind, po
 describe("legendItems", () => {
   it.each<[TravelMode, string]>([
     ["car", "도로를 따라간 길"],
-    ["walk", "걸어서 이동 (지점끼리 직선)"],
     ["transit", "대중교통 이동 (지점끼리 직선)"],
   ])("%s: 길찾기 구간만 있으면 그 수단의 선 하나만 적는다", (mode, label) => {
     expect(legendItems(mode, lines("road", "road"))).toEqual([{ kind: "road", label }]);

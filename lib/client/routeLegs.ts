@@ -59,7 +59,7 @@ function toActual(value: unknown): LegActual | null {
   return null;
 }
 
-async function fetchLegs(points: readonly Coord[], mode: "walk" | "transit" | "car", fetchImpl: typeof fetch): Promise<LegActual[]> {
+async function fetchLegs(points: readonly Coord[], mode: "transit" | "car", fetchImpl: typeof fetch): Promise<LegActual[]> {
   let res: Response;
   try {
     res = await fetchImpl("/api/route-legs", {
@@ -83,9 +83,6 @@ async function fetchLegs(points: readonly Coord[], mode: "walk" | "transit" | "c
   if (actuals.some((a) => a === null)) throw new RouteLegsError("서버 응답이 올바르지 않아요. 잠시 뒤 다시 시도해 주세요.");
   return actuals as LegActual[];
 }
-
-/** points[i] → points[i+1] 구간마다 걷는 시간·거리를 받아 온다 (도보). 실패하면 RouteLegsError. */
-export const fetchWalkLegs = (points: readonly Coord[], fetchImpl: typeof fetch = fetch) => fetchLegs(points, "walk", fetchImpl);
 
 /** points[i] → points[i+1] 구간마다 자차 시간·거리, 도착점에서 도로 끝까지의 거리(endGapMeters), 도로 좌표(path)를 받아 온다. */
 export const fetchCarLegs = (points: readonly Coord[], fetchImpl: typeof fetch = fetch) => fetchLegs(points, "car", fetchImpl);

@@ -15,7 +15,7 @@ const settings = (over: Partial<RouteSettings> = {}): RouteSettings => ({
   date: "2027-03-15",
   departTime: "09:00",
   endMode: "return",
-  mode: "walk",
+  mode: "transit",
   inspectMinutes: 10,
   ...over,
 });

@@ -3,7 +3,7 @@
 
 import type { Coord, TravelMode } from "./types";
 
-const KAKAO_BY: Record<TravelMode, string> = { car: "car", transit: "traffic", walk: "walk" };
+const KAKAO_BY: Record<TravelMode, string> = { car: "car", transit: "traffic" };
 
 /** 주소 이름에 들어 있으면 링크가 깨지는 글자(쉼표, 슬래시 등)를 공백으로 바꾼다 */
 function safeName(name: string): string {

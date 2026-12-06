@@ -142,7 +142,6 @@ export function buildExportContent(
   }
   if (plan.legs.length > 0 && plan.estimatedLegCount < plan.legs.length) {
     if (settings.mode === "car") notes.push("카카오 길찾기 기준입니다. 시간은 지금의 교통 상황 기준이며, 조사 날짜·출발 시각의 교통 상황은 반영하지 않았습니다.");
-    if (settings.mode === "walk") notes.push("방문 순서는 걷는 거리가 짧도록 직선거리로 정했고, 구간별 걷는 시간과 거리는 카카오 길찾기로 확인했습니다.");
     if (transit) {
       notes.push("방문 순서는 직선거리로 정했고, 구간별 시간(걷는 시간·환승 포함)과 환승 횟수는 카카오 대중교통 길찾기로 확인했습니다. 지금 운행 중인 노선 기준이며, 조사 날짜·출발 시각의 운행 시간표는 반영하지 않았습니다.");
     }

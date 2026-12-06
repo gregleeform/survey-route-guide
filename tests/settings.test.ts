@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { todayString, validateSettings, type SettingsDraft } from "@/lib/core/settings";
+import { MODE_LABELS, todayString, validateSettings, type SettingsDraft } from "@/lib/core/settings";
 
 const TODAY = "2026-11-12";
 const draft = (over: Partial<SettingsDraft> = {}): SettingsDraft => ({
@@ -95,5 +95,11 @@ describe("todayString", () => {
   it("YYYY-MM-DD로 만든다 (월·일은 두 자리)", () => {
     expect(todayString(new Date(2026, 0, 5))).toBe("2026-01-05");
     expect(todayString(new Date(2026, 10, 12))).toBe("2026-11-12");
+  });
+});
+
+describe("MODE_LABELS — 이동 수단은 자차와 대중교통 둘뿐 (플랜 12)", () => {
+  it("설정에서 고를 수 있는 수단에 도보가 없다", () => {
+    expect(MODE_LABELS).toEqual({ car: "자차", transit: "대중교통" });
   });
 });

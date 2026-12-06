@@ -26,7 +26,7 @@ export type GeocodeItem = {
   coord?: Coord;
 };
 
-export type TravelMode = "car" | "transit" | "walk";
+export type TravelMode = "car" | "transit";
 
 export type RouteSettings = {
   origin: { address: string; coord: Coord };
