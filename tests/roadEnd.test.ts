@@ -4,7 +4,9 @@ import { KakaoAuthError } from "@/lib/server/kakao";
 import {
   buildCarMatrixWithRoadEnds,
   fetchCarLegs,
+  fetchMulti,
   fetchRouteEnd,
+  fetchSingle,
   findRoadEnd,
   MAX_ROAD_END_SEARCHES,
   NO_ROAD_CODE,
@@ -272,6 +274,112 @@ describe("buildCarMatrixWithRoadEnds — 도로에서 먼 필지가 섞인 시�
     const m = await buildCarMatrixWithRoadEnds([CITY, ...mountains], "K", { fetchImpl: k.fetch });
     expect(m.roadEnds.length + m.noRoad.length).toBe(8);
     expect(m.roadEnds.length).toBeLessThanOrEqual(MAX_ROAD_END_SEARCHES);
+  });
+});
+
+describe("초당 호출 한도 — 카카오는 한도를 넘으면 HTTP 400과 코드 -10을 돌려준다 (2026-12-06 측정에서 확인, 약 50회/초)", () => {
+  const limited = () => json({ code: -10, msg: "API limit has been exceeded." }, 400);
+
+  /** 앞의 limits번은 한도 초과, 그 뒤는 fake의 응답 */
+  function limitedFirst(limits: number, k = fakeKakao()) {
+    let n = 0;
+    const fn = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => (n++ < limits ? limited() : k.fetch(url, init))) as unknown as typeof fetch;
+    return { fetch: fn, tries: () => n };
+  }
+
+  afterEach(() => vi.useRealTimers());
+
+  it("한도 초과는 잠깐 쉬었다 다시 불러 성공한다 (도로 없음으로 잘못 보지 않는다)", async () => {
+    vi.useFakeTimers();
+    const f = limitedFirst(2);
+    const done = fetchRouteEnd(CITY, ROAD, "K", f.fetch);
+    await vi.advanceTimersByTimeAsync(5000);
+    const r = await done;
+    expect(r.ok).toBe(true);
+    expect(f.tries()).toBe(3);
+  });
+
+  it("계속 한도 초과면 몇 번만 다시 부르고 실패로 끝낸다", async () => {
+    vi.useFakeTimers();
+    const f = limitedFirst(100);
+    const done = fetchRouteEnd(CITY, ROAD, "K", f.fetch);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(await done).toEqual({ ok: false, code: null });
+    expect(f.tries()).toBeLessThanOrEqual(4);
+  });
+
+  it("한도 초과가 아닌 400은 다시 부르지 않는다", async () => {
+    const bad = vi.fn(async () => json({ code: -2, msg: "wrong parameter" }, 400)) as unknown as typeof fetch;
+    expect(await fetchRouteEnd(CITY, ROAD, "K", bad)).toEqual({ ok: false, code: null });
+    expect(bad).toHaveBeenCalledTimes(1);
+  });
+
+  it("여러 목적지 · 단건 조회도 같다", async () => {
+    vi.useFakeTimers();
+    const m = limitedFirst(1);
+    const multi = fetchMulti(CITY, [{ key: "a", coord: offsetCoord(CITY, 2000, 90) }], "K", m.fetch);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await multi).get("a")?.ok).toBe(true);
+    const s = limitedFirst(1);
+    const single = fetchSingle(CITY, offsetCoord(CITY, 2000, 90), "K", s.fetch);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await single).ok).toBe(true);
+  });
+});
+
+describe("buildCarMatrixWithRoadEnds — 반경 안의 도로 없는 필지 (2026-12-06 측정에서 발견)", () => {
+  /** 실제 카카오처럼: 반경 안의 도로 없는 도착점은 다중 목적지에서 103이 아니라 코드 1로 돌아온다 (단건 조회는 103) */
+  function realKakao(k: ReturnType<typeof fakeKakao>, alsoCode1?: (c: Coord) => boolean) {
+    return vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      const res = await k.fetch(url, init);
+      if (!String(url).includes("/destinations/directions")) return res;
+      const body = (await res.json()) as { routes: { key: string; result_code: number }[] };
+      const sent = JSON.parse(String(init?.body)) as { destinations: { x: number; y: number; key: string }[] };
+      const at = new Map(sent.destinations.map((d) => [d.key, { lat: d.y, lng: d.x }]));
+      return json({ routes: body.routes.map((r) => (r.result_code === NO_ROAD_CODE || alsoCode1?.(at.get(r.key)!) ? { key: r.key, result_code: 1 } : r)) });
+    }) as unknown as typeof fetch;
+  }
+  // 출발지에서 8km 떨어진 산: 다중 목적지 반경(10km) 안이다
+  const NEAR_ORIGIN = offsetCoord(MOUNTAIN, 8000, 0);
+
+  it("다중 목적지가 코드 1을 줘도, 단건으로 도로가 없다(103)고 확인되면 도로 끝을 찾는다", async () => {
+    expect(distanceMeters(NEAR_ORIGIN, MOUNTAIN)).toBeLessThan(10000);
+    const k = fakeKakao();
+    const m = await buildCarMatrixWithRoadEnds([NEAR_ORIGIN, offsetCoord(NEAR_ORIGIN, 3000, 90), MOUNTAIN], "K", { fetchImpl: realKakao(k) });
+    expect(m.roadEnds.map((r) => r.index)).toEqual([2]);
+    expect(m.noRoad).toEqual([]);
+    expect(m.estimated[0][2]).toBe(false); // 도로 끝으로 옮겨 다시 계산해 추정값이 아니다
+  });
+
+  it("코드 1이지만 단건으로는 길이 있으면(다른 이유로 못 찾은 것) 도로 끝을 찾지 않는다", async () => {
+    const k = fakeKakao();
+    const other = offsetCoord(NEAR_ORIGIN, 3000, 90);
+    const m = await buildCarMatrixWithRoadEnds([NEAR_ORIGIN, other, offsetCoord(NEAR_ORIGIN, 2000, 180)], "K", {
+      fetchImpl: realKakao(k, (c) => distanceMeters(c, other) < 10),
+    });
+    expect(m.roadEnds).toEqual([]);
+    expect(m.noRoad).toEqual([]);
+    expect(k.calls.single).toBe(1); // 확인용 단건 한 번뿐 (고리 탐색 없음)
+  });
+
+  it("확인과 찾기에 쓸 시간이 지나면 더 찾지 않고, 못 찾은 필지는 noRoad로 알린다", async () => {
+    const mountains = Array.from({ length: 6 }, (_, i) => offsetCoord(MOUNTAIN, i * 5, 0)); // 가까운 산 필지 6개: 필지마다 고리 3개(21번) 호출
+    const run = async (roadEndBudgetMs: number) => {
+      const k = fakeKakao();
+      let t = 0;
+      const ticking = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        t += 1; // 호출 하나에 1ms
+        return k.fetch(url, init);
+      }) as unknown as typeof fetch;
+      const m = await buildCarMatrixWithRoadEnds([CITY, ...mountains], "K", { fetchImpl: ticking, now: () => t, roadEndBudgetMs });
+      return { m, singles: k.calls.single };
+    };
+    const free = await run(1_000_000);
+    const limited = await run(25);
+    expect(free.m.roadEnds).toHaveLength(6);
+    expect(limited.singles).toBeLessThan(free.singles / 2);
+    expect(limited.m.roadEnds.length + limited.m.noRoad.length).toBe(6); // 빠뜨린 필지 없이 모두 알린다
+    expect(limited.m.noRoad.length).toBeGreaterThan(0);
   });
 });
 
