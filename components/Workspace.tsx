@@ -32,8 +32,6 @@ import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
 import StepNav from "@/components/StepNav";
 import { resolveStep, type Step } from "@/lib/core/steps";
-import type { WeatherState } from "@/components/result/WeatherNotice";
-import { centerOf, fetchForecasts } from "@/lib/client/weather";
 import {
   hasUnsavedRecords,
   snapshotRecords,
@@ -217,6 +215,12 @@ export default function Workspace() {
   const step = resolveStep(wantedStep, facts);
   const tab = result ? wantedTab : "map";
 
+  /** 탭을 누르면 휴대폰 폭에서는 그 화면의 처음(지도 · 표의 맨 위)이 보이게 맨 위로 간다. PC는 페이지가 스크롤하지 않는다 */
+  function showTab(next: "map" | "table") {
+    setWantedTab(next);
+    window.scrollTo(0, 0);
+  }
+
   function goToStep(next: Step) {
     setWantedStep(next);
     panelRef.current?.scrollTo(0, 0);
@@ -304,26 +308,7 @@ export default function Workspace() {
 
     if (job !== routeJob.current) return; // 계산하는 사이에 선택·위치·설정이 바뀌었으면 이 결과는 버린다
     setResult({ calc: job, settings, plan, memory: initialMemory(plan, roadEnds), parcels: chosen, excluded, notice, days: null, dayIndex: 0, hiddenDays: [] });
-    loadWeather(chosen);
     setRouting(false);
-  }
-
-  /** 조사 지역의 날씨 예보 (nice). 가져오지 못해도 동선 계산에는 영향이 없다 */
-  const [weather, setWeather] = useState<WeatherState>({ status: "done", forecasts: null });
-  const weatherJob = useRef(0);
-
-  /** 고른 필지들의 가운데 위치로 날씨를 받아 온다 (좌표만 보낸다). 결과가 바뀌는 사이 늦게 온 응답은 버린다. */
-  function loadWeather(chosen: Parcel[]) {
-    const center = centerOf(chosen.flatMap((p) => (p.coord ? [p.coord] : [])));
-    const job = ++weatherJob.current;
-    if (!center) {
-      setWeather({ status: "done", forecasts: null });
-      return;
-    }
-    setWeather({ status: "loading" });
-    fetchForecasts(center).then((forecasts) => {
-      if (job === weatherJob.current) setWeather({ status: "done", forecasts });
-    });
   }
 
   /** 순서를 바꾸거나 나눈 뒤 길찾기로 확인 중인 구간 수. 0이 아니면 엑셀 · 나누기 · 합치기를 막는다 (순서 바꾸기는 막지 않는다) */
@@ -661,7 +646,6 @@ export default function Workspace() {
           day={result.days ? { index: result.dayIndex, count: result.days.length } : null}
           records={records}
           excludedCount={result.excluded.length}
-          weather={weather}
           onClose={() => setPrinting(false)}
         />
       )}
@@ -778,7 +762,6 @@ export default function Workspace() {
                   dayIndex={result.dayIndex}
                   parcels={result.parcels}
                   excludedCount={result.excluded.length}
-                  weather={weather}
                   stale={settingsChanged}
                   unsaved={unsaved}
                   refreshing={refreshing}
@@ -798,14 +781,15 @@ export default function Workspace() {
             ))}
         </aside>
 
-        <main className="print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1">
+        {/* 휴대폰 폭의 순서표 탭에서는 이 칸을 풀어(contents), 탭 줄이 아래의 패널까지 화면 위에 남게 한다 */}
+        <main className={`print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1 ${tab === "table" ? "max-md:contents" : ""}`}>
           {/* 탭 줄: 결과가 없어도 자리를 차지한다 (결과가 나올 때 지도가 줄지 않게) */}
-          <div className="no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4">
+          <div className={`no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4 ${tab === "table" ? "max-md:sticky max-md:top-0 max-md:z-30" : ""}`}>
             <div role="tablist" aria-label="결과 보기" className="flex">
-              <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => setWantedTab("map")} className={tabClass(tab === "map")}>
+              <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => showTab("map")} className={tabClass(tab === "map")}>
                 지도
               </button>
-              <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => setWantedTab("table")} className={tabClass(tab === "table")}>
+              <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => showTab("table")} className={tabClass(tab === "table")}>
                 순서표
               </button>
             </div>
@@ -831,9 +815,10 @@ export default function Workspace() {
             </div>
           </div>
 
-          {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다 */}
-          <div className="group/map print-flow relative h-[50svh] shrink-0 md:h-auto md:min-h-0 md:flex-1">
-            <div className="no-print absolute inset-0 isolate">
+          {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다.
+              휴대폰 폭의 순서표 탭에서는 상자만 순서표 길이만큼 늘어난다 (지도는 그 크기 그대로 뒤에 둔다) */}
+          <div className={`group/map print-flow relative shrink-0 md:h-auto md:min-h-0 md:flex-1 ${tab === "table" ? "min-h-[50svh]" : "h-[50svh]"}`}>
+            <div className="no-print absolute inset-x-0 top-0 isolate h-[50svh] md:bottom-0 md:h-auto">
               <KakaoMap
                 parcels={parcels}
                 origin={origin.coord}
@@ -887,22 +872,21 @@ export default function Workspace() {
             )}
             {/* 지도와 순서표 어느 쪽에서 바꿔도 아래에 겹쳐 띄운다 (지도 크기는 그대로) */}
             {undo && (
-              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : ""}no-print absolute bottom-4 left-1/2 z-30 flex group-has-[[data-testid=step-band]]/map:bottom-40 w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
+              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : "max-md:fixed "}no-print absolute bottom-4 left-1/2 z-30 flex group-has-[[data-testid=step-band]]/map:bottom-40 w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
                 <span>{undo.message}</span>
                 <button type="button" data-testid="undo" onClick={() => setResult((current) => (current ? undoResult(current) : current))} className="btn shrink-0">
                   되돌리기
                 </button>
               </div>
             )}
-            {/* 순서표는 지도 상자를 덮는다. 다른 탭일 때도 인쇄할 수 있게 숨겨 둔다 */}
+            {/* 순서표는 지도 상자를 덮는다. PC는 안에서 스크롤하고, 휴대폰 폭은 끝까지 펼쳐 페이지가 스크롤한다. 다른 탭일 때도 인쇄할 수 있게 숨겨 둔다 */}
             {result && viewPlan && viewSettings && (
-              <section data-testid="result" aria-label="순서표" className={`print-area absolute inset-0 z-20 overflow-auto bg-bg p-3 md:p-4 ${tab === "table" ? "" : "hidden"}`}>
+              <section data-testid="result" aria-label="순서표" className={`print-area relative z-20 min-h-[50svh] bg-bg p-3 md:absolute md:inset-0 md:min-h-0 md:overflow-auto md:p-4 ${tab === "table" ? "" : "hidden"}`}>
                 <ResultPanel
                   settings={viewSettings}
                   plan={viewPlan}
                   parcels={result.parcels}
                   days={result.days ? { index: result.dayIndex, count: result.days.length } : null}
-                  weather={weather}
                   stale={settingsChanged}
                   excluded={result.excluded}
                   notice={result.notice}

@@ -148,6 +148,7 @@ body {
     display: block !important; /* 지도 탭에서 인쇄해도 순서표가 나온다 */
     position: static !important;
     height: auto !important;
+    min-height: 0 !important;
     max-height: none !important;
     overflow: visible !important;
     background: #fff !important;
@@ -244,6 +245,9 @@ body {
   }
   .print-preview .print-scale {
     transform: none !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important; /* 여백은 @page가 넣는다 */
   }
   .print-preview * {
     -webkit-print-color-adjust: exact;

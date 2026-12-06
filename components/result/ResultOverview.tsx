@@ -1,5 +1,4 @@
 import MapLegend from "@/components/map/MapLegend";
-import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
 import { pendingLegCount } from "@/lib/core/legMemory";
 import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
@@ -9,7 +8,7 @@ import type { Parcel, RouteSettings } from "@/lib/core/types";
 
 const shortDate = (date: string) => date.slice(5).replace("-", "/");
 
-// Design Ref: §7.3 ③ 결과 · 내보내기 패널 — 설정 요약, 날씨, 총 소요 시간, 날짜별 요약, 확인할 것
+// Design Ref: §7.3 ③ 결과 · 내보내기 패널 — 설정 요약, 총 소요 시간, 날짜별 요약, 확인할 것
 export default function ResultOverview({
   settings,
   plan,
@@ -17,7 +16,6 @@ export default function ResultOverview({
   dayIndex,
   parcels,
   excludedCount,
-  weather,
   stale,
   unsaved,
   refreshing,
@@ -42,7 +40,6 @@ export default function ResultOverview({
   dayIndex: number;
   parcels: Parcel[];
   excludedCount: number;
-  weather: WeatherState;
   stale: boolean;
   unsaved: boolean;
   refreshing: boolean;
@@ -121,10 +118,6 @@ export default function ResultOverview({
               </p>
             )}
           </section>
-
-          <div className="card">
-            <WeatherNotice weather={weather} date={addDaysToDate(settings.date, days ? dayIndex : 0)} mode={settings.mode} />
-          </div>
 
           {days ? (
             <section className="card space-y-2">
