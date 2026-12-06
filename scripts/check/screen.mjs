@@ -1047,8 +1047,25 @@ async function checkTable(browser, folder) {
   const toast = await id("undo-toast").boundingBox();
   const screen = page.viewportSize();
   run.check(toast.y >= 0 && toast.y + toast.height <= screen.height, "[휴대폰] 순서표: 되돌리기 알림이 화면 안", `알림 ${Math.round(toast.y)}~${Math.round(toast.y + toast.height)} · 화면 ${screen.height}`);
-  await page.evaluate(() => scrollTo(0, 0));
-  await id("tab-map").click();
+  // 아래로 내려가도 탭 줄은 화면 위에 남고, 거기서 [지도]를 누르면 지도가 보이게 맨 위로 간다
+  const tabAt = () => page.evaluate(() => {
+    const tab = document.querySelector('[data-testid="tab-map"]');
+    const r = tab.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), onTop: tab.contains(hit), scrolled: Math.round(scrollY) };
+  });
+  const places = [];
+  for (const at of [0.4, 1]) {
+    await page.evaluate((k) => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * k), at);
+    await page.waitForTimeout(200);
+    places.push(await tabAt());
+  }
+  run.check(places.every((p) => p.scrolled > 0 && p.top >= 0 && p.bottom <= 60 && p.onTop), "[휴대폰] 순서표: 내려가도 탭 줄은 화면 위에 남음 (표 아래 설정 요약까지)", places.map((p) => `내린 ${p.scrolled}px → 탭 ${p.top}~${p.bottom}${p.onTop ? "" : " 가림"}`).join(" · "));
+  await id("tab-map").click({ timeout: 5000 });
+  await page.waitForTimeout(300);
+  const box = await id("map-box").boundingBox();
+  const scrolled = await page.evaluate(() => Math.round(scrollY));
+  run.check(scrolled === 0 && box.y >= 0 && box.y + box.height <= screen.height, "[휴대폰] 순서표: 아래에서 [지도]를 누르면 지도가 보임", `내린 ${scrolled}px · 지도 ${Math.round(box.y)}~${Math.round(box.y + box.height)}`);
   const after = await mapHeight();
   run.check(during === before && after === before, "[휴대폰] 순서표: 지도 크기는 그대로", `${before} → ${during} → ${after}px`);
   await context.close();

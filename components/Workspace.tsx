@@ -217,6 +217,12 @@ export default function Workspace() {
   const step = resolveStep(wantedStep, facts);
   const tab = result ? wantedTab : "map";
 
+  /** 탭을 누르면 휴대폰 폭에서는 그 화면의 처음(지도 · 표의 맨 위)이 보이게 맨 위로 간다. PC는 페이지가 스크롤하지 않는다 */
+  function showTab(next: "map" | "table") {
+    setWantedTab(next);
+    window.scrollTo(0, 0);
+  }
+
   function goToStep(next: Step) {
     setWantedStep(next);
     panelRef.current?.scrollTo(0, 0);
@@ -798,14 +804,15 @@ export default function Workspace() {
             ))}
         </aside>
 
-        <main className="print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1">
+        {/* 휴대폰 폭의 순서표 탭에서는 이 칸을 풀어(contents), 탭 줄이 아래의 패널까지 화면 위에 남게 한다 */}
+        <main className={`print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1 ${tab === "table" ? "max-md:contents" : ""}`}>
           {/* 탭 줄: 결과가 없어도 자리를 차지한다 (결과가 나올 때 지도가 줄지 않게) */}
-          <div className="no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4">
+          <div className={`no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4 ${tab === "table" ? "max-md:sticky max-md:top-0 max-md:z-30" : ""}`}>
             <div role="tablist" aria-label="결과 보기" className="flex">
-              <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => setWantedTab("map")} className={tabClass(tab === "map")}>
+              <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => showTab("map")} className={tabClass(tab === "map")}>
                 지도
               </button>
-              <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => setWantedTab("table")} className={tabClass(tab === "table")}>
+              <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => showTab("table")} className={tabClass(tab === "table")}>
                 순서표
               </button>
             </div>
