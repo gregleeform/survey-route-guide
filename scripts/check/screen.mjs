@@ -38,7 +38,6 @@ async function checkView(browser, view, folder) {
     const errors = [];
     const badResponses = [];
     let mapSdkStatus = 0;
-    let weather;
     page.on("pageerror", (e) => errors.push(`화면 오류: ${e.message}`));
     page.on("console", (m) => {
       // 실패한 응답은 아래에서 주소와 함께 따로 모은다
@@ -51,8 +50,7 @@ async function checkView(browser, view, folder) {
     page.on("response", (r) => {
       const url = new URL(r.url());
       if (url.pathname === "/v2/maps/sdk.js") mapSdkStatus = r.status();
-      if (url.pathname === "/api/weather") weather = r; // 아래에서 응답 내용까지 보고 판정한다
-      else if (r.status() >= 400) badResponses.push(`${r.status()} ${bare(r.url())}`);
+      if (r.status() >= 400) badResponses.push(`${r.status()} ${bare(r.url())}`);
     });
 
     // 지도 상자 크기: 단계마다 재서 끝에서 모두 같은지 본다 (지도 상자 크기는 창 크기로만 정해진다)
@@ -255,12 +253,6 @@ async function checkView(browser, view, folder) {
     check(resized.outside.length === 0, "창을 줄여도 마커가 모두 지도 안", outsideText(resized.outside));
     await page.setViewportSize({ width: view.width, height: view.height });
 
-    // 날씨는 키를 설정하지 않아 실패하는 것만 정상이다. 키 거부 · 기상청 장애 같은 다른 실패는 모은다
-    await id("weather-loading").waitFor({ state: "hidden" });
-    const weatherCode = weather && weather.status() >= 400 ? (await weather.json().catch(() => null))?.error?.code : undefined;
-    const noWeatherKey = weather?.status() === 500 && weatherCode === "NOT_CONFIGURED";
-    if (weather && weather.status() >= 400 && !noWeatherKey) badResponses.push(`${weather.status()} /api/weather ${weatherCode ?? ""}`);
-    run.note(`날씨 응답 ${weather?.status() ?? "없음"}${noWeatherKey ? " (키를 설정하지 않아 정상, 동선에는 영향 없음)" : ""}`);
     // 주소를 덧붙여 위치를 찾는 동안에는 동선을 만들 수 없어야 한다 (위치 찾기 응답을 가짜로 늦춘다. 실제 호출 없음)
     let release;
     const held = new Promise((resolve) => (release = resolve));
@@ -323,7 +315,6 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     const ride = transit ? { transfers: 3, lines: ["2호선", "동해선", "급행 1003번", "기장군 마을버스 8-1"] } : {};
     return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to], ...ride })) }));
   });
-  await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
 
   await page.goto(`${base}/`);
   await id("access-code").fill(run.accessCode);

@@ -7,7 +7,6 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import { createPortal } from "react-dom";
 import KakaoMap from "@/components/map/KakaoMap";
 import PrintSheet from "@/components/print/PrintSheet";
-import type { WeatherState } from "@/components/result/WeatherNotice";
 import { exportBaseName } from "@/lib/core/exportRows";
 import { daysDrawing } from "@/lib/core/mapDrawing";
 import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
@@ -28,7 +27,6 @@ export default function PrintPreview({
   day,
   records,
   excludedCount,
-  weather,
   onClose,
 }: {
   /** 인쇄하는 날의 설정(그날의 조사 날짜)과 계획 */
@@ -41,7 +39,6 @@ export default function PrintPreview({
   day: { index: number; count: number } | null;
   records: SurveyRecords;
   excludedCount: number;
-  weather: WeatherState;
   onClose: () => void;
 }) {
   // 처음은 가로. 고른 방향은 기억하지 않는다
@@ -129,7 +126,6 @@ export default function PrintPreview({
               day={day}
               records={records}
               excludedCount={excludedCount}
-              weather={weather}
               mpp={mpp}
               map={
                 <KakaoMap

@@ -32,8 +32,6 @@ import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
 import StepNav from "@/components/StepNav";
 import { resolveStep, type Step } from "@/lib/core/steps";
-import type { WeatherState } from "@/components/result/WeatherNotice";
-import { centerOf, fetchForecasts } from "@/lib/client/weather";
 import {
   hasUnsavedRecords,
   snapshotRecords,
@@ -310,26 +308,7 @@ export default function Workspace() {
 
     if (job !== routeJob.current) return; // 계산하는 사이에 선택·위치·설정이 바뀌었으면 이 결과는 버린다
     setResult({ calc: job, settings, plan, memory: initialMemory(plan, roadEnds), parcels: chosen, excluded, notice, days: null, dayIndex: 0, hiddenDays: [] });
-    loadWeather(chosen);
     setRouting(false);
-  }
-
-  /** 조사 지역의 날씨 예보 (nice). 가져오지 못해도 동선 계산에는 영향이 없다 */
-  const [weather, setWeather] = useState<WeatherState>({ status: "done", forecasts: null });
-  const weatherJob = useRef(0);
-
-  /** 고른 필지들의 가운데 위치로 날씨를 받아 온다 (좌표만 보낸다). 결과가 바뀌는 사이 늦게 온 응답은 버린다. */
-  function loadWeather(chosen: Parcel[]) {
-    const center = centerOf(chosen.flatMap((p) => (p.coord ? [p.coord] : [])));
-    const job = ++weatherJob.current;
-    if (!center) {
-      setWeather({ status: "done", forecasts: null });
-      return;
-    }
-    setWeather({ status: "loading" });
-    fetchForecasts(center).then((forecasts) => {
-      if (job === weatherJob.current) setWeather({ status: "done", forecasts });
-    });
   }
 
   /** 순서를 바꾸거나 나눈 뒤 길찾기로 확인 중인 구간 수. 0이 아니면 엑셀 · 나누기 · 합치기를 막는다 (순서 바꾸기는 막지 않는다) */
@@ -667,7 +646,6 @@ export default function Workspace() {
           day={result.days ? { index: result.dayIndex, count: result.days.length } : null}
           records={records}
           excludedCount={result.excluded.length}
-          weather={weather}
           onClose={() => setPrinting(false)}
         />
       )}
@@ -784,7 +762,6 @@ export default function Workspace() {
                   dayIndex={result.dayIndex}
                   parcels={result.parcels}
                   excludedCount={result.excluded.length}
-                  weather={weather}
                   stale={settingsChanged}
                   unsaved={unsaved}
                   refreshing={refreshing}
@@ -910,7 +887,6 @@ export default function Workspace() {
                   plan={viewPlan}
                   parcels={result.parcels}
                   days={result.days ? { index: result.dayIndex, count: result.days.length } : null}
-                  weather={weather}
                   stale={settingsChanged}
                   excluded={result.excluded}
                   notice={result.notice}

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { kakaoDirectionsUrl } from "@/lib/core/kakaoLink";
 import { legRideTexts } from "@/lib/core/transitText";
-import WeatherNotice, { type WeatherState } from "@/components/result/WeatherNotice";
 import { formatClock, formatDuration, type RoutePlan } from "@/lib/core/route";
 import { planEndMinutes } from "@/lib/core/summary";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
@@ -64,7 +63,7 @@ function RecordCells({
   );
 }
 
-// Design Ref: §7.3 결과 탭 — 순서표: 날씨, 총 소요 시간, 안내, 방문 순서표(순번·다음 필지까지 거리·시간), 추정값 표시. 인쇄하는 것도 이 부품이다
+// Design Ref: §7.3 결과 탭 — 순서표: 총 소요 시간, 안내, 방문 순서표(순번·다음 필지까지 거리·시간), 추정값 표시. 인쇄하는 것도 이 부품이다
 export default function ResultPanel({
   settings,
   plan,
@@ -75,7 +74,6 @@ export default function ResultPanel({
   onRecordChange,
   onMove,
   days,
-  weather,
   stale,
 }: {
   settings: RouteSettings;
@@ -92,8 +90,6 @@ export default function ResultPanel({
   onMove: (from: number, to: number) => void;
   /** 여러 날로 나눈 경우: 지금 보는 일차(0부터)와 전체 날 수 (나누지 않았으면 null) */
   days: { index: number; count: number } | null;
-  /** 조사 지역의 날씨 예보 (가져오는 중이거나 가져오지 못했을 수 있다) */
-  weather: WeatherState;
   /** 결과를 만든 뒤 설정을 바꿨으면 true (아래 결과가 이전 설정 기준임을 알린다) */
   stale: boolean;
 }) {
@@ -147,7 +143,6 @@ export default function ResultPanel({
           바뀐 설정으로 보려면 &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
         </p>
       )}
-      {parcelCount > 0 && <WeatherNotice weather={weather} date={settings.date} mode={settings.mode} />}
 
       {parcelCount > 0 && (
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">

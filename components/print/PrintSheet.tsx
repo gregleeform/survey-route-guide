@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { WeatherState } from "@/components/result/WeatherNotice";
 import { legendItems, type DaysDrawing, type LegendItem } from "@/lib/core/mapDrawing";
 import { commonPrefix, fitAddress, PAPER, scaleBar, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
 import { formatClock, formatDuration, type RoutePlan } from "@/lib/core/route";
@@ -25,7 +24,6 @@ export default function PrintSheet({
   day,
   records,
   excludedCount,
-  weather,
   mpp,
   map,
 }: {
@@ -39,7 +37,6 @@ export default function PrintSheet({
   day: { index: number; count: number } | null;
   records: SurveyRecords;
   excludedCount: number;
-  weather: WeatherState;
   /** 지도의 확대 수준 (축척 막대). 지도를 다 받기 전에는 null */
   mpp: number | null;
   map: ReactNode;
@@ -58,7 +55,6 @@ export default function PrintSheet({
   const units = (addressMm - 2) / (layout.fontPt * PT_MM);
 
   const end = planEndMinutes(plan, settings.inspectMinutes);
-  const forecast = weather.status === "done" ? weather.forecasts?.find((f) => f.date === settings.date) : undefined;
   const items = legendItems(settings.mode, drawing.lines);
   const bar = mpp === null ? null : scaleBar(mpp);
   const hasWalk = plan.legs.some((l) => l.roadEndWalk);
@@ -82,7 +78,6 @@ export default function PrintSheet({
         </p>
         <p className="truncate">
           출발 {formatClock(plan.departMinutes)} → {plan.returnMinutes !== undefined ? "복귀" : "조사 끝"} {formatClock(end)} · 총 {formatDuration(plan.totalMinutes)} · 이동 {planKm(plan).toFixed(1)}km
-          {forecast && ` · 날씨 ${forecast.sky} ${forecast.tempMin}~${forecast.tempMax}℃ 강수 ${forecast.popMax}%`}
         </p>
         <p className="truncate">{prefix ? `아래 주소의 앞부분: ${prefix}` : ""}</p>
       </header>
