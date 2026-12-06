@@ -1,11 +1,17 @@
 // 플랜 10: A4 한 장 인쇄의 틀 계산
 
 import { describe, expect, it } from "vitest";
-import { commonPrefix, fitAddress, PAPER, printLayout, scaleBar, textUnits, type Orientation } from "@/lib/core/printLayout";
+import { commonPrefix, fitAddress, PAPER, printLayout, PRINT_QR_MM, scaleBar, textUnits, type Orientation } from "@/lib/core/printLayout";
 
-describe.each<Orientation>(["landscape", "portrait"])("printLayout — %s", (orientation) => {
+// qr: 자차 인쇄물은 머리 오른쪽에 내비 목록 QR을 넣는다 (플랜 11-6)
+describe.each<[Orientation, boolean]>([
+  ["landscape", false],
+  ["portrait", false],
+  ["landscape", true],
+  ["portrait", true],
+])("printLayout — %s, QR %s", (orientation, qr) => {
   it.each([1, 2, 18, 30])("%d곳: 표와 지도가 종이 안에 들어간다", (count) => {
-    const l = printLayout(count, orientation);
+    const l = printLayout(count, orientation, qr);
     const page = PAPER[orientation];
     // 표의 줄: 머리글 + 출발지 + 필지
     const tableHeight = l.headRowMm + (count + 1) * l.rowMm;
@@ -24,6 +30,21 @@ describe.each<Orientation>(["landscape", "portrait"])("printLayout — %s", (ori
     // 표 글자는 9pt 아래로 내리지 않고, 줄은 글자보다 높다
     expect(l.fontPt).toBeGreaterThanOrEqual(9);
     expect(l.rowMm).toBeGreaterThanOrEqual((l.fontPt * 25.4) / 72 + 1);
+  });
+});
+
+describe("printLayout — 머리의 QR (플랜 11-6)", () => {
+  it("QR이 있으면 머리에 22mm QR과 위아래 여유가 들어가고, 없으면 머리는 그대로 15mm", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      expect(printLayout(18, orientation, true).headerMm).toBeGreaterThanOrEqual(PRINT_QR_MM + 2);
+      expect(printLayout(18, orientation).headerMm).toBe(15);
+    }
+  });
+  it("가로형 지도는 머리가 높아진 만큼만 줄어든다 (150mm 이상)", () => {
+    const without = printLayout(18, "landscape");
+    const withQr = printLayout(18, "landscape", true);
+    expect(without.map.width - withQr.map.width).toBe(withQr.headerMm - without.headerMm);
+    expect(withQr.map.width).toBeGreaterThanOrEqual(150);
   });
 });
 

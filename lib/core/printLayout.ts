@@ -31,15 +31,18 @@ export type PrintLayout = {
   fontPt: number;
 };
 
+/** 자차 인쇄물 머리 오른쪽의 내비 목록 QR 한 변 (둘레 흰 칸 포함). 주소를 뺀 30곳 링크도 한 칸이 0.3mm 이상이다 (플랜 11-3 · 11-6) */
+export const PRINT_QR_MM = 22;
+
 const HEAD_ROW = 6;
 const MAX_ROW = 8;
 const MAX_PORTRAIT_MAP = 150;
 const floor1 = (v: number) => Math.floor(v * 10) / 10;
 
-/** count: 필지 수. 표는 머리글 · 출발지 · 필지 줄이다 */
-export function printLayout(count: number, orientation: Orientation): PrintLayout {
+/** count: 필지 수. 표는 머리글 · 출발지 · 필지 줄이다. qr: 머리에 내비 목록 QR을 넣는다(자차) — 머리가 높아진 만큼 몸통이 줄어든다 */
+export function printLayout(count: number, orientation: Orientation, qr = false): PrintLayout {
   const page = PAPER[orientation];
-  const headerMm = 15;
+  const headerMm = qr ? PRINT_QR_MM + 2 : 15;
   const footerMm = 8;
   const bodyMm = page.height - headerMm - footerMm;
   const rows = count + 1;
