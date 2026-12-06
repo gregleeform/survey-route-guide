@@ -337,6 +337,35 @@
 - 탭을 오가도 순서 · 조사 기록 · 지도 크기는 그대로다.
 - 지도에서 위치를 찍기 시작하면 지도 탭으로 바꾼다.
 
+### 7.4 내비 목록 `/go` (휴대폰, 플랜 11)
+
+규칙은 3.4. 휴대폰 폭 한 줄 목록이고, PC에서는 가운데 좁은 칸으로 보인다.
+
+```
+┌──────────────────────────────────┐
+│ 실태조사 길잡이           내비 목록 │
+│ 2일차 · 1월 5일(월)                │
+│ 자차 · 4곳 · 주소 앞부분: 부산 ○구 ○동 │
+│ (지난 날짜면: "12월 1일 동선이에요…") │
+│ 내비 앱 [ 카카오내비 | 네이버 지도 ]  │
+│ 출발은 지금 위치 · P는 차 세우는 곳   │
+├──────────────────────────────────┤
+│ (1) 확인용 지점 1   보냄 ✓  [길안내] │
+│ (2) 확인용 지점 2          [길안내] │  ← 다음 필지는 테두리 · 검은 단추
+│     P 차 세우는 곳 · 걸어서 약 300m  │
+│ …                                │
+├──────────────────────────────────┤
+│ [   다음: 2번 길안내 · 네이버 지도로  ] │  ← 화면 아래에 붙어 있다
+└──────────────────────────────────┘
+```
+
+- 동선은 주소의 `#` 뒤에서 브라우저가 읽는다. 서버는 빈 틀만 보내고, 첫 그림에서는 "동선을 읽는 중…"이다.
+- 휴대폰인지는 브라우저 정보로 본다(아이폰 · 아이패드 · 안드로이드). 그 밖(PC)이면 앱 고르기 · [길안내] · 아래 단추 대신 "휴대폰에서 열어 주세요"와 지금 주소의 QR을 보인다.
+- 카카오내비는 카카오 JavaScript SDK(`Kakao.Navi.start`)로 연다. SDK는 이 화면에서만 불러온다. 네이버 지도는 앱 주소로 가는 링크다: 안드로이드는 `intent://…package=com.nhn.android.nmap`(앱이 없으면 플레이 스토어), 아이폰은 `nmap://navigation?…`.
+- 아이폰에서 네이버 지도를 누르면 그 뒤에 "네이버 지도가 열리지 않았나요? [앱 설치하기]"(앱스토어)를 보인다. 시간을 재서 앱스토어로 저절로 넘기지 않는다 — 사파리가 "앱에서 열까요?"를 묻는 동안 넘어가 버릴 수 있어서다(플랜 11 미결 질문).
+- 보낸 필지는 회색 번호와 '보냄 ✓'. 다른 링크를 열면 잊는다. 마지막 필지까지 보내면 아래 단추 자리에 "마지막 필지까지 보냈어요".
+- 주소 없는 링크(종이 QR)는 필지를 '○번'으로 보이고 "주소는 종이 순서표의 같은 번호에서 보세요"를 더한다.
+
 ## 8. 데이터 흐름과 계산 (입력 → 처리 → 출력)
 
 ### 8.1 전체 그림
@@ -561,6 +590,8 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 **오류 응답 모양 (공통):** `{ "error": { "code": "INVALID_INPUT", "message": "사용자에게 보여 줄 한국어 문장" } }`
 - 400 입력 잘못됨, 401 접속 코드 미통과, 429 너무 잦은 요청, 502 외부 서비스 실패(화면은 추정값으로 계속 진행)
 
+**화면의 문지기 (`proxy.ts`):** 쿠키가 없으면 API는 401, 화면은 `/login`으로 보낸다. `/go`에서 왔으면 `/login?next=/go`로 보내고, 입장 화면은 입장한 뒤 `next`가 `/go`일 때만 `/go`로, 그 밖에는 `/`로 간다(다른 사이트로 보내는 데 쓰이지 않게). 동선이 든 `#` 뒤는 서버로 가지 않지만 브라우저가 이동 내내 지키므로, 입장 화면은 `/go`에 지금의 `#` 뒤를 붙여 돌아간다(플랜 11-4).
+
 ## 10. 기술과 외부 서비스
 
 ### 10.1 기본 (고정)
@@ -608,6 +639,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   ├── layout.tsx
 │   ├── page.tsx                     # 메인 화면 (Workspace를 띄움)
 │   ├── login/page.tsx               # 입장 화면
+│   ├── go/page.tsx                  # 내비 목록 (휴대폰, 7.4)
 │   └── api/
 │       ├── auth/route.ts
 │       ├── auth/logout/route.ts
@@ -618,6 +650,8 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   ├── Workspace.tsx                # 메인 화면의 틀 · 상태 · 흐름 전부 (올리기 → 고르기 → 동선 → 결과)
 │   ├── StepNav.tsx                  # 단계 표시
 │   ├── LogoutButton.tsx
+│   ├── QrCode.tsx                   # 링크 → QR 그림 (SVG)
+│   ├── go/NavList.tsx               # 내비 목록: 앱 고르기 · 길안내 · 다음 단추 (7.4)
 │   ├── map/KakaoMap.tsx, MapLegend.tsx, markers.ts(마커 · 화살표 그림), labelDrag.ts(끌어 교환 손짓), LabelMenu.tsx(번호의 작은 창), ViewToggles.tsx(지도 보기 단추), StepBand.tsx(구간 보기 띠)
 │   ├── upload/UploadPanel.tsx
 │   ├── parcels/ParcelList.tsx, NeedsCheckList.tsx
@@ -640,12 +674,15 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   │   ├── steps.ts                 # 화면 상태 → 단계
 │   │   ├── summary.ts               # 결과 요약 · 확인할 것
 │   │   ├── printLayout.ts           # 인쇄 틀 계산 (8.8)
+│   │   ├── navLink.ts               # 하루 동선 링크 담기 · 풀기, 두 내비 앱의 길안내 값 (3.4)
+│   │   ├── qr.ts                    # QR 칸 표 → SVG 경로 (uqr)
+│   │   ├── loginReturn.ts           # 입장 뒤 돌아갈 곳 (/ 또는 /go)
 │   │   └── address.ts, parcels.ts, excelRules.ts, pasteText.ts, selection.ts, settings.ts,
 │   │       groups.ts, places.ts, survey.ts, exportRows.ts, kakaoLink.ts, transitText.ts
 │   ├── client/                      # 브라우저 전용
 │   │   ├── excel.ts, exportExcel.ts # 엑셀 읽기·만들기
 │   │   ├── geocode.ts, matrix.ts, routeLegs.ts   # 서버 API 부르기
-│   │   └── groupStorage.ts, placeStorage.ts                   # (nice) 브라우저 저장
+│   │   └── groupStorage.ts, placeStorage.ts, navAppStorage.ts # 브라우저 저장 (묶음 · 출발지 · 고른 내비 앱)
 │   └── server/                      # 서버 전용 (키 사용)
 │       ├── session.ts               # 쿠키 서명·확인
 │       ├── kakao.ts                 # 카카오 로컬 (주소 → 좌표)
@@ -675,6 +712,10 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 | 전체선택인데 필지가 30개 초과 | "30개까지만 선택했어요" | 앞에서부터 30개만 선택 |
 | 외부 호출 한도 초과 / 시간 마감 | 해당 구간 "추정값" 배지 + 상단 안내 | 남은 구간은 직선거리로 마무리 |
 | 섬 등 자차 경로 자체 실패 | "추정값" + "도로 끝에서 도보 이동 필요" | 직선거리 추정으로 계속 |
+| 내비 목록 링크가 깨짐 · 모르는 형식 | "동선을 읽지 못했어요. PC에서 QR을 다시 찍어 주세요" | 목록을 보이지 않음 |
+| 내비 목록 링크의 날짜가 지남 | "○월 ○일 동선이에요. 오늘 동선인지 확인해 주세요" | 막지 않고 목록을 보임 |
+| 내비 목록을 PC에서 엶 | "휴대폰에서 열어 주세요" + QR | 길안내 단추를 숨김 |
+| 카카오내비를 여는 SDK를 아직 못 받음 | "잠시 뒤 다시 눌러 주세요" | 보냄 표시를 하지 않음 |
 
 ## 13. 점검 방법
 
@@ -687,6 +728,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 | L3 전체 흐름 | 입장 → 올리기 → 고르기 → 동선 → 엑셀 받기 | 30필지 샘플로 실행 |
 | 실제 호출 | 로컬 · 배포에서 서버 API 응답과 자차 흐름(지도 · 엑셀 포함) | `scripts/check/` (공개 장소 지번 4필지, 명령은 CLAUDE.md 8장) |
 | 화면 틀 | 지도 상자 크기가 단계마다 같음, 마커가 모두 지도 안 (PC 1440×1000 · 휴대폰 390×844) | `scripts/check/screen.mjs` |
+| 내비 목록 | 입장 뒤 같은 링크로 돌아옴, 걷는 필지의 P, 고른 앱 기억, 네이버 지도 주소(안드로이드 intent · 아이폰 nmap), 보냄 표시와 다음 단추, PC 안내, 깨진 링크, 종이 링크 | `scripts/check/screen.mjs` (가짜 주소 링크, 카카오 호출 없음). 내비 앱이 실제로 열리는지는 휴대폰에서 직접 |
 | 속도 | 30필지 자차·도보 10초, 대중교통 30초 | 3회 측정 평균 기록 |
 | 개인정보 | 네트워크 요청에 주소·좌표 외 값 없음, 브라우저 코드에 서버 키 없음 | 브라우저 네트워크 탭·빌드 결과 검색 |
 
