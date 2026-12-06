@@ -340,6 +340,91 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
   return legs;
 }
 
+/** 이동 수단 비교 탭 (플랜 08): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통과 견준다 */
+async function checkCompare(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 비교 탭: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  try {
+    const legs = await makeDays(page);
+    await id("export-excel").and(page.locator(":enabled")).waitFor(); // 나누며 새로 생긴 구간의 확인이 끝난 뒤부터 센다
+    const modes = [];
+    page.on("request", (r) => {
+      if (r.url().endsWith("/api/route-legs")) modes.push(r.postDataJSON().mode);
+      if (r.url().endsWith("/api/matrix")) modes.push("matrix");
+    });
+    const status = (mode) => id(`compare-card-${mode}`).getAttribute("data-status");
+    const total = () => id("route-total").innerText().then((t) => t.replace(/\s+/g, " "));
+    const carTotal = await total();
+
+    // 탭: 한 줄에 화면 안
+    const row = await page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('[role="tablist"][aria-label="결과 보기"] [role="tab"]')];
+      const bar = tabs[0].closest('[role="tablist"]').parentElement;
+      return { count: tabs.length, rows: new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size, sideways: bar.scrollWidth - bar.clientWidth, page: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(row.count === 3 && row.rows === 1 && row.sideways <= 1 && row.page <= 1, "탭 줄이 한 줄에 화면 안 — 3개", `${row.count}개 · ${row.rows}줄 · 줄 안 옆으로 ${row.sideways}px · 화면 ${row.page}px`);
+
+    await id("tab-compare").click();
+    await id("compare").waitFor();
+    check((await status("car")) === "current" && (await status("transit")) === "none", "처음에는 자차가 지금 보는 결과, 대중교통은 계산 안 함", `${await status("car")} · ${await status("transit")}`);
+    const callsText = await id("compare-card-transit").innerText();
+    check(/약 22회/.test(callsText) && callsText.includes("참고: 하루 한도 1,000회"), "누르기 전에 길찾기 횟수의 어림(약 22회: 19 + 3)과 작은 한도 안내", callsText.replace(/\s+/g, " ").slice(0, 80));
+    check(!modes.includes("transit"), "누르기 전에는 대중교통을 계산하지 않음", `호출 ${modes.length}번`);
+
+    // 계산해 보기: 날마다 한 번씩 대중교통 구간 값을 묻고, 시간표(matrix)는 부르지 않는다
+    const before = modes.length;
+    await id("compare-calc-transit").click();
+    await id("compare-total-transit").waitFor();
+    const asked = modes.slice(before);
+    check(asked.length === 2 && asked.every((m) => m === "transit"), "대중교통은 날마다 구간 값만 물음 (시간표 없음)", asked.join());
+    check((await status("transit")) === "saved" && (await id("compare-bar-transit").evaluate((el) => parseFloat(el.style.width))) > 0, "계산한 카드 · 막대가 보임");
+    const hint = await id("compare-card-transit").innerText();
+    check(hint.includes("순서는 직선거리로 어림했어요") && /환승/.test(hint) && /도보 구간/.test(hint), "대중교통 카드: 직선거리 어림 안내 · 환승 · 도보 구간", hint.replace(/\s+/g, " ").slice(0, 100));
+    check((await total()) === carTotal, "계산해 보는 동안 지금 결과는 그대로", await total());
+    await page.screenshot({ path: join(folder, `compare-${view.id}.png`), fullPage: true });
+
+    // 이 수단으로 보기
+    await id("compare-use-transit").click();
+    await id("compare-note").waitFor();
+    check((await status("transit")) === "current" && (await status("car")) === "saved", "누르면 대중교통이 지금 보는 결과, 자차는 카드로 남음", `${await status("transit")} · ${await status("car")}`);
+    check((await id("compare-kept-car").count()) === 1, "바꾸기 전 결과(자차) 카드에 안내가 붙음");
+    check((await page.getByTestId("panel").innerText()).includes("대중교통") && (await id("day-visible-2").count()) === 1, "패널은 대중교통 · 나눈 두 날 그대로");
+    check((await id("nav-send").count()) === 0, "대중교통 결과에는 [내비로 보내기]가 없음");
+    // 다시 자차로: 바꾸기 전 결과 그대로, 다시 묻지 않는다
+    const again = modes.length;
+    await id("compare-use-car").click();
+    check((await total()) === carTotal && modes.length === again, "자차로 돌아가면 처음 결과 그대로 · 다시 묻지 않음", `${await total()} · 새 호출 ${modes.length - again}번`);
+
+    // 설정을 바꾸면 비교한 결과는 버려진다. 설정 폼은 지금 결과의 수단을 가리킨다
+    await id("edit-settings").click();
+    const picked = await page.locator('input[name="travel-mode"]:checked').locator("xpath=..").innerText();
+    check(picked.trim() === "자차", "설정 폼의 이동 수단이 결과의 수단을 따라감", picked.trim());
+    await page.locator('label:has(input[name="travel-mode"])', { hasText: "대중교통" }).click();
+    await id("tab-compare").click();
+    check((await status("transit")) === "none" && (await status("car")) === "current", "설정을 바꾸면 계산해 둔 카드는 버려짐", `${await status("transit")} · ${await status("car")}`);
+
+    // 확인 중인 구간이 있으면 끝난 뒤에 견준다
+    legs.delay = 3000;
+    await id("tab-table").click();
+    await id("route-row").nth(2).getByRole("button", { name: /한 칸 아래로/ }).click();
+    await id("table-checking-legs").waitFor();
+    await id("tab-compare").click();
+    const blocked = await id("compare-calc-transit").evaluate((el) => ({ disabled: el.disabled, text: el.textContent }));
+    check(blocked.disabled && blocked.text === "확인이 끝나면 눌러요", "확인 중에는 [계산해 보기]가 눌리지 않음", blocked.text);
+    legs.delay = 0;
+    await id("table-checking-legs").waitFor({ state: "detached" });
+    check(await id("compare-calc-transit").isEnabled(), "확인이 끝나면 다시 눌림");
+
+    const bad = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(bad <= 1, "화면이 옆으로 밀리지 않음", `${bad}px`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -1321,6 +1406,7 @@ await run.main(async () => {
       // 한 크기에서 멈춰도 다른 크기는 확인한다
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
+      await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }

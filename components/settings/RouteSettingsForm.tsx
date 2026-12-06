@@ -49,6 +49,7 @@ export default function RouteSettingsForm({
   lookingUp,
   onSubmit,
   onChange,
+  followMode,
 }: {
   origin: OriginState;
   onOriginAddressChange: (address: string) => void;
@@ -71,6 +72,8 @@ export default function RouteSettingsForm({
   onSubmit: (settings: RouteSettings) => void;
   /** 날짜·시각·끝내는 곳·이동 수단·조사 시간 중 하나라도 바꾸면 알린다 (이전 결과가 오래됐음을 보여 주는 데 쓴다) */
   onChange?: () => void;
+  /** 결과의 이동 수단이 (이동 수단 비교에서) 바뀌면 이 폼의 고른 수단도 따라간다. 결과가 없으면 비워 둔다 */
+  followMode?: TravelMode;
 }) {
   // 조사 날짜는 이 컴퓨터의 오늘 날짜를 기본으로 보여 준다. 사용자가 고르면 그 값을 쓴다.
   // (서버와 브라우저의 날짜가 달라 생기는 오류를 피하려고, 서버에서 그릴 때는 빈 값으로 둔다)
@@ -81,6 +84,12 @@ export default function RouteSettingsForm({
   const [departTime, setDepartTime] = useState(DEFAULT_DEPART_TIME);
   const [endMode, setEndMode] = useState<RouteSettings["endMode"]>(DEFAULT_DRAFT_VALUES.endMode);
   const [mode, setMode] = useState<TravelMode>(DEFAULT_DRAFT_VALUES.mode);
+  const [followed, setFollowed] = useState(followMode);
+  if (followMode !== followed) {
+    // 결과의 수단이 바뀌었다: 폼도 그 수단을 가리킨다 (설정을 바꾼 것은 아니라서 onChange는 부르지 않는다)
+    setFollowed(followMode);
+    if (followMode) setMode(followMode);
+  }
   const [inspectMinutes, setInspectMinutes] = useState<string>(DEFAULT_DRAFT_VALUES.inspectMinutes);
   const [errors, setErrors] = useState<SettingsErrors>({});
 

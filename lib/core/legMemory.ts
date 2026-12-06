@@ -45,7 +45,7 @@ const legKey = (leg: Pick<Leg, "from" | "to">) => `${leg.from}>${leg.to}`;
 const plansOf = (r: Pick<CheckingResult, "plan" | "days">) => r.days ?? [r.plan];
 
 /** 처음 계산한 결과에서 기억을 만든다. roadEnds는 시간표 단계에서 알아낸 도로 끝(있으면 경로보다 먼저 쓴다) */
-export function initialMemory(plan: RoutePlan, roadEnds: ReadonlyMap<string, Coord> = new Map()): LegMemory {
+export function initialMemory(plan: Pick<RoutePlan, "legs">, roadEnds: ReadonlyMap<string, Coord> = new Map()): LegMemory {
   return {
     known: new Map(plan.legs.filter((l) => !l.estimated).map((l) => [legKey(l), l])),
     failed: new Set(plan.legs.filter((l) => l.estimated).map(legKey)),
