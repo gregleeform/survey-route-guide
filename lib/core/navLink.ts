@@ -127,11 +127,30 @@ export function navTarget(stop: NavStop): { name: string; coord: Coord } {
   return { name, coord: stop.coord };
 }
 
-/** 네이버 지도 앱 길안내 주소. appname은 모바일 웹이면 웹 페이지 주소 (8.3.2) */
-export function naverNavigationUrl(stop: NavStop, appname: string): string {
+/** 네이버 지도 앱이 없을 때 아이폰에서 보낼 앱스토어 주소 (네이버 URL Scheme 문서의 앱 번호) */
+export const NAVER_MAP_APP_STORE_URL = "https://apps.apple.com/kr/app/id311867728";
+
+function naverQuery(stop: NavStop, appname: string): string {
   const t = navTarget(stop);
-  const q = [`dlat=${t.coord.lat}`, `dlng=${t.coord.lng}`, `dname=${encodeURIComponent(t.name)}`, `appname=${encodeURIComponent(appname)}`];
-  return `nmap://navigation?${q.join("&")}`;
+  return [`dlat=${t.coord.lat}`, `dlng=${t.coord.lng}`, `dname=${encodeURIComponent(t.name)}`, `appname=${encodeURIComponent(appname)}`].join("&");
+}
+
+/** 네이버 지도 앱 길안내 주소. 출발지를 빼면 지금 위치에서 출발한다. appname은 모바일 웹이면 웹 페이지 주소 (8.3.2) */
+export function naverNavigationUrl(stop: NavStop, appname: string): string {
+  return `nmap://navigation?${naverQuery(stop, appname)}`;
+}
+
+/** 안드로이드 모바일 웹용: 같은 길안내를 intent 주소로 감싼다. 앱이 없으면 크롬이 플레이스토어로 보낸다 (네이버 문서의 모바일 웹 방법) */
+export function naverAndroidIntentUrl(stop: NavStop, appname: string): string {
+  return `intent://navigation?${naverQuery(stop, appname)}#Intent;scheme=nmap;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.nhn.android.nmap;end`;
+}
+
+/** 휴대폰 종류. 아이패드는 맥처럼 보이므로 터치 지점 수로 가른다. PC면 null (내비 앱이 열리지 않는다) */
+export function phonePlatform(userAgent: string, maxTouchPoints: number): "ios" | "android" | null {
+  if (/Android/i.test(userAgent)) return "android";
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return "ios";
+  if (/Macintosh/i.test(userAgent) && maxTouchPoints > 1) return "ios";
+  return null;
 }
 
 /** 카카오내비 길안내(`Kakao.Navi.start`)에 넘길 값. x는 경도, y는 위도 (8.3.2) */
@@ -144,6 +163,14 @@ export function kakaoNaviStartArgs(stop: NavStop): { name: string; x: number; y:
 export function nextStopIndex(lastSent: number | null, count: number): number | null {
   const next = lastSent === null ? 0 : lastSent + 1;
   return next < count ? next : null;
+}
+
+/** 목록 제목: "1일차 · 12월 8일(화)" (나누지 않은 동선이면 날짜만) */
+export function navDayTitle(d: NavDay): string {
+  const [y, m, day] = d.date.split("-").map(Number);
+  const weekday = "일월화수목금토"[new Date(Date.UTC(y, m - 1, day)).getUTCDay()];
+  const date = `${m}월 ${day}일(${weekday})`;
+  return d.dayCount > 1 ? `${d.day}일차 · ${date}` : date;
 }
 
 /** 링크의 조사 날짜가 오늘(YYYY-MM-DD)보다 앞이면 true */

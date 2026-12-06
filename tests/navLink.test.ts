@@ -10,6 +10,9 @@ import {
   navLinkUrl,
   naverNavigationUrl,
   navTarget,
+  naverAndroidIntentUrl,
+  phonePlatform,
+  navDayTitle,
   nextStopIndex,
   withoutNames,
   type NavStop,
@@ -170,6 +173,11 @@ describe("앱별 길안내", () => {
     expect(url).not.toMatch(/slat|v1lat/);
   });
 
+  it("네이버 지도(안드로이드): 같은 값을 intent 주소로 감싸 앱이 없으면 플레이스토어로 간다", () => {
+    const url = naverAndroidIntentUrl(stop(), "https://gil-jabi.vercel.app");
+    expect(url).toBe(`intent://navigation?dlat=35.16&dlng=129.16&dname=${encodeURIComponent("우동 산123-4")}&appname=${encodeURIComponent("https://gil-jabi.vercel.app")}#Intent;scheme=nmap;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.nhn.android.nmap;end`);
+  });
+
   it("카카오내비: x는 경도, y는 위도, 좌표 형식은 wgs84", () => {
     expect(kakaoNaviStartArgs(stop())).toEqual({ name: "우동 산123-4", x: 129.16, y: 35.16, coordType: "wgs84" });
   });
@@ -181,6 +189,22 @@ describe("목록 화면의 작은 계산", () => {
     expect(nextStopIndex(0, 3)).toBe(1);
     expect(nextStopIndex(2, 3)).toBeNull();
     expect(nextStopIndex(null, 0)).toBeNull();
+  });
+
+  it.each<[string, string, number, "ios" | "android" | null]>([
+    ["아이폰", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148", 5, "ios"],
+    ["아이패드(맥처럼 보임)", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", 5, "ios"],
+    ["안드로이드", "Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", 5, "android"],
+    ["맥 PC", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15", 0, null],
+    ["윈도 PC", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36 Edg/131.0", 0, null],
+  ])("휴대폰 종류: %s", (_, ua, touch, expected) => {
+    expect(phonePlatform(ua, touch)).toBe(expected);
+  });
+
+  it("목록 제목: 나눈 동선이면 몇째 날, 날짜와 요일", () => {
+    const d = { date: "2026-12-08", day: 1, dayCount: 2, prefix: "", stops: [] };
+    expect(navDayTitle(d)).toBe("1일차 · 12월 8일(화)");
+    expect(navDayTitle({ ...d, date: "2027-01-03", dayCount: 1 })).toBe("1월 3일(일)");
   });
 
   it("조사 날짜가 지났는지", () => {
