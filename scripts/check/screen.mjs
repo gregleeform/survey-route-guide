@@ -1243,6 +1243,19 @@ async function checkGo(browser, folder) {
     await context.close();
   }
 
+  // 2-1. 순서를 건너뛰어 보내면 실제로 보낸 필지만 '보냄', 다음은 마지막으로 보낸 필지의 다음 (PR #28 리뷰)
+  {
+    const { context, page, id } = await open(devices["Pixel 7"], GO_NAMED);
+    await id("go-title").waitFor();
+    await id("go-app-naver").click(); // 확인용 브라우저에는 앱이 없어 눌러도 그 자리에 남는다
+    await id("go-navi").nth(2).click();
+    await page.waitForTimeout(300);
+    const sent = (await id("go-row").allTextContents()).map((r) => r.includes("보냄"));
+    const next = (await id("go-next").textContent()).replace(/\s+/g, " ");
+    run.check(sent.join() === "false,false,true,false" && next.includes("4번"), "[내비 목록] 3번을 먼저 보내면 3번만 '보냄', 다음은 4번", `보냄 ${sent.map((s, i) => (s ? i + 1 : "")).filter(Boolean).join(",") || "없음"} · ${next}`);
+    await context.close();
+  }
+
   // 3. 아이폰: 네이버 지도는 nmap 주소, 누른 뒤에 '앱 설치하기' 안내
   {
     const { context, id } = await open(devices["iPhone 13"], GO_NAMED);

@@ -57,8 +57,8 @@ export default function NavList() {
   const app = useSyncExternalStore(subscribeNavApp, readNavApp, (): NavApp => "kakao");
   const today = useSyncExternalStore(noSubscribe, todayLocal, () => "");
   const decoded = useMemo(() => (hash === null ? null : decodeNavDay(hash)), [hash]);
-  // 보낸 필지는 화면 상태에만 둔다. 다른 링크로 바뀌면 잊는다
-  const [sent, setSent] = useState<{ hash: string; index: number } | null>(null);
+  // 보낸 필지(보낸 차례대로의 번호)는 화면 상태에만 둔다. 다른 링크로 바뀌면 잊는다
+  const [sent, setSent] = useState<{ hash: string; indices: number[] } | null>(null);
   const [kakaoReady, setKakaoReady] = useState(false);
   const [notice, setNotice] = useState("");
   const [naverTried, setNaverTried] = useState(false);
@@ -97,13 +97,15 @@ export default function NavList() {
   }
 
   const day = decoded.day;
-  const lastSent = sent && sent.hash === hash ? sent.index : null;
+  // 실제로 누른 필지만 '보냄'. 다음은 마지막으로 보낸 필지의 다음이다(건너뛴 필지로 돌아가지 않는다, DESIGN 3.4)
+  const sentIndices = sent && sent.hash === hash ? sent.indices : [];
+  const lastSent = sentIndices.at(-1) ?? null;
   const next = nextStopIndex(lastSent, day.stops.length);
   const phone = platform === "ios" || platform === "android";
   const nameless = day.stops.every((s) => !s.name);
   const appName = APPS.find((a) => a.id === app)?.label ?? "";
   const markSent = (i: number) => {
-    setSent({ hash: hash ?? "", index: i });
+    setSent({ hash: hash ?? "", indices: [...sentIndices.filter((j) => j !== i), i] });
     setNotice("");
   };
   const startKakao = (stop: NavStop, i: number) => {
@@ -224,7 +226,7 @@ export default function NavList() {
 
       <ol className="flex flex-col gap-1.5 p-3">
         {day.stops.map((s, i) => {
-          const isSent = lastSent !== null && i <= lastSent;
+          const isSent = sentIndices.includes(i);
           const isNext = i === next;
           return (
             <li
