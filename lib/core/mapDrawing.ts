@@ -83,7 +83,7 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
 // ── 색 ────────────────────────────────────────────────────────────────
 
 /** 나누지 않은 동선의 경로선 · 마커 색: 이동 수단마다 다르게 */
-export const MODE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#ea580c" } as const;
+export const MODE_COLORS = { car: "#2563eb", transit: "#16a34a" } as const;
 /** 여러 날로 나눈 동선의 날짜별 색: 밝기도 다른 짝 (파랑 · 주황). app/globals.css의 --day-1 · --day-2와 같다 */
 export const DAY_COLORS = ["#1d4ed8", "#c2410c"] as const;
 
