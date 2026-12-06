@@ -11,6 +11,7 @@ import { exportBaseName } from "@/lib/core/exportRows";
 import { daysDrawing } from "@/lib/core/mapDrawing";
 import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
 import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
+import { navDayFromPlan, navLinkUrl, withoutNames } from "@/lib/core/navLink";
 import type { RoutePlan } from "@/lib/core/route";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
@@ -84,7 +85,12 @@ export default function PrintPreview({
   const onReady = useCallback((mpp: number) => setReady({ orientation, mpp }), [orientation]);
   const mpp = ready?.orientation === orientation ? ready.mpp : null;
 
-  const layout = printLayout(plan.orderIds.length, orientation);
+  // 자차는 머리에 내비 목록 QR. 종이 QR은 주소를 빼고 담는다(촘촘하면 휴대폰 카메라로 읽기 어렵다, DESIGN 3.4)
+  const qrLink = useMemo(
+    () => (settings.mode === "car" && plan.orderIds.length > 0 ? navLinkUrl(window.location.origin, withoutNames(navDayFromPlan(settings, plan, parcels, day))) : null),
+    [settings, plan, parcels, day],
+  );
+  const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null);
   const paper = A4[orientation];
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
@@ -126,6 +132,7 @@ export default function PrintPreview({
               day={day}
               records={records}
               excludedCount={excludedCount}
+              qrLink={qrLink}
               mpp={mpp}
               map={
                 <KakaoMap

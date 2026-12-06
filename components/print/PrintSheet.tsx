@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import QrCode from "@/components/QrCode";
 import { legendItems, type DaysDrawing, type LegendItem } from "@/lib/core/mapDrawing";
-import { commonPrefix, fitAddress, PAPER, scaleBar, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
+import { commonPrefix, fitAddress, PAPER, PRINT_QR_MM, scaleBar, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
 import { formatClock, formatDuration, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { planEndMinutes, planKm } from "@/lib/core/summary";
@@ -24,6 +25,7 @@ export default function PrintSheet({
   day,
   records,
   excludedCount,
+  qrLink,
   mpp,
   map,
 }: {
@@ -37,6 +39,8 @@ export default function PrintSheet({
   day: { index: number; count: number } | null;
   records: SurveyRecords;
   excludedCount: number;
+  /** 머리 오른쪽에 넣을 내비 목록 링크(주소 뺌). 자차만, 아니면 null */
+  qrLink: string | null;
   /** 지도의 확대 수준 (축척 막대). 지도를 다 받기 전에는 null */
   mpp: number | null;
   map: ReactNode;
@@ -71,15 +75,25 @@ export default function PrintSheet({
 
   return (
     <div data-testid="print-sheet" className="print-sheet flex flex-col overflow-hidden bg-white text-black" style={{ width: mm(paper.width), height: mm(paper.height), fontSize: `${layout.fontPt}pt`, lineHeight: 1.2 }}>
-      <header className="shrink-0 overflow-hidden whitespace-nowrap border-b-2 border-black" style={{ height: mm(layout.headerMm) }}>
-        <p style={{ fontSize: "12pt" }} className="truncate font-bold">
-          실태조사 동선 · {day ? `${day.index + 1}일차(${day.count}일 중) · ` : ""}
-          {settings.date} · {MODE_LABELS[settings.mode]} · {plan.orderIds.length}필지
-        </p>
-        <p className="truncate">
-          출발 {formatClock(plan.departMinutes)} → {plan.returnMinutes !== undefined ? "복귀" : "조사 끝"} {formatClock(end)} · 총 {formatDuration(plan.totalMinutes)} · 이동 {planKm(plan).toFixed(1)}km
-        </p>
-        <p className="truncate">{prefix ? `아래 주소의 앞부분: ${prefix}` : ""}</p>
+      <header className="flex shrink-0 items-start justify-between gap-[4mm] overflow-hidden whitespace-nowrap border-b-2 border-black" style={{ height: mm(layout.headerMm) }}>
+        <div className="min-w-0">
+          <p style={{ fontSize: "12pt" }} className="truncate font-bold">
+            실태조사 동선 · {day ? `${day.index + 1}일차(${day.count}일 중) · ` : ""}
+            {settings.date} · {MODE_LABELS[settings.mode]} · {plan.orderIds.length}필지
+          </p>
+          <p className="truncate">
+            출발 {formatClock(plan.departMinutes)} → {plan.returnMinutes !== undefined ? "복귀" : "조사 끝"} {formatClock(end)} · 총 {formatDuration(plan.totalMinutes)} · 이동 {planKm(plan).toFixed(1)}km
+          </p>
+          <p className="truncate">{prefix ? `아래 주소의 앞부분: ${prefix}` : ""}</p>
+        </div>
+        {qrLink && (
+          <div className="flex shrink-0 items-center gap-[2.5mm]">
+            <p className="text-right whitespace-normal" style={{ width: mm(40), fontSize: "8pt", lineHeight: 1.35 }}>
+              <strong>휴대폰으로 찍으면 내비 목록</strong>이 열려요. 카카오내비 · 네이버 지도로 한 곳씩 안내해요.
+            </p>
+            <QrCode text={qrLink} size={mm(PRINT_QR_MM)} label="이 날의 내비 목록을 휴대폰으로 여는 QR" testId="print-qr" />
+          </div>
+        )}
       </header>
 
       <div className={`flex min-h-0 ${landscape ? "flex-row" : "flex-col"}`} style={{ height: mm(layout.bodyMm), gap: landscape ? mm(layout.gapMm) : 0 }}>
@@ -177,6 +191,7 @@ export default function PrintSheet({
         </p>
         <p className="truncate">
           {settings.mode === "car" ? "카카오 길찾기 기준(만든 때의 교통 상황)" : "카카오 길찾기 기준"} · 인쇄 {new Date().toLocaleDateString("ko-KR")}
+          {qrLink && " · QR: 출발지 · 주소는 담지 않음(번호는 이 표와 같음)"}
         </p>
       </footer>
     </div>
