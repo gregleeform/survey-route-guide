@@ -5,6 +5,7 @@
 // - 필지 하나 = 짧은 주소 . 위도 . 경도 . 걷기. 주소는 base64url(UTF-8), 좌표는 1e-5도 단위 정수를 앞 필지와의 차이로 36진수.
 // - 걷기: 비어 있으면 차로 가는 필지, 'w'면 걸어 들어가지만 차 세우는 곳을 모름, '(위도차)_(경도차)[_(m)]'면 차 세우는 곳(필지와의 차이).
 // - 출발지는 담지 않는다(집일 수 있다). `#` 뒤라 서버로 가지 않는다(5장).
+// - A4 종이 QR은 주소를 비워서 담는다(withoutNames). 주소까지 담으면 QR이 너무 촘촘해진다(플랜 11-3).
 
 import { commonPrefix } from "./printLayout";
 import type { RoutePlan } from "./route";
@@ -18,7 +19,7 @@ const MAX_STOPS = 30;
 export type NavStop = {
   /** 방문 번호 (그날 1부터) */
   order: number;
-  /** 짧은 주소 (모든 주소에 같은 앞부분을 뺀 것) */
+  /** 짧은 주소 (모든 주소에 같은 앞부분을 뺀 것). 종이 QR로 온 링크면 빈 글자 */
   name: string;
   /** 필지 좌표 */
   coord: Coord;
@@ -64,6 +65,11 @@ export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels
   return { date: settings.date, day: day ? day.index + 1 : 1, dayCount: day ? day.count : 1, prefix, stops };
 }
 
+/** A4 종이 QR용: 주소(앞부분 포함)를 비운다. 목록은 '○번'으로, 내비에는 '○번 필지'로 보인다 (DESIGN 3.4) */
+export function withoutNames(d: NavDay): NavDay {
+  return { ...d, prefix: "", stops: d.stops.map((s) => ({ ...s, name: "" })) };
+}
+
 /** 링크의 # 뒤에 들어갈 글자 */
 export function encodeNavDay(d: NavDay): string {
   const fields = [NAV_LINK_VERSION, d.date.replaceAll("-", ""), String(d.day), String(d.dayCount), toBase64Url(d.prefix)];
@@ -104,7 +110,7 @@ export function decodeNavDay(hash: string): DecodeResult {
       const lat = prev.lat + parseInt36(rest[i + 1]);
       const lng = prev.lng + parseInt36(rest[i + 2]);
       const coord = { lat: lat / SCALE, lng: lng / SCALE };
-      if (!name || !inKorea(coord)) return broken();
+      if (!inKorea(coord)) return broken();
       stops.push({ order: stops.length + 1, name, coord, ...parseWalk(rest[i + 3], lat, lng) });
       prev = { lat, lng };
     }
@@ -116,8 +122,9 @@ export function decodeNavDay(hash: string): DecodeResult {
 
 /** 내비에 넘길 목적지: 걸어 들어가는 필지는 차 세우는 곳, 모르면 필지 */
 export function navTarget(stop: NavStop): { name: string; coord: Coord } {
-  if (stop.park) return { name: `${stop.name} 차 세우는 곳`, coord: stop.park };
-  return { name: stop.name, coord: stop.coord };
+  const name = stop.name || `${stop.order}번 필지`;
+  if (stop.park) return { name: `${name} 차 세우는 곳`, coord: stop.park };
+  return { name, coord: stop.coord };
 }
 
 /** 네이버 지도 앱 길안내 주소. appname은 모바일 웹이면 웹 페이지 주소 (8.3.2) */

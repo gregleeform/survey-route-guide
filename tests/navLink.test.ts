@@ -11,6 +11,7 @@ import {
   naverNavigationUrl,
   navTarget,
   nextStopIndex,
+  withoutNames,
   type NavStop,
 } from "@/lib/core/navLink";
 import { offsetCoord } from "@/lib/core/roadEnd";
@@ -121,7 +122,6 @@ describe("encodeNavDay · decodeNavDay — 링크에 담고 풀기", () => {
     ["몇째 날이 날 수보다 큼", (f) => { f[2] = "3"; f[3] = "2"; }],
     ["몇째 날이 0", (f) => { f[2] = "0"; }],
     ["UTF-8이 아닌 주소", (f) => { f[5] = "_w"; }],
-    ["빈 주소", (f) => { f[5] = ""; }],
     ["좌표가 숫자가 아님", (f) => { f[6] = "1+2"; }],
     ["한국 밖 좌표", (f) => { f[6] = "zzzzz"; }],
     ["걷기 칸이 깨짐", (f) => { f[8] = "1_2_3_4"; }],
@@ -130,6 +130,15 @@ describe("encodeNavDay · decodeNavDay — 링크에 담고 풀기", () => {
     const fields = encodeNavDay(navDayFromPlan(settings, planRoute(settings, ps), ps, null)).split(".");
     tamper(fields);
     expect(decodeNavDay(fields.join("."))).toEqual({ ok: false, reason: "broken" });
+  });
+
+  it("종이 QR용: 주소를 빼고 담아도 풀리고, 30곳도 400자 안이다 (25mm 미만 QR로 읽히게)", () => {
+    const ps = parcels(30);
+    const d = withoutNames(navDayFromPlan(settings, walkPlan(ps).plan, ps, null));
+    expect(d.prefix).toBe("");
+    expect(d.stops.every((s) => s.name === "")).toBe(true);
+    expect(decodeNavDay(encodeNavDay(d))).toEqual({ ok: true, day: d });
+    expect(navLinkUrl("https://gil-jabi.vercel.app", d).length).toBeLessThanOrEqual(400);
   });
 
   it("30곳이 넘으면 broken", () => {
@@ -148,6 +157,11 @@ describe("앱별 길안내", () => {
     expect(navTarget(stop())).toEqual({ name: "우동 산123-4", coord: { lat: 35.16, lng: 129.16 } });
     expect(navTarget(stop({ walk: true, park, walkMeters: 120 }))).toEqual({ name: "우동 산123-4 차 세우는 곳", coord: park });
     expect(navTarget(stop({ walk: true }))).toEqual({ name: "우동 산123-4", coord: { lat: 35.16, lng: 129.16 } });
+  });
+
+  it("주소가 없는 필지(종이 QR)는 '○번 필지'로 보낸다", () => {
+    expect(navTarget(stop({ order: 3, name: "" })).name).toBe("3번 필지");
+    expect(navTarget(stop({ order: 3, name: "", walk: true, park })).name).toBe("3번 필지 차 세우는 곳");
   });
 
   it("네이버 지도: nmap://navigation에 도착지만 넣고(출발은 지금 위치) 이름 · appname은 퍼센트 인코딩", () => {
