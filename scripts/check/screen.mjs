@@ -301,12 +301,12 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page, { roadEndAt } = {}) {
+async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false } = {}) {
   const id = (name) => page.getByTestId(name);
   const legs = { delay: 0, calls: 0 };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
-  const spot = (n) => (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
+  const spot = (n) => spread ? spread(n) : (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
   await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: spot(Number(address.match(/\d+$/)[0])) })) })));
   await page.route("**/api/matrix", (r) => {
     const { points } = r.request().postDataJSON();
@@ -320,25 +320,28 @@ async function makeDays(page, { roadEndAt } = {}) {
     const { points } = r.request().postDataJSON();
     legs.calls += 1;
     if (legs.delay) await new Promise((resolve) => setTimeout(resolve, legs.delay));
-    return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to] })) }));
+    const ride = transit ? { transfers: 3, lines: ["2호선", "동해선", "급행 1003번", "기장군 마을버스 8-1"] } : {};
+    return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to], ...ride })) }));
   });
   await page.route("**/api/weather", (r) => r.fulfill(json({ error: { code: "NOT_CONFIGURED" } }, 500)));
 
   await page.goto(`${base}/`);
   await id("access-code").fill(run.accessCode);
   await id("login-submit").click();
-  const count = 20;
-  await id("paste-input").fill(Array.from({ length: count }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
+  await id("paste-input").fill(Array.from({ length: count }, (_, i) => address(i + 1)).join("\n"));
   await id("paste-add").click();
   await id("step-next").and(page.locator(":enabled")).click();
   await id("select-all").click();
   await id("origin-input").fill("확인용 지점 0");
   await id("origin-find").click();
   await id("origin-found").waitFor();
+  if (transit) await page.getByText("대중교통", { exact: true }).click();
   await id("route-submit").click();
   await id("route-total").waitFor();
-  await page.getByRole("button", { name: "여러 날로 나누기" }).click();
-  await id("day-visible-2").waitFor();
+  if (split) {
+    await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+    await id("day-visible-2").waitFor();
+  }
   return legs;
 }
 
@@ -854,6 +857,130 @@ async function checkViews(browser, view, folder) {
   }
 }
 
+/** A4 인쇄: 미리보기에서 PDF로 뽑아 늘 한 장인지, 고른 날만 들어가는지 본다 (가짜 응답) */
+async function checkPrint(browser, folder) {
+  // 시 · 구 · 읍 · 리 · 산 번지를 모두 쓴 긴 지번 (끝의 숫자로 가짜 좌표를 정한다)
+  const long = (n) => `부산광역시 기장군 ${["일광읍 횡계리", "장안읍 좌천리", "정관읍 두명리"][n % 3]} 산 ${1000 + n}-${n}`;
+  const grid = (n) => ({ lat: 35.15 + (n % 6) * 0.012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.016 + (n % 2) * 0.003 });
+  async function open({ viewport = { width: 1440, height: 1000 }, ...options }) {
+    const context = await browser.newContext({ viewport, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await makeDays(page, { spread: grid, address: long, split: false, ...options });
+    return { context, page, errors, id: (name) => page.getByTestId(name) };
+  }
+  /** 방향을 고르고 지도가 준비되면 PDF를 뽑아 쪽 수와 종이에 든 것을 읽는다 */
+  async function print({ page, id }, orientation, name) {
+    await id(`print-${orientation}`).click();
+    await id("print-run").and(page.locator(":enabled")).waitFor();
+    await page.waitForTimeout(800);
+    await page.emulateMedia({ media: "print" });
+    const paper = await page.evaluate(() => {
+      const preview = document.querySelector(".print-preview");
+      return getComputedStyle(preview).backgroundColor === "rgb(255, 255, 255)" && getComputedStyle(document.querySelector(".print-root")).display === "none";
+    });
+    await page.emulateMedia({ media: null }); // 화면 모드를 켜 두면 PDF도 화면 모양으로 뽑힌다
+    const pdf = await page.pdf({ path: join(folder, `${name}-${orientation}.pdf`), preferCSSPageSize: true, printBackground: true });
+    const sheet = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="print-sheet"]');
+      const map = root.querySelector('[data-testid="print-map"]');
+      const images = [...map.querySelectorAll("img")];
+      const rows = [...root.querySelectorAll('[data-testid="print-row"]')];
+      const table = root.querySelector("table").getBoundingClientRect();
+      const box = root.getBoundingClientRect();
+      return {
+        rows: rows.length,
+        addresses: rows.slice(1).map((r) => r.children[1].textContent),
+        numbers: images.filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d+)<\/text>/)?.[1]).filter(Boolean).length,
+        tiles: images.filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).length,
+        lines: [...map.querySelectorAll("svg path")].filter((p) => parseFloat(p.style.strokeWidth) >= 3).length,
+        fits: table.bottom <= box.bottom + 1 && table.right <= box.right + 1,
+        rowHeights: Math.max(...rows.map((r) => r.getBoundingClientRect().height)) - Math.min(...rows.map((r) => r.getBoundingClientRect().height)),
+      };
+    });
+    const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    return { pages, paper, ...sheet };
+  }
+  for (const count of [1, 18, 30]) {
+    const session = await open({ count });
+    if (count === 1) await checkModal(session);
+    await session.id("print").click();
+    for (const orientation of ["landscape", "portrait"]) {
+      const r = await print(session, orientation, `print-${count}`);
+      const label = `[인쇄] ${count}곳 ${orientation === "landscape" ? "가로" : "세로"}`;
+      run.check(r.pages === 1 && r.fits, `${label}: 한 장`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄${r.fits ? "" : " · 표가 종이를 넘음"}`);
+      run.check(r.rows === count + 1 && r.numbers === count && r.tiles > 0 && r.lines > 0, `${label}: 지도(바탕 · 선 · 번호)와 표`, `번호 ${r.numbers} · 타일 ${r.tiles} · 선 ${r.lines}`);
+      // 주소가 하나뿐이면 머리로 올릴 공통 앞부분이 없다
+      if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
+      run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
+    }
+    await session.id("print-close").click();
+    run.check(session.errors.length === 0 && (await session.id("print-sheet").count()) === 0, `[인쇄] ${count}곳: 닫기, 화면 오류 없음`, session.errors.join(" / "));
+    await session.context.close();
+  }
+  // 긴 대중교통 노선이 섞인 30곳, 휴대폰에서 연 미리보기도 한 장
+  for (const [label, options] of [["30곳 대중교통", { count: 30, transit: true }], ["18곳 휴대폰", { count: 18, viewport: { width: 390, height: 844 } }]]) {
+    const other = await open(options);
+    await other.id("print").click();
+    for (const orientation of ["landscape", "portrait"]) {
+      const r = await print(other, orientation, `print-${options.transit ? "transit" : "mobile"}`);
+      const name = `[인쇄] ${label} ${orientation === "landscape" ? "가로" : "세로"}`;
+      run.check(r.pages === 1 && r.fits && r.rowHeights < 3 && r.numbers === options.count && r.tiles > 0, `${name}: 한 장, 줄 높이가 고르고 지도와 표`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄 · 번호 ${r.numbers} · 줄 높이 차 ${r.rowHeights.toFixed(1)}px`);
+    }
+    await other.page.screenshot({ path: join(folder, `preview-${options.transit ? "transit" : "mobile"}.png`) });
+    await other.context.close();
+  }
+
+  // 두 날로 나눈 동선: 고른 날만
+  const session = await open({ count: 20, split: true });
+  for (const [day, rows] of [[1, 18], [2, 2]]) {
+    await session.page.getByRole("tab", { name: new RegExp(`${day}일차`) }).click();
+    await session.id("print").click();
+    for (const orientation of ["landscape", "portrait"]) {
+      const r = await print(session, orientation, `print-day${day}`);
+      run.check(r.pages === 1 && r.rows === rows + 1 && r.numbers === rows, `[인쇄] ${day}일차 ${orientation === "landscape" ? "가로" : "세로"}: 그날의 표와 지도 번호만, 한 장`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄 · 번호 ${r.numbers}`);
+    }
+    await session.id("print-close").click();
+  }
+  await session.context.close();
+}
+
+/** 인쇄 미리보기는 모달이다: 열면 포커스가 안으로 오고, Tab으로 뒤 화면에 가지 않으며, 닫으면 [인쇄용 화면] 단추로 돌아온다 */
+async function checkModal({ page, id }) {
+  const where = () => page.evaluate(() => {
+    const a = document.activeElement;
+    return a?.closest(".print-preview") ? "미리보기" : a?.closest(".print-root") ? `뒤 화면(${a.textContent.trim().slice(0, 12) || a.tagName})` : "그 밖";
+  });
+  const focused = () => page.evaluate(() => document.activeElement?.dataset?.testid ?? document.activeElement?.tagName);
+  await id("print").click();
+  await id("print-run").and(page.locator(":enabled")).waitFor();
+  const modal = await page.locator(".print-preview").getAttribute("aria-modal");
+  const first = await where();
+  run.check(modal === "true" && first === "미리보기", "[인쇄] 미리보기는 모달이고 열면 포커스가 안으로 옴", `aria-modal ${modal} · 포커스 ${first}`);
+  const places = [];
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press(key);
+      places.push(await where());
+    }
+  }
+  const behind = places.filter((p) => p.startsWith("뒤 화면"));
+  run.check(behind.length === 0 && places.includes("미리보기"), "[인쇄] Tab으로 뒤 화면에 가지 않음", behind.length ? `${behind.length}번 · ${behind[0]}` : "0번");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(300);
+  const escaped = (await id("print-sheet").count()) === 0;
+  run.check(escaped && (await focused()) === "print", "[인쇄] Esc로 닫으면 [인쇄용 화면] 단추로 돌아옴", `닫힘 ${escaped} · 포커스 ${await focused()}`);
+  if (!escaped) await id("print-close").click();
+  await id("print").click();
+  await id("print-close").click();
+  await page.waitForTimeout(300);
+  await page.keyboard.press("Tab");
+  const after = await where();
+  run.check(after.startsWith("뒤 화면"), "[인쇄] 닫은 뒤에는 화면을 다시 키보드로 쓸 수 있음", after);
+}
+
 await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-check-"));
   const browser = await chromium.launch();
@@ -866,6 +993,7 @@ await run.main(async () => {
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }
+    await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
   } finally {
     await browser.close();
     if (keep) run.note(`캡처 · 엑셀: ${folder} (확인한 뒤 지울 것)`);

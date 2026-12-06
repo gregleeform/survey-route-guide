@@ -223,3 +223,30 @@ body {
     overflow: visible !important;
   }
 }
+
+/* 인쇄 미리보기(지도와 순서표 한 장): 열려 있으면 화면의 다른 것은 찍지 않고 종이 한 장만 원래 크기로 */
+@media print {
+  body:has(.print-preview) .print-root {
+    display: none !important;
+  }
+  .print-preview,
+  .print-preview .print-scroll,
+  .print-preview .print-frame {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+  .print-preview .print-scale {
+    transform: none !important;
+  }
+  .print-preview * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

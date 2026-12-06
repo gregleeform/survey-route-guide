@@ -152,8 +152,11 @@ describe("PR #22 리뷰", () => {
       const r = carResult(true);
       const base = planRoute(r.settings, parcels, { minutes: grid(3), km: grid(1), estimated: grid(true), roadEnds: [{ index: 2, coord: road, meters: 400 }] });
       const plan = repricePlan(r.settings, base, base.legs.map(() => actual));
-      const walk = daysDrawing(r.settings, [plan], parcels, { color: "#000", topDay: 0, hiddenDays: [] }).lines.filter((l) => l.kind === "walk");
-      expect(walk.map((l) => l.points)).toEqual([[road, parcels[1].coord]]);
+      const drawn = daysDrawing(r.settings, [plan], parcels, { color: "#000", topDay: 0, hiddenDays: [] });
+      expect(drawn.lines.filter((l) => l.kind === "walk").map((l) => l.points)).toEqual([[road, parcels[1].coord]]);
+      // 지도를 맞추는 범위에도 도로 끝(P)이 들어간다
+      expect(drawn.points).toContainEqual(road);
+      expect(drawn.parking.map((p) => p.coord)).toEqual([road]);
     },
   );
 });

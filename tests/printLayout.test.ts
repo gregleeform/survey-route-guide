@@ -1,0 +1,62 @@
+// 플랜 10: A4 한 장 인쇄의 틀 계산
+
+import { describe, expect, it } from "vitest";
+import { commonPrefix, fitAddress, PAPER, printLayout, scaleBar, textUnits, type Orientation } from "@/lib/core/printLayout";
+
+describe.each<Orientation>(["landscape", "portrait"])("printLayout — %s", (orientation) => {
+  it.each([1, 2, 18, 30])("%d곳: 표와 지도가 종이 안에 들어간다", (count) => {
+    const l = printLayout(count, orientation);
+    const page = PAPER[orientation];
+    // 표의 줄: 머리글 + 출발지 + 필지
+    const tableHeight = l.headRowMm + (count + 1) * l.rowMm;
+    expect(l.headerMm + l.footerMm + l.bodyMm).toBeLessThanOrEqual(page.height);
+    if (orientation === "landscape") {
+      expect(tableHeight).toBeLessThanOrEqual(l.bodyMm);
+      expect(l.map.height).toBeLessThanOrEqual(l.bodyMm);
+      expect(l.map.width + l.gapMm + l.tableWidthMm).toBeLessThanOrEqual(page.width);
+      expect(l.map.width).toBe(l.map.height); // 지도는 정사각형
+    } else {
+      expect(l.map.height + l.gapMm + l.legendMm + tableHeight).toBeLessThanOrEqual(l.bodyMm);
+      expect(l.map.width).toBe(page.width);
+      expect(l.tableWidthMm).toBe(page.width);
+      expect(l.map.height).toBeGreaterThanOrEqual(70);
+    }
+    // 표 글자는 9pt 아래로 내리지 않고, 줄은 글자보다 높다
+    expect(l.fontPt).toBeGreaterThanOrEqual(9);
+    expect(l.rowMm).toBeGreaterThanOrEqual((l.fontPt * 25.4) / 72 + 1);
+  });
+});
+
+describe("긴 주소", () => {
+  const addresses = ["부산광역시 기장군 일광읍 횡계리 산 123-4", "부산광역시 기장군 일광읍 학리 15", "부산광역시 기장군 장안읍 좌천리 산 9-1"];
+  it("모든 줄에 같은 앞부분을 찾는다. 동 · 번지는 남긴다", () => {
+    expect(commonPrefix(addresses)).toBe("부산광역시 기장군");
+    expect(commonPrefix(["부산 사하구 하단동 1", "부산 사하구 하단동 2"])).toBe("부산 사하구");
+    expect(commonPrefix(["부산 사하구 하단동 1", "경남 김해시 삼계동 2"])).toBe("");
+    expect(commonPrefix(["부산 사하구 하단동 1"])).toBe("");
+    // 모두 같은 리여도 읍 · 면 · 동 · 리는 표에 남긴다 (머리로는 시 · 도 · 구 · 군만 올린다)
+    expect(commonPrefix(["부산 기장군 일광읍 횡계리 산 1", "부산 기장군 일광읍 횡계리 산 2"])).toBe("부산 기장군");
+  });
+  it("넘치면 앞쪽을 줄여 끝(동 · 번지)을 남긴다", () => {
+    const long = "일광읍 횡계리 산 123-4 국유지 매우 긴 설명이 붙은 곳 1234-56";
+    const cut = fitAddress(long, 20);
+    expect(cut.startsWith("…")).toBe(true);
+    expect(cut.endsWith("1234-56")).toBe(true);
+    expect(textUnits(cut)).toBeLessThanOrEqual(20);
+    expect(fitAddress("학리 15", 20)).toBe("학리 15");
+  });
+});
+
+describe("scaleBar — 축척 막대", () => {
+  it.each([
+    [1, 100, "100m"],
+    [4, 400, "200m"],
+    [16, 1600, "1km"],
+    [64, 6400, "5km"],
+  ])("1px = %dm 이면 120px 안에서 가장 긴 1 · 2 · 5 단위", (mpp, _max, label) => {
+    const bar = scaleBar(mpp);
+    expect(bar.label).toBe(label);
+    expect(bar.px).toBeLessThanOrEqual(120);
+    expect(bar.px).toBeGreaterThan(40);
+  });
+});
