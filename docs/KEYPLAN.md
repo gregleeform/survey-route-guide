@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음. 다음은 03-1 · 03-3(시작 전에 측정 범위를 사용자와 정한다).** 10(지도와 함께 인쇄)까지 끝(04-6만 뒤로 미룸). 앞으로의 순서: 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05). 끝난 것: 01 · 02 · 07 · 05 · 03-0 · 04 · 09 · 10. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: [03](plans/03-car-route.md) — 03-1 측정(필지 목록까지 만듦, 측정 전).** 10(지도와 함께 인쇄)까지 끝(04-6만 뒤로 미룸). 앞으로의 순서: 03-1 · 03-3 → 08 (큰 결정 8, 2026-12-05). 끝난 것: 01 · 02 · 07 · 05 · 03-0 · 04 · 09 · 10. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | [01](plans/done/01-fork-docs.md) | 포크 정리 — CLAUDE.md를 포크 기준으로, README 출처 · 주소, DESIGN · PLAN을 실제 구현에 맞추기 | 정리 | 완료 | `CLAUDE.md` `README.md` `DESIGN.md` `PLAN.md` |
 | [02](plans/done/02-own-deploy.md) | 독립 배포 — 새 카카오 키 · 접속 코드, 로컬 실제 호출 확인, Vercel 새 프로젝트 | 정리 | 완료 | `.env`(커밋 안 함) `README.md` |
-| [03](plans/03-car-route.md) | 자차 동선 다듬기 — 확인 스크립트 → 기준 측정 → 측정 결과에 따른 보완 | 수정 | 대기 (03-0 끝, 03-1 · 03-3은 10 다음) | `scripts/check/` `lib/server/kakaoNavi.ts` `lib/core/tsp.ts` `lib/core/roadEnd.ts` |
+| [03](plans/03-car-route.md) | 자차 동선 다듬기 — 확인 스크립트 → 기준 측정 → 측정 결과에 따른 보완 | 수정 | 진행 중 (03-0 끝, 03-1 측정) | `scripts/check/` `lib/server/kakaoNavi.ts` `lib/core/tsp.ts` `lib/core/roadEnd.ts` |
 | [04](plans/done/04-result-map.md) | 결과 지도 다시 그리기 — 도로 따라 경로선 · 방향 화살표 · 날짜별 색 · 범례 · 지도에서 끌어 교환 · 기다리지 않고 계속 바꾸기 · 되돌리기 | 기능 | 완료 (04-6은 미룸) | `lib/core/mapDrawing.ts`(새) `lib/server/kakaoNavi.ts` `components/map/KakaoMap.tsx` |
 | [05](plans/done/05-screen-flow.md) | 화면 틀과 디자인 (시안대로, 먼저 · 패널은 왼쪽) — 크기가 고정된 지도 · 단계 표시 · 결과 탭 · 이름표로 검사하는 확인 스크립트 | 기능 | 완료 | `components/Workspace.tsx` `components/map/KakaoMap.tsx` `scripts/check/screen.mjs` `app/globals.css` |
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
