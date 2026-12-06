@@ -33,17 +33,19 @@ describe("buildFallbackMatrix — 직선거리 시간표", () => {
   });
 
   it("거리는 직선거리 × 보정값, 시간은 속도로 나눈다", () => {
-    const { minutes, km } = buildFallbackMatrix(pts, "walk");
+    const { minutes, km } = buildFallbackMatrix(pts, "car");
     expect(km[0][1]).toBeCloseTo(11.12 * DETOUR_FACTOR, 1);
-    expect(minutes[0][1]).toBeCloseTo((km[0][1] / SPEED_KMH.walk) * 60, 6);
+    expect(minutes[0][1]).toBeCloseTo((km[0][1] / SPEED_KMH.car) * 60, 6);
   });
 
-  it("같은 거리면 자차 < 대중교통 < 도보 순으로 오래 걸리고, 대중교통에는 대기 시간이 더해진다", () => {
+  it("이동 수단은 자차와 대중교통 둘뿐이다 (도보 속도표가 없다)", () => {
+    expect(Object.keys(SPEED_KMH).sort()).toEqual(["car", "transit"]);
+  });
+
+  it("같은 거리면 자차 < 대중교통 순으로 오래 걸리고, 대중교통에는 대기 시간이 더해진다", () => {
     const car = buildFallbackMatrix(pts, "car").minutes[0][1];
     const transit = buildFallbackMatrix(pts, "transit").minutes[0][1];
-    const walk = buildFallbackMatrix(pts, "walk").minutes[0][1];
     expect(car).toBeLessThan(transit);
-    expect(transit).toBeLessThan(walk);
     const km = buildFallbackMatrix(pts, "transit").km[0][1];
     expect(transit).toBeCloseTo((km / SPEED_KMH.transit) * 60 + TRANSIT_OVERHEAD_MINUTES, 6);
   });
@@ -112,9 +114,7 @@ describe("planRoute — 동선 만들기 (직선거리 기준)", () => {
   it("이동 수단이 느릴수록 총 이동 시간이 길다", () => {
     const car = planRoute(settings({ mode: "car" }), parcels).travelMinutes;
     const transit = planRoute(settings({ mode: "transit" }), parcels).travelMinutes;
-    const walk = planRoute(settings({ mode: "walk" }), parcels).travelMinutes;
     expect(car).toBeLessThan(transit);
-    expect(transit).toBeLessThan(walk);
   });
 
   it("필지 하나, 필지 없음도 처리한다", () => {
@@ -226,7 +226,7 @@ describe("planRoute — 길찾기 시간표를 넣었을 때", () => {
 describe("repricePlan — 정해진 순서에 실제 구간 값 반영", () => {
   const four = [parcel(1, 0.01), parcel(2, 0.02), parcel(3, 0.03), parcel(4, 0.04)];
   const base = (over: Partial<RouteSettings> = {}) => {
-    const s = settings({ mode: "walk", endMode: "return", inspectMinutes: 10, ...over });
+    const s = settings({ mode: "transit", endMode: "return", inspectMinutes: 10, ...over });
     return { s, plan: planRoute(s, four) };
   };
 

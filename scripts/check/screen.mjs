@@ -92,6 +92,10 @@ async function checkView(browser, view, folder) {
     await id("origin-found").waitFor();
     check(true, "출발지 위치 찾기");
 
+    // 이동 수단은 자차와 대중교통 둘뿐이다 (플랜 12: 도보를 없앴다)
+    const modes = await page.locator('input[name="travel-mode"]').locator("xpath=..").allInnerTexts();
+    check(modes.map((m) => m.trim()).join(",") === "자차,대중교통", "설정의 이동 수단은 자차 · 대중교통 둘뿐", modes.join(","));
+
     const started = performance.now();
     await id("route-submit").click();
     await id("route-total").waitFor();

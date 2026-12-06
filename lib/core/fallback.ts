@@ -9,8 +9,8 @@ import type { Coord, TravelMode } from "./types";
 /** 직선거리보다 실제 길은 보통 더 구불구불하다는 보정 (1.3배) */
 export const DETOUR_FACTOR = 1.3;
 
-/** 이동 수단별 평균 속도(km/h) 가정: 자차(시내+외곽 섞임), 대중교통(정류장 정차 포함), 도보 */
-export const SPEED_KMH: Record<TravelMode, number> = { car: 30, transit: 20, walk: 4 };
+/** 이동 수단별 평균 속도(km/h) 가정: 자차(시내+외곽 섞임), 대중교통(정류장 정차 포함) */
+export const SPEED_KMH: Record<TravelMode, number> = { car: 30, transit: 20 };
 
 /** 대중교통은 기다리는 시간과 환승 여유를 더한다 (구간마다 10분) */
 export const TRANSIT_OVERHEAD_MINUTES = 10;

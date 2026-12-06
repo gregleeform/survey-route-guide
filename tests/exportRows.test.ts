@@ -47,7 +47,6 @@ describe("legMarks — 표시 글자", () => {
 describe("exportFileName", () => {
   it("조사 날짜와 이동 수단이 들어간다", () => {
     expect(exportFileName(settings({ mode: "transit" }))).toBe("실태조사_동선_2027-03-15_대중교통.xlsx");
-    expect(exportFileName(settings({ mode: "walk" }))).toBe("실태조사_동선_2027-03-15_도보.xlsx");
   });
 
   it("인쇄한 PDF의 이름은 엑셀 이름에서 확장자만 뺀 것이다", () => {
@@ -56,7 +55,7 @@ describe("exportFileName", () => {
   });
 
   it("파일 이름에 쓸 수 없는 글자(/ \\ : * ? \" < > |)가 없다", () => {
-    for (const mode of ["car", "transit", "walk"] as const) {
+    for (const mode of ["car", "transit"] as const) {
       expect(exportFileName(settings({ mode }))).not.toMatch(/[\\/:*?"<>|]/);
     }
   });
@@ -173,7 +172,7 @@ describe("buildExportContent — 엑셀에 담을 내용", () => {
   });
 
   it("일부만 추정이면 몇 개 구간인지 알려 준다", () => {
-    const s = settings({ mode: "walk", endMode: "lastParcel" });
+    const s = settings({ mode: "transit", endMode: "lastParcel" });
     const plan = repricePlan(s, planRoute(s, three), [{ ok: true, minutes: 5, km: 1 }, { ok: false }, { ok: true, minutes: 5, km: 1 }]);
     expect(buildExportContent(s, plan, three).notes.join("\n")).toContain("3개 구간 중 1개");
   });

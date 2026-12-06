@@ -26,7 +26,7 @@ import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCoun
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
-import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
+import { fetchCarLegs, fetchTransitLegs, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
@@ -232,8 +232,7 @@ export default function Workspace() {
 
   // 검사를 통과한 설정과 고른 필지로 동선을 계산한다.
   // - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
-  // - 도보: 직선거리로 순서를 정한 뒤(걷는 거리가 짧은 순서), 확정된 구간의 실제 걷는 시간·거리를 받아 다시 계산한다.
-  // - 대중교통: 도보와 같은 방식. 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
+  // - 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
   // 길찾기 값을 받지 못한 구간은 직선거리로 대신하고 "추정값"으로 표시한다.
   async function makeRoute(settings: RouteSettings) {
     // "조사 완료"로 표시한 필지는 이번 계산에서 뺀다 (기록은 그대로 둔다)
@@ -283,14 +282,6 @@ export default function Workspace() {
             if (e instanceof RouteLegsError && e.unauthorized) throw e;
           }
         }
-      } else if (settings.mode === "walk") {
-        plan = planRoute(settings, chosen); // 직선거리 기준으로 순서를 정한다
-        try {
-          plan = repricePlan(settings, plan, await fetchWalkLegs(legPoints(settings, plan, chosen)));
-        } catch (e) {
-          if (e instanceof RouteLegsError && e.unauthorized) throw e;
-          notice = "길찾기 서비스에서 걷는 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
-        }
       } else {
         // 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간·환승 횟수를 받는다 (경로가 없는 구간은 도보 구간)
         plan = planRoute(settings, chosen);
@@ -324,7 +315,7 @@ export default function Workspace() {
   const askPending = useEffectEvent(() => {
     if (!result) return;
     const { calc, settings } = result;
-    const fetchLegs = settings.mode === "car" ? fetchCarLegs : settings.mode === "walk" ? fetchWalkLegs : fetchTransitLegs;
+    const fetchLegs = settings.mode === "car" ? fetchCarLegs : fetchTransitLegs;
     const receive = (request: LegRequest, actual: LegActual) => setResult((current) => (current ? applyAnswers(current, calc, [{ request, actual }]) : current));
     for (const request of pendingRequests(result)) {
       const id = `${calc}|${request.key}`;

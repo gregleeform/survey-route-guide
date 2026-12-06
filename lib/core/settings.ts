@@ -8,7 +8,7 @@ export const MIN_INSPECT_MINUTES = 0;
 export const MAX_INSPECT_MINUTES = 240;
 export const DEFAULT_DEPART_TIME = "09:00";
 
-export const MODE_LABELS: Record<TravelMode, string> = { car: "자차", transit: "대중교통", walk: "도보" };
+export const MODE_LABELS: Record<TravelMode, string> = { car: "자차", transit: "대중교통" };
 export const END_MODE_LABELS: Record<RouteSettings["endMode"], string> = {
   return: "출발지로 돌아오기",
   lastParcel: "마지막 필지에서 끝내기",
