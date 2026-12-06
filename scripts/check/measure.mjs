@@ -139,7 +139,7 @@ async function measure(browser, server, file) {
     noRoad: matrix?.body?.noRoad?.length ?? 0,
     roadEndBadges,
     calls: { multi: of("multi").length, supplement: of("supplement").length, probe: probes.length, leg: of("route").length - probes.length },
-    failedCalls: failed.map((c) => ({ kind: c.kind, status: c.status, error: c.error })),
+    failedCalls: failed.map((c) => ({ kind: c.kind, status: c.status, error: c.error, msg: c.msg })),
     total,
     summary,
   };
@@ -170,6 +170,7 @@ await run.main(async () => {
       run.note(`카카오 호출: 여러 목적지 ${c.multi} · 반경 밖 단건 ${c.supplement} · 도로 끝 찾기 ${c.probe} · 구간 값 ${c.leg}`);
       const kinds = r.failedCalls.reduce((acc, f) => ({ ...acc, [`${f.kind} ${f.status || f.error}`]: (acc[`${f.kind} ${f.status || f.error}`] ?? 0) + 1 }), {});
       run.note(`실패한 호출 ${r.failedCalls.length}${r.failedCalls.length ? ` (${Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(", ")})` : ""}`);
+      if (r.failedCalls[0]?.msg) run.note(`  첫 실패의 안내 글: ${r.failedCalls[0].msg}`);
     }
   } finally {
     await browser?.close();

@@ -33,9 +33,18 @@ if (log) {
       const res = await original.call(this, input, init);
       res
         .clone()
-        .json()
+        .text()
         .then(
-          (body) => write({ status: res.status, codes: codesOf(body) }),
+          (text) => {
+            let codes;
+            try {
+              codes = codesOf(JSON.parse(text));
+            } catch {
+              // 길찾기 응답이 아니다
+            }
+            // 실패 응답의 안내 글(카카오 오류 문구)만 남긴다
+            write({ status: res.status, ...(codes ? { codes } : {}), ...(res.status === 200 ? {} : { msg: text.slice(0, 120) }) });
+          },
           () => write({ status: res.status }),
         );
       return res;

@@ -53,6 +53,23 @@ function headers(restKey: string) {
   return { Authorization: `KakaoAK ${restKey}`, "Content-Type": "application/json" };
 }
 
+/**
+ * 카카오는 초당 호출 한도(약 50회, 2026-12-06 측정)를 넘으면 HTTP 400과 {"code":-10}을 돌려준다.
+ * 이걸 "도로 없음"처럼 실패로 읽으면 안 되므로, 잠깐 쉬었다 몇 번 다시 부른다 (여러 호출이 함께 다시 몰리지 않게 쉬는 시간에 무작위를 더한다).
+ */
+const RATE_LIMIT_CODE = -10;
+const RATE_LIMIT_RETRIES = 3;
+const RATE_LIMIT_WAIT_MS = 250;
+async function callKakao(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetchImpl(url, init);
+    if (res.status !== 400 || attempt >= RATE_LIMIT_RETRIES) return res;
+    const body = (await res.clone().json().catch(() => null)) as { code?: number } | null;
+    if (body?.code !== RATE_LIMIT_CODE) return res;
+    await new Promise((resume) => setTimeout(resume, RATE_LIMIT_WAIT_MS * (attempt + 1) + Math.random() * RATE_LIMIT_WAIT_MS));
+  }
+}
+
 type NaviRoute = { key?: string; result_code?: number; summary?: { distance?: number; duration?: number } };
 
 function toPair(route: NaviRoute | undefined): PairResult {
@@ -70,13 +87,14 @@ export async function fetchMulti(
   destinations: readonly { key: string; coord: Coord }[],
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = CALL_TIMEOUT_MS,
 ): Promise<Map<string, PairResult>> {
   const out = new Map<string, PairResult>();
   const failAll = () => destinations.forEach((d) => out.set(d.key, { ok: false, code: null }));
 
   let res: Response;
   try {
-    res = await fetchImpl(MULTI_URL, {
+    res = await callKakao(fetchImpl, MULTI_URL, {
       method: "POST",
       headers: headers(restKey),
       body: JSON.stringify({
@@ -85,7 +103,7 @@ export async function fetchMulti(
         radius: MULTI_RADIUS_M,
         priority: "TIME",
       }),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
@@ -117,6 +135,7 @@ export async function fetchSingle(
   destination: Coord,
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = CALL_TIMEOUT_MS,
 ): Promise<PairResult> {
   const url = `${SINGLE_URL}?${new URLSearchParams({
     origin: `${origin.lng},${origin.lat}`,
@@ -127,9 +146,9 @@ export async function fetchSingle(
 
   let res: Response;
   try {
-    res = await fetchImpl(url, {
+    res = await callKakao(fetchImpl, url, {
       headers: headers(restKey),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
@@ -231,9 +250,12 @@ export async function buildCarMatrix(
   await runPool(origins, NAVI_CONCURRENCY, async (a) => {
     const dests = origins.filter((b) => mustAsk(a, b));
     for (let start = 0; start < dests.length; start += MAX_DESTINATIONS) {
+      // 마감이 지나면 새 요청을 하지 않는다(못 구한 구간은 아래에서 추정값). 남은 시간이 짧으면 요청 제한 시간도 줄인다
+      if (now() >= deadline) return;
+      const timeoutMs = Math.min(CALL_TIMEOUT_MS, Math.max(MIN_CALL_TIMEOUT_MS, deadline - now()));
       const chunk = dests.slice(start, start + MAX_DESTINATIONS);
       stats.multiCalls++;
-      const result = await fetchMulti(points[a], chunk.map((b) => ({ key: String(b), coord: points[b] })), restKey, fetchImpl);
+      const result = await fetchMulti(points[a], chunk.map((b) => ({ key: String(b), coord: points[b] })), restKey, fetchImpl, timeoutMs);
       for (const b of chunk) {
         const r = result.get(String(b));
         if (r?.ok) {
@@ -311,6 +333,17 @@ export const MAX_ROAD_END_SEARCHES = 6;
 export const ROAD_END_SEARCH_CONCURRENCY = 3;
 /** "도착 지점 주변의 도로를 탐색할 수 없음" */
 export const NO_ROAD_CODE = 103;
+/**
+ * 여러 목적지 길찾기가 반경(10km) 안의 도로 없는 도착점에 돌려주는 코드 (2026-12-06 측정으로 확인).
+ * 단건 길찾기는 같은 곳에 103을 준다. "길찾기 결과를 찾을 수 없음"이라 도로가 없는 경우만 뜻하지는 않는다.
+ */
+export const NO_RESULT_CODE = 1;
+/** 도로 끝 찾기(도로 없는 필지 확인 · 고리 탐색 · 옮긴 필지 구간 다시 계산)에 쓸 수 있는 시간(밀리초). 지나면 더 찾지 않고 못 찾은 필지로 알린다 */
+export const ROAD_END_BUDGET_MS = 4000;
+/** 도로 끝을 찾은 뒤 옮긴 필지 구간을 다시 계산할 때 최소로 주는 시간 */
+const MIN_REFRESH_BUDGET_MS = 2000;
+/** 남은 시간에 맞춰 호출 제한 시간을 줄일 때의 하한 */
+const MIN_CALL_TIMEOUT_MS = 800;
 
 export type RouteEnd =
   /** 길찾기 성공: 시간·거리, 경로가 실제로 끝나는 도로 위 지점(end), 도로를 따라가는 경로 좌표(path) */
@@ -346,6 +379,7 @@ export async function fetchRouteEnd(
   to: Coord,
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = CALL_TIMEOUT_MS,
 ): Promise<RouteEnd> {
   const url = `${SINGLE_URL}?${new URLSearchParams({
     origin: `${from.lng},${from.lat}`,
@@ -355,7 +389,7 @@ export async function fetchRouteEnd(
 
   let res: Response;
   try {
-    res = await fetchImpl(url, { headers: headers(restKey), signal: AbortSignal.timeout(CALL_TIMEOUT_MS), cache: "no-store" });
+    res = await callKakao(fetchImpl, url, { headers: headers(restKey), signal: AbortSignal.timeout(timeoutMs), cache: "no-store" });
   } catch {
     return { ok: false, code: null };
   }
@@ -388,10 +422,15 @@ export async function findRoadEnd(
   target: Coord,
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  /** deadline(밀리초 시각)이 지나면 다음 고리를 살피지 않고 못 찾은 것으로 끝낸다. 남은 시간이 짧으면 호출 제한 시간도 줄인다 */
+  limit: { deadline?: number; now?: () => number } = {},
 ): Promise<{ end: Coord; meters: number } | null> {
+  const { deadline, now = Date.now } = limit;
   for (const ringMeters of PROBE_RINGS_M) {
+    if (deadline !== undefined && now() >= deadline) return null;
+    const timeoutMs = deadline === undefined ? CALL_TIMEOUT_MS : Math.min(CALL_TIMEOUT_MS, Math.max(MIN_CALL_TIMEOUT_MS, deadline - now()));
     const probes = probeRing(target, ringMeters);
-    const results = await Promise.all(probes.map((p) => fetchRouteEnd(origin, p, restKey, fetchImpl)));
+    const results = await Promise.all(probes.map((p) => fetchRouteEnd(origin, p, restKey, fetchImpl, timeoutMs)));
     let best: { end: Coord; meters: number } | null = null;
     for (const r of results) {
       if (!r.ok) continue;
@@ -419,18 +458,35 @@ export type CarMatrixResult = CarMatrix & {
 export async function buildCarMatrixWithRoadEnds(
   points: readonly Coord[],
   restKey: string,
-  options: Parameters<typeof buildCarMatrix>[2] = {},
+  options: Parameters<typeof buildCarMatrix>[2] & { roadEndBudgetMs?: number } = {},
 ): Promise<CarMatrixResult> {
-  const first = await buildCarMatrix(points, restKey, options);
+  const { roadEndBudgetMs = ROAD_END_BUDGET_MS, ...matrixOptions } = options;
+  const { fetchImpl = fetch, now = Date.now } = matrixOptions;
+  const first = await buildCarMatrix(points, restKey, matrixOptions);
+  const deadline = now() + roadEndBudgetMs;
+
+  // 도로가 없는 필지: 출발지 → 필지가 103이면 확실하다(반경 밖이라 단건으로 보완한 구간).
+  // 반경 안(10km)의 도로 없는 필지는 여러 목적지가 코드 1을 주므로, 단건으로 103인지 확인해서 가린다.
   const noRoadIndexes: number[] = [];
-  for (let j = 1; j < points.length; j++) if (first.codes[0][j] === NO_ROAD_CODE) noRoadIndexes.push(j);
+  const unsure: number[] = [];
+  for (let j = 1; j < points.length; j++) {
+    if (first.codes[0][j] === NO_ROAD_CODE) noRoadIndexes.push(j);
+    else if (first.codes[0][j] === NO_RESULT_CODE) unsure.push(j);
+  }
+  await runPool(unsure, NAVI_CONCURRENCY, async (j) => {
+    if (now() >= deadline) return;
+    const timeoutMs = Math.min(CALL_TIMEOUT_MS, Math.max(MIN_CALL_TIMEOUT_MS, deadline - now()));
+    const r = await fetchSingle(points[0], points[j], restKey, fetchImpl, timeoutMs);
+    if (!r.ok && r.code === NO_ROAD_CODE) noRoadIndexes.push(j);
+  });
+  noRoadIndexes.sort((a, b) => a - b);
   if (noRoadIndexes.length === 0) return { ...first, roadEnds: [], noRoad: [] };
 
   // 필지마다 독립적으로 찾으므로 동시에 처리한다 (한 번에 3필지까지: 요청이 한꺼번에 몰리지 않게)
   const found: RoadEndInfo[] = [];
   const searchable = noRoadIndexes.slice(0, MAX_ROAD_END_SEARCHES);
   await runPool(searchable, ROAD_END_SEARCH_CONCURRENCY, async (j) => {
-    const r = await findRoadEnd(points[0], points[j], restKey, options.fetchImpl ?? fetch);
+    const r = await findRoadEnd(points[0], points[j], restKey, fetchImpl, { deadline, now });
     if (r) found.push({ index: j, lat: r.end.lat, lng: r.end.lng, meters: r.meters });
   });
   found.sort((a, b) => a.index - b.index);
@@ -443,7 +499,8 @@ export async function buildCarMatrixWithRoadEnds(
   });
   // 옮긴 필지와 관련된 구간만 다시 계산한다 (나머지 구간은 첫 시간표 그대로)
   const second = await buildCarMatrix(moved, restKey, {
-    ...options,
+    ...matrixOptions,
+    budgetMs: Math.max(deadline - now(), MIN_REFRESH_BUDGET_MS),
     base: first,
     onlyPairsInvolving: new Set(found.map((f) => f.index)),
   });
