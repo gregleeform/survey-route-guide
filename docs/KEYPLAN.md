@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음. 다음은 [11](plans/11-navi-handoff.md)(내비 앱으로 보내기), 그다음 [08](plans/08-mode-compare.md)(이동 수단 비교).** 03(자차 동선 다듬기) · 10(지도와 함께 인쇄)까지 끝(04-6만 뒤로 미룸). 앞으로의 순서: 11 → 08 (큰 결정 8, 2026-12-06). 11-1(JavaScript SDK 도메인 등록)은 사용자가 마쳤고, 11은 11-2부터 한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: [11](plans/11-navi-handoff.md)(내비 앱으로 보내기) — 11-5까지 끝. PR을 둘로 나눔: ① 11-2~11-5는 [PR #28](https://github.com/gregleeform/survey-route-guide/pull/28)(리뷰 → 머지 → 휴대폰 실제 확인), ② 11-6 · 11-7은 새 PR. 그다음 [08](plans/08-mode-compare.md)(이동 수단 비교).** 03(자차 동선 다듬기) · 10(지도와 함께 인쇄)까지 끝(04-6만 뒤로 미룸). 앞으로의 순서: 11 → 08 (큰 결정 8, 2026-12-06). 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -57,7 +57,7 @@
 | [08](plans/08-mode-compare.md) | 이동 수단 비교 — 결과 탭, 누를 때만 계산 (옛 05에서 옮김. 지도 앱으로 보내기는 11로 나눔) | 기능 | 대기 (11 다음, 08-0 끝) | `components/result/` `lib/core/` |
 | [09](plans/done/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 완료 | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
 | [10](plans/done/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 완료 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
-| [11](plans/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 대기 (다음, 11-0 끝) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
+| [11](plans/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 진행 중 (11-5까지, PR #28) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
