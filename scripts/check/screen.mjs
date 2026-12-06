@@ -1102,6 +1102,87 @@ const GO_NAMED = "v1.20990105.2.3.67aA7IKwIO2ZleyduOq1rCDtmZXsnbjrj5k.7ZmV7J247J
 // 같은 4곳을 종이 QR처럼 주소 없이, 지난 날짜(2026-12-01) 하루 동선으로
 const GO_PAPER = "v1.20261201.1.1...23c6w.7oksg...jg.m8.-5k_-5k_8c..jg.m8.w..jg.m8.";
 
+/** 결과 화면의 [내비로 보내기]: PC는 QR · 링크 복사 창, 휴대폰은 새 탭으로 목록. 자차만. 길찾기 응답은 가짜(makeDays) */
+async function checkNavSend(browser, folder) {
+  // PC: 나눈 동선의 1일차를 보낸다. 창 · QR · 링크 복사 · Esc · 링크로 연 목록이 창과 같은지
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    await makeDays(page, { count: 20, split: true, roadEndAt: 3 });
+    await id("nav-send").click();
+    await id("nav-send-dialog").waitFor();
+    const subtitle = await id("nav-send-dialog").locator("p").first().textContent();
+    const link = await id("nav-send-link").inputValue();
+    const focusIn = await page.evaluate(() => !!document.activeElement?.closest('[data-testid="nav-send-dialog"]'));
+    run.check(subtitle.includes("1일차") && subtitle.includes("지금 고른 날") && link.startsWith(`${base}/go#v1.`) && (await id("nav-send-qr").count()) === 1 && focusIn, "[내비로 보내기] PC: 창에 고른 날 · QR · 링크, 포커스는 창 안", `${subtitle} · ${link.length}자`);
+    await page.screenshot({ path: join(folder, "nav-send-pc.png") });
+    await id("nav-send-copy").click();
+    await page.getByText("복사했어요").waitFor({ timeout: 5000 }).catch(() => {});
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    run.check(copied === link, "[내비로 보내기] PC: [링크 복사]로 링크가 복사됨", copied === link ? "같음" : `다름(${copied.slice(0, 30)})`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    const back = await page.evaluate(() => document.activeElement?.dataset?.testid);
+    run.check((await id("nav-send-dialog").count()) === 0 && back === "nav-send", "[내비로 보내기] PC: Esc로 닫으면 단추로 돌아옴", `포커스 ${back}`);
+    // 같은 브라우저에서 링크를 열면(입장해 있음) 창에 적힌 곳 수 · 걸어 들어가는 곳 수와 같은 목록
+    const count = Number(subtitle.match(/자차 (\d+)곳/)?.[1]);
+    const go = await context.newPage();
+    await go.goto(link);
+    await go.getByTestId("go-title").waitFor();
+    const rows = await go.getByTestId("go-row").allTextContents();
+    const walkRows = rows.filter((r) => r.includes("차 세우는 곳")).length;
+    // 창은 닫혔으니 다시 열어 걸어 들어가는 곳 수를 읽는다
+    await id("nav-send").click();
+    const steps = await id("nav-send-dialog").locator("ol").textContent();
+    const walkInDialog = Number(steps.match(/걸어 들어가는 필지 (\d+)곳/)?.[1] ?? 0);
+    run.check(rows.length === count && walkRows === walkInDialog, "[내비로 보내기] PC: 링크로 연 목록이 창과 같음 (곳 수 · 걸어 들어가는 곳)", `목록 ${rows.length}곳 · 걷는 곳 ${walkRows} / 창 ${count}곳 · 걷는 곳 ${walkInDialog}`);
+    await id("nav-send-close").click();
+    await context.close();
+  }
+
+  // 휴대폰: 창 없이 새 탭으로 목록이 열린다. 탭 줄은 한 줄에 화면 안
+  {
+    const context = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    await makeDays(page, { count: 6, split: false, roadEndAt: 3 });
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      const bar = await page.evaluate(() => {
+        const names = ["tab-map", "tab-table", "nav-send", "print"];
+        const boxes = names.map((n) => document.querySelector(`[data-testid="${n}"]`)?.getBoundingClientRect());
+        const excel = document.querySelector('[data-testid="export-excel"]')?.getBoundingClientRect();
+        const all = [...boxes, excel].filter(Boolean);
+        // 탭(56px)과 단추(44px)는 높이가 달라 가운데 높이로 한 줄인지 본다
+        return { found: all.length, rows: new Set(all.map((b) => Math.round(b.top + b.height / 2))).size, inside: all.every((b) => b.left >= -0.5 && b.right <= innerWidth + 0.5), sideways: document.documentElement.scrollWidth - innerWidth };
+      });
+      run.check(bar.found === 5 && bar.rows === 1 && bar.inside && bar.sideways <= 1, `[내비로 보내기] 휴대폰 ${width}px: 탭 줄이 한 줄에 화면 안`, `${bar.found}개 · ${bar.rows}줄${bar.inside ? "" : " · 화면 밖"} · 옆으로 ${bar.sideways}px`);
+      if (width === 390) await page.screenshot({ path: join(folder, "nav-send-mobile.png") });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [tab] = await Promise.all([context.waitForEvent("page"), id("nav-send").click()]);
+    await tab.getByTestId("go-title").waitFor();
+    const rows = await tab.getByTestId("go-row").count();
+    run.check(new URL(tab.url()).pathname === "/go" && rows === 6 && (await id("nav-send-dialog").count()) === 0, "[내비로 보내기] 휴대폰: 창 없이 새 탭으로 목록 (6곳)", `${new URL(tab.url()).pathname} · ${rows}곳`);
+    await tab.screenshot({ path: join(folder, "nav-send-mobile-go.png") });
+    await context.close();
+  }
+
+  // 대중교통 결과에는 [내비로 보내기]가 없다
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await makeDays(page, { count: 4, split: false, transit: true });
+    run.check((await page.getByTestId("nav-send").count()) === 0, "[내비로 보내기] 대중교통 결과에는 없음");
+    await context.close();
+  }
+}
+
 /** 휴대폰 내비 목록 /go: 입장 뒤 돌아오기 · 앱 고르기와 기억 · 네이버 지도 주소 · 보낸 표시 · PC 안내 · 깨진 링크 · 종이 링크 */
 async function checkGo(browser, folder) {
   const open = async (device, hash, { login = true } = {}) => {
@@ -1221,6 +1302,7 @@ await run.main(async () => {
     }
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
+    await checkNavSend(browser, folder).catch((e) => run.check(false, "[내비로 보내기]", e instanceof Error ? e.message : String(e)));
     await checkGo(browser, folder).catch((e) => run.check(false, "[내비 목록]", e instanceof Error ? e.message : String(e)));
   } finally {
     await browser.close();
