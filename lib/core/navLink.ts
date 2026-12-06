@@ -1,0 +1,214 @@
+// Design Ref: §3.4 내비 앱으로 보내기 — 하루 자차 동선을 링크(# 뒤)에 담고 풀기, 앱별 길안내 만들기 (순수 계산)
+//
+// 링크 모양: https://(사이트)/go#v1.(날짜).(일차).(날 수).(주소 앞부분).(필지)…
+// - 쓰는 글자는 영문 · 숫자 · '-' · '_' · '.'뿐이다. QR · 메신저의 자동 링크가 중간에서 끊지 않게.
+// - 필지 하나 = 짧은 주소 . 위도 . 경도 . 걷기. 주소는 base64url(UTF-8), 좌표는 1e-5도 단위 정수를 앞 필지와의 차이로 36진수.
+// - 걷기: 비어 있으면 차로 가는 필지, 'w'면 걸어 들어가지만 차 세우는 곳을 모름, '(위도차)_(경도차)[_(m)]'면 차 세우는 곳(필지와의 차이).
+// - 출발지는 담지 않는다(집일 수 있다). `#` 뒤라 서버로 가지 않는다(5장).
+
+import { commonPrefix } from "./printLayout";
+import type { RoutePlan } from "./route";
+import type { Coord, Parcel, RouteSettings } from "./types";
+
+export const NAV_LINK_VERSION = "v1";
+const SCALE = 1e5;
+/** 링크 하나에 담는 필지 수의 상한 (동선 상한과 같다) */
+const MAX_STOPS = 30;
+
+export type NavStop = {
+  /** 방문 번호 (그날 1부터) */
+  order: number;
+  /** 짧은 주소 (모든 주소에 같은 앞부분을 뺀 것) */
+  name: string;
+  /** 필지 좌표 */
+  coord: Coord;
+  /** 도로 끝에서 걸어 들어가야 하는 필지 */
+  walk: boolean;
+  /** 차 세우는 곳 (걸어 들어가는 필지이고 위치를 알 때만) */
+  park?: Coord;
+  /** 차 세우는 곳에서 필지까지 걷는 거리(m). 차 세우는 곳을 알고 거리를 알 때만 */
+  walkMeters?: number;
+};
+
+export type NavDay = {
+  /** 조사 날짜 YYYY-MM-DD */
+  date: string;
+  /** 몇째 날인지(1부터)와 모두 며칠인지. 나누지 않은 동선은 1 / 1 */
+  day: number;
+  dayCount: number;
+  /** 모든 주소에 같은 앞부분(시 · 도 · 구 · 군). 없으면 빈 글자 */
+  prefix: string;
+  stops: NavStop[];
+};
+
+/** 하루 계획 → 링크에 담을 내용. day는 나눈 동선일 때 { index(0부터), count } */
+export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[], day: { index: number; count: number } | null): NavDay {
+  const byId = new Map(parcels.map((p) => [p.id, p]));
+  const addresses = plan.orderIds.map((id) => byId.get(id)?.address ?? "");
+  const prefix = commonPrefix(addresses);
+  const stops = plan.orderIds.map((id, i): NavStop => {
+    const coord = byId.get(id)?.coord;
+    if (!coord) throw new Error(`동선의 필지에 좌표가 없어요: ${id}`);
+    const leg = plan.legs[i];
+    const walk = !!leg?.roadEndWalk;
+    const park = walk ? leg?.roadEndCoord : undefined;
+    return {
+      order: i + 1,
+      name: addresses[i].slice(prefix.length).trim() || addresses[i],
+      coord: roundCoord(coord),
+      walk,
+      ...(park ? { park: roundCoord(park) } : {}),
+      ...(park && leg?.roadEndMeters !== undefined ? { walkMeters: Math.round(leg.roadEndMeters) } : {}),
+    };
+  });
+  return { date: settings.date, day: day ? day.index + 1 : 1, dayCount: day ? day.count : 1, prefix, stops };
+}
+
+/** 링크의 # 뒤에 들어갈 글자 */
+export function encodeNavDay(d: NavDay): string {
+  const fields = [NAV_LINK_VERSION, d.date.replaceAll("-", ""), String(d.day), String(d.dayCount), toBase64Url(d.prefix)];
+  let prev = { lat: 0, lng: 0 };
+  for (const s of d.stops) {
+    const lat = toUnits(s.coord.lat);
+    const lng = toUnits(s.coord.lng);
+    fields.push(toBase64Url(s.name), int36(lat - prev.lat), int36(lng - prev.lng), walkField(s, lat, lng));
+    prev = { lat, lng };
+  }
+  return fields.join(".");
+}
+
+/** 사이트 주소(예: https://gil-jabi.vercel.app)와 하루 동선 → 휴대폰 목록 화면 링크 */
+export function navLinkUrl(siteOrigin: string, d: NavDay): string {
+  return `${siteOrigin.replace(/\/+$/, "")}/go#${encodeNavDay(d)}`;
+}
+
+export type DecodeResult = { ok: true; day: NavDay } | { ok: false; reason: "version" | "broken" };
+
+/** 링크의 # 뒤(앞의 '#'은 있어도 된다) → 하루 동선. 읽을 수 없으면 까닭을 돌려준다 */
+export function decodeNavDay(hash: string): DecodeResult {
+  const fields = hash.replace(/^#/, "").split(".");
+  if (fields[0] !== NAV_LINK_VERSION) return { ok: false, reason: /^v\d+$/.test(fields[0] ?? "") ? "version" : "broken" };
+  try {
+    const [, ymd, dayText, countText, prefixText, ...rest] = fields;
+    if (!/^\d{8}$/.test(ymd ?? "") || rest.length === 0 || rest.length % 4 !== 0 || rest.length / 4 > MAX_STOPS) return broken();
+    const date = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+    if (!isRealDate(date)) return broken();
+    const day = positiveInt(dayText);
+    const dayCount = positiveInt(countText);
+    if (day === null || dayCount === null || day > dayCount) return broken();
+    const prefix = fromBase64Url(prefixText);
+    const stops: NavStop[] = [];
+    let prev = { lat: 0, lng: 0 };
+    for (let i = 0; i < rest.length; i += 4) {
+      const name = fromBase64Url(rest[i]);
+      const lat = prev.lat + parseInt36(rest[i + 1]);
+      const lng = prev.lng + parseInt36(rest[i + 2]);
+      const coord = { lat: lat / SCALE, lng: lng / SCALE };
+      if (!name || !inKorea(coord)) return broken();
+      stops.push({ order: stops.length + 1, name, coord, ...parseWalk(rest[i + 3], lat, lng) });
+      prev = { lat, lng };
+    }
+    return { ok: true, day: { date, day, dayCount, prefix, stops } };
+  } catch {
+    return broken();
+  }
+}
+
+/** 내비에 넘길 목적지: 걸어 들어가는 필지는 차 세우는 곳, 모르면 필지 */
+export function navTarget(stop: NavStop): { name: string; coord: Coord } {
+  if (stop.park) return { name: `${stop.name} 차 세우는 곳`, coord: stop.park };
+  return { name: stop.name, coord: stop.coord };
+}
+
+/** 네이버 지도 앱 길안내 주소. appname은 모바일 웹이면 웹 페이지 주소 (8.3.2) */
+export function naverNavigationUrl(stop: NavStop, appname: string): string {
+  const t = navTarget(stop);
+  const q = [`dlat=${t.coord.lat}`, `dlng=${t.coord.lng}`, `dname=${encodeURIComponent(t.name)}`, `appname=${encodeURIComponent(appname)}`];
+  return `nmap://navigation?${q.join("&")}`;
+}
+
+/** 카카오내비 길안내(`Kakao.Navi.start`)에 넘길 값. x는 경도, y는 위도 (8.3.2) */
+export function kakaoNaviStartArgs(stop: NavStop): { name: string; x: number; y: number; coordType: "wgs84" } {
+  const t = navTarget(stop);
+  return { name: t.name, x: t.coord.lng, y: t.coord.lat, coordType: "wgs84" };
+}
+
+/** 마지막으로 보낸 필지(0부터, 없으면 null) 다음에 보낼 필지. 다 보냈으면 null */
+export function nextStopIndex(lastSent: number | null, count: number): number | null {
+  const next = lastSent === null ? 0 : lastSent + 1;
+  return next < count ? next : null;
+}
+
+/** 링크의 조사 날짜가 오늘(YYYY-MM-DD)보다 앞이면 true */
+export function isPastDay(date: string, today: string): boolean {
+  return date < today;
+}
+
+// ── 안쪽 도우미 ──
+
+function broken(): DecodeResult {
+  return { ok: false, reason: "broken" };
+}
+
+function toUnits(v: number): number {
+  return Math.round(v * SCALE);
+}
+
+function roundCoord(c: Coord): Coord {
+  return { lat: toUnits(c.lat) / SCALE, lng: toUnits(c.lng) / SCALE };
+}
+
+function int36(n: number): string {
+  return n < 0 ? `-${(-n).toString(36)}` : n.toString(36);
+}
+
+function parseInt36(text: string | undefined): number {
+  if (!text || !/^-?[0-9a-z]+$/.test(text)) throw new Error("숫자가 아니에요");
+  return parseInt(text, 36);
+}
+
+function positiveInt(text: string | undefined): number | null {
+  if (!text || !/^[1-9]\d{0,2}$/.test(text)) return null;
+  return Number(text);
+}
+
+function walkField(s: NavStop, lat: number, lng: number): string {
+  if (!s.walk) return "";
+  if (!s.park) return "w";
+  const parts = [int36(toUnits(s.park.lat) - lat), int36(toUnits(s.park.lng) - lng)];
+  if (s.walkMeters !== undefined) parts.push(int36(Math.round(s.walkMeters)));
+  return parts.join("_");
+}
+
+function parseWalk(text: string, lat: number, lng: number): Pick<NavStop, "walk" | "park" | "walkMeters"> {
+  if (text === "") return { walk: false };
+  if (text === "w") return { walk: true };
+  const parts = text.split("_");
+  if (parts.length < 2 || parts.length > 3) throw new Error("걷기 칸이 깨졌어요");
+  const park = { lat: (lat + parseInt36(parts[0])) / SCALE, lng: (lng + parseInt36(parts[1])) / SCALE };
+  if (!inKorea(park)) throw new Error("차 세우는 곳이 범위 밖이에요");
+  return { walk: true, park, ...(parts[2] !== undefined ? { walkMeters: parseInt36(parts[2]) } : {}) };
+}
+
+/** 네이버 문서의 좌표 범위(위도 31.43~44.35, 경도 122.37~132.00)를 넘으면 깨진 링크로 본다 */
+function inKorea(c: Coord): boolean {
+  return c.lat >= 31.43 && c.lat <= 44.35 && c.lng >= 122.37 && c.lng <= 132;
+}
+
+function isRealDate(date: string): boolean {
+  const d = new Date(`${date}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === date;
+}
+
+function toBase64Url(text: string): string {
+  let binary = "";
+  for (const b of new TextEncoder().encode(text)) binary += String.fromCharCode(b);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(text: string | undefined): string {
+  if (text === undefined || !/^[A-Za-z0-9_-]*$/.test(text)) throw new Error("주소 칸이 깨졌어요");
+  const binary = atob(text.replaceAll("-", "+").replaceAll("_", "/"));
+  const bytes = Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
