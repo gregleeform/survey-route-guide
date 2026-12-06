@@ -54,3 +54,6 @@ next-env.d.ts
 # 내부 점검 메모 (공개 저장소에는 올리지 않음)
 /CHECK.md
 /SECURITY-REVIEW.md
+
+# 실제 호출 측정에 쓰는 필지 목록 (플랜 03-1). 이 컴퓨터에만 둔다
+/docs/testlist/
