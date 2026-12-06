@@ -831,9 +831,10 @@ export default function Workspace() {
             </div>
           </div>
 
-          {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다 */}
-          <div className="group/map print-flow relative h-[50svh] shrink-0 md:h-auto md:min-h-0 md:flex-1">
-            <div className="no-print absolute inset-0 isolate">
+          {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다.
+              휴대폰 폭의 순서표 탭에서는 상자만 순서표 길이만큼 늘어난다 (지도는 그 크기 그대로 뒤에 둔다) */}
+          <div className={`group/map print-flow relative shrink-0 md:h-auto md:min-h-0 md:flex-1 ${tab === "table" ? "min-h-[50svh]" : "h-[50svh]"}`}>
+            <div className="no-print absolute inset-x-0 top-0 isolate h-[50svh] md:bottom-0 md:h-auto">
               <KakaoMap
                 parcels={parcels}
                 origin={origin.coord}
@@ -887,16 +888,16 @@ export default function Workspace() {
             )}
             {/* 지도와 순서표 어느 쪽에서 바꿔도 아래에 겹쳐 띄운다 (지도 크기는 그대로) */}
             {undo && (
-              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : ""}no-print absolute bottom-4 left-1/2 z-30 flex group-has-[[data-testid=step-band]]/map:bottom-40 w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
+              <div data-testid="undo-toast" role="status" className={`${tab === "map" ? "group-has-[[data-testid=label-menu]]/map:hidden " : "max-md:fixed "}no-print absolute bottom-4 left-1/2 z-30 flex group-has-[[data-testid=step-band]]/map:bottom-40 w-max max-w-[95%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink py-1.5 pl-4 pr-1.5 text-sm text-white shadow-lg`}>
                 <span>{undo.message}</span>
                 <button type="button" data-testid="undo" onClick={() => setResult((current) => (current ? undoResult(current) : current))} className="btn shrink-0">
                   되돌리기
                 </button>
               </div>
             )}
-            {/* 순서표는 지도 상자를 덮는다. 다른 탭일 때도 인쇄할 수 있게 숨겨 둔다 */}
+            {/* 순서표는 지도 상자를 덮는다. PC는 안에서 스크롤하고, 휴대폰 폭은 끝까지 펼쳐 페이지가 스크롤한다. 다른 탭일 때도 인쇄할 수 있게 숨겨 둔다 */}
             {result && viewPlan && viewSettings && (
-              <section data-testid="result" aria-label="순서표" className={`print-area absolute inset-0 z-20 overflow-auto bg-bg p-3 md:p-4 ${tab === "table" ? "" : "hidden"}`}>
+              <section data-testid="result" aria-label="순서표" className={`print-area relative z-20 min-h-[50svh] bg-bg p-3 md:absolute md:inset-0 md:min-h-0 md:overflow-auto md:p-4 ${tab === "table" ? "" : "hidden"}`}>
                 <ResultPanel
                   settings={viewSettings}
                   plan={viewPlan}

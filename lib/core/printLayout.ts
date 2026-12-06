@@ -2,7 +2,14 @@
 
 export type Orientation = "landscape" | "portrait";
 
-/** A4에서 여백 8mm를 뺀 인쇄 영역 */
+/** A4 종이와 인쇄 여백 (mm) */
+export const A4: Record<Orientation, { width: number; height: number }> = {
+  landscape: { width: 297, height: 210 },
+  portrait: { width: 210, height: 297 },
+};
+export const MARGIN_MM = 8;
+
+/** A4에서 여백을 뺀 인쇄 영역 (넘쳐서 둘째 장이 생기지 않게 긴 쪽 · 짧은 쪽 가운데 하나는 1mm 덜 쓴다) */
 export const PAPER: Record<Orientation, { width: number; height: number }> = {
   landscape: { width: 281, height: 193 },
   portrait: { width: 194, height: 280 },

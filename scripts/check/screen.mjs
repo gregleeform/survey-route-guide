@@ -906,7 +906,9 @@ async function checkPrint(browser, folder) {
   for (const count of [1, 18, 30]) {
     const session = await open({ count });
     if (count === 1) await checkModal(session);
+    const pageTitle = await session.page.title();
     await session.id("print").click();
+    if (count === 18) await checkPaper(session);
     for (const orientation of ["landscape", "portrait"]) {
       const r = await print(session, orientation, `print-${count}`);
       const label = `[인쇄] ${count}곳 ${orientation === "landscape" ? "가로" : "세로"}`;
@@ -916,7 +918,11 @@ async function checkPrint(browser, folder) {
       if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
       run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
     }
+    const named = await session.page.title(); // 브라우저는 PDF 파일 이름을 화면 제목에서 가져온다
     await session.id("print-close").click();
+    await session.page.waitForTimeout(300);
+    const restored = await session.page.title();
+    run.check(/^실태조사_동선_\d{4}-\d{2}-\d{2}_자차$/.test(named) && restored === pageTitle, `[인쇄] ${count}곳: PDF 이름에 날짜 · 이동 수단, 닫으면 제목 복귀`, `열 때 "${named}" · 닫은 뒤 "${restored}"`);
     run.check(session.errors.length === 0 && (await session.id("print-sheet").count()) === 0, `[인쇄] ${count}곳: 닫기, 화면 오류 없음`, session.errors.join(" / "));
     await session.context.close();
   }
@@ -930,6 +936,7 @@ async function checkPrint(browser, folder) {
       run.check(r.pages === 1 && r.fits && r.rowHeights < 3 && r.numbers === options.count && r.tiles > 0, `${name}: 한 장, 줄 높이가 고르고 지도와 표`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄 · 번호 ${r.numbers} · 줄 높이 차 ${r.rowHeights.toFixed(1)}px`);
     }
     await other.page.screenshot({ path: join(folder, `preview-${options.transit ? "transit" : "mobile"}.png`) });
+    if (options.viewport) await checkToolbar(other, folder);
     await other.context.close();
   }
 
@@ -945,6 +952,106 @@ async function checkPrint(browser, folder) {
     await session.id("print-close").click();
   }
   await session.context.close();
+}
+
+/** 미리보기는 실제 인쇄물처럼 A4 종이와 8mm 여백을 보여 주고, 인쇄할 때는 여백을 두 번 넣지 않는다 */
+async function checkPaper({ page, id }) {
+  const read = () => page.evaluate(() => {
+    const frame = document.querySelector(".print-frame").getBoundingClientRect();
+    const sheet = document.querySelector('[data-testid="print-sheet"]').getBoundingClientRect();
+    return {
+      ratio: frame.width / frame.height,
+      left: (sheet.left - frame.left) / frame.width,
+      right: (frame.right - sheet.right) / frame.width,
+      top: (sheet.top - frame.top) / frame.height,
+      bottom: (frame.bottom - sheet.bottom) / frame.height,
+      x: sheet.left,
+      y: sheet.top,
+    };
+  });
+  for (const [orientation, w, h] of [["landscape", 297, 210], ["portrait", 210, 297]]) {
+    await id(`print-${orientation}`).click();
+    await page.waitForTimeout(300);
+    const m = await read();
+    const near = (value, mm) => Math.abs(value - mm) < 0.004;
+    // 아래는 둘째 장이 생기지 않게 1mm를 덜 쓴다
+    const margins = near(m.left, 8 / w) && near(m.right, 8 / w) && near(m.top, 8 / h) && m.bottom * h > 7.5 && m.bottom * h < 9.5;
+    const name = `[인쇄] 미리보기 ${orientation === "landscape" ? "가로" : "세로"}`;
+    run.check(Math.abs(m.ratio - w / h) < 0.01 && margins, `${name}: A4 종이와 8mm 여백`, `종이 비율 ${m.ratio.toFixed(3)} (A4 ${(w / h).toFixed(3)}) · 여백 좌 ${(m.left * w).toFixed(1)} 우 ${(m.right * w).toFixed(1)} 위 ${(m.top * h).toFixed(1)} 아래 ${(m.bottom * h).toFixed(1)}mm`);
+    await page.emulateMedia({ media: "print" });
+    const printed = await read();
+    await page.emulateMedia({ media: null });
+    run.check(Math.abs(printed.x) < 1 && Math.abs(printed.y) < 1, `${name}: 인쇄할 때는 여백을 두 번 넣지 않음`, `종이 시작 ${printed.x.toFixed(1)}, ${printed.y.toFixed(1)}px`);
+  }
+  await id("print-landscape").click();
+}
+
+/** 휴대폰 폭의 미리보기: 지도를 준비하는 동안에도 위의 단추 줄은 한 줄이고 크기 · 자리가 같다 */
+async function checkToolbar({ page, id }, folder) {
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const read = () => page.evaluate(() => {
+      const buttons = ["print-landscape", "print-portrait", "print-run", "print-close"].map((name) => document.querySelector(`[data-testid="${name}"]`));
+      const boxes = buttons.map((b) => b.getBoundingClientRect());
+      return {
+        busy: buttons[2].disabled,
+        height: buttons[0].parentElement.getBoundingClientRect().height,
+        rows: new Set(boxes.map((b) => Math.round(b.top))).size,
+        inside: boxes.every((b) => b.right <= innerWidth + 0.5),
+        boxes: boxes.map((b) => [b.left, b.top, b.width, b.height].map(Math.round).join()).join(" / "),
+      };
+    });
+    await id("print-portrait").click();
+    await id("print-run").and(page.locator(":enabled")).waitFor();
+    await id("print-landscape").click(); // 방향을 바꾸면 지도를 다시 준비한다
+    const busy = await read();
+    if (width === 390) await page.screenshot({ path: join(folder, "preview-busy.png") });
+    await id("print-run").and(page.locator(":enabled")).waitFor();
+    const done = await read();
+    run.check(busy.busy && !done.busy && busy.rows === 1 && done.rows === 1 && busy.inside && done.inside && busy.boxes === done.boxes && busy.height === done.height, `[인쇄] ${width}px: 준비 중에도 단추 줄이 그대로`, `준비 중 ${busy.rows}줄 ${busy.height}px · 준비 뒤 ${done.rows}줄 ${done.height}px${busy.boxes === done.boxes ? "" : ` · 단추 ${busy.boxes} → ${done.boxes}`}${done.inside ? "" : " · 화면 밖"}`);
+  }
+}
+
+/** 휴대폰의 순서표 탭: 안쪽 스크롤 없이 목록이 끝까지 펼쳐지고 페이지가 스크롤한다. 지도 크기는 그대로다 */
+async function checkTable(browser, folder) {
+  const context = await browser.newContext({ ...devices["Pixel 7"], locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  await makeDays(page, { count: 20, split: false });
+  const id = (name) => page.getByTestId(name);
+  const mapHeight = () => id("map-box").evaluate((el) => el.clientHeight);
+  const before = await mapHeight();
+  await id("tab-table").click();
+  const read = () => page.evaluate(() => {
+    const section = document.querySelector('[data-testid="result"]');
+    const rows = section.querySelectorAll('[data-testid="route-row"]');
+    return {
+      hidden: section.scrollHeight - section.clientHeight,
+      lastRow: rows[rows.length - 1].getBoundingClientRect().bottom,
+      end: section.getBoundingClientRect().bottom,
+      panel: document.querySelector('[data-testid="panel"]').getBoundingClientRect().top,
+      rows: rows.length,
+      sideways: document.documentElement.scrollWidth - innerWidth,
+    };
+  });
+  const table = await read();
+  run.check(table.sideways <= 1, "[휴대폰] 순서표: 화면이 옆으로 밀리지 않음 (넓은 표는 칸 안에서)", `${table.sideways}px`);
+  run.check(table.hidden <= 1 && table.lastRow <= table.end + 1 && table.panel >= table.end - 1, "[휴대폰] 순서표: 안쪽 스크롤 없이 끝까지, 패널은 그 아래", `가려진 높이 ${table.hidden}px · ${table.rows}줄 · 표 끝 ${Math.round(table.end)} · 패널 ${Math.round(table.panel)}`);
+  const during = await mapHeight();
+  await page.screenshot({ path: join(folder, "table-long-mobile.png"), fullPage: true });
+  // 긴 목록의 가운데에서 순서를 바꿔도 되돌리기 알림이 화면에 보인다
+  const row = id("route-row").nth(6);
+  await row.scrollIntoViewIfNeeded();
+  await row.locator("button:enabled").first().click();
+  await id("undo-toast").waitFor();
+  const toast = await id("undo-toast").boundingBox();
+  const screen = page.viewportSize();
+  run.check(toast.y >= 0 && toast.y + toast.height <= screen.height, "[휴대폰] 순서표: 되돌리기 알림이 화면 안", `알림 ${Math.round(toast.y)}~${Math.round(toast.y + toast.height)} · 화면 ${screen.height}`);
+  await page.evaluate(() => scrollTo(0, 0));
+  await id("tab-map").click();
+  const after = await mapHeight();
+  run.check(during === before && after === before, "[휴대폰] 순서표: 지도 크기는 그대로", `${before} → ${during} → ${after}px`);
+  await context.close();
 }
 
 /** 인쇄 미리보기는 모달이다: 열면 포커스가 안으로 오고, Tab으로 뒤 화면에 가지 않으며, 닫으면 [인쇄용 화면] 단추로 돌아온다 */
@@ -993,6 +1100,7 @@ await run.main(async () => {
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }
+    await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
   } finally {
     await browser.close();

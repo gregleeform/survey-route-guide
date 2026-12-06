@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildExportContent, exportFileName, legMarks } from "@/lib/core/exportRows";
+import { buildExportContent, exportBaseName, exportFileName, legMarks } from "@/lib/core/exportRows";
 import { planRoute, repricePlan } from "@/lib/core/route";
 import type { Leg, Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -48,6 +48,11 @@ describe("exportFileName", () => {
   it("조사 날짜와 이동 수단이 들어간다", () => {
     expect(exportFileName(settings({ mode: "transit" }))).toBe("실태조사_동선_2027-03-15_대중교통.xlsx");
     expect(exportFileName(settings({ mode: "walk" }))).toBe("실태조사_동선_2027-03-15_도보.xlsx");
+  });
+
+  it("인쇄한 PDF의 이름은 엑셀 이름에서 확장자만 뺀 것이다", () => {
+    expect(exportBaseName(settings({ mode: "car" }))).toBe("실태조사_동선_2027-03-15_자차");
+    expect(exportFileName(settings({ mode: "car" }))).toBe(`${exportBaseName(settings({ mode: "car" }))}.xlsx`);
   });
 
   it("파일 이름에 쓸 수 없는 글자(/ \\ : * ? \" < > |)가 없다", () => {

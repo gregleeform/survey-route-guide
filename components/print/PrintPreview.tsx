@@ -8,9 +8,10 @@ import { createPortal } from "react-dom";
 import KakaoMap from "@/components/map/KakaoMap";
 import PrintSheet from "@/components/print/PrintSheet";
 import type { WeatherState } from "@/components/result/WeatherNotice";
+import { exportBaseName } from "@/lib/core/exportRows";
 import { daysDrawing } from "@/lib/core/mapDrawing";
 import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
-import { PAPER, printLayout, type Orientation } from "@/lib/core/printLayout";
+import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
 import type { RoutePlan } from "@/lib/core/route";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
@@ -71,36 +72,52 @@ export default function PrintPreview({
     };
   }, []);
 
+  // 브라우저는 PDF로 저장할 때의 파일 이름을 화면 제목에서 가져온다: 열려 있는 동안만 엑셀과 같은 이름으로 바꾼다
+  const fileName = exportBaseName(settings);
+  useEffect(() => {
+    const title = document.title;
+    document.title = fileName;
+    return () => {
+      document.title = title;
+    };
+  }, [fileName]);
+
   const dayParcels = useMemo(() => parcels.filter((p) => plan.orderIds.includes(p.id)), [parcels, plan]);
   const drawing = useMemo(() => daysDrawing(settings, [plan], dayParcels, { color, topDay: 0, hiddenDays: [] }), [settings, plan, dayParcels, color]);
   const onReady = useCallback((mpp: number) => setReady({ orientation, mpp }), [orientation]);
   const mpp = ready?.orientation === orientation ? ready.mpp : null;
 
   const layout = printLayout(plan.orderIds.length, orientation);
-  const paper = PAPER[orientation];
-  // 미리보기는 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기)
+  const paper = A4[orientation];
+  // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
 
   return createPortal(
     <div ref={dialogRef} tabIndex={-1} className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700 outline-none" role="dialog" aria-modal="true" aria-label="인쇄 미리보기">
-      <style>{`@page { size: A4 ${orientation}; margin: 8mm; }`}</style>
-      <div className="no-print flex shrink-0 flex-wrap items-center gap-2 bg-white px-3 py-2">
-        <strong className="mr-1">인쇄 미리보기</strong>
+      <style>{`@page { size: A4 ${orientation}; margin: ${MARGIN_MM}mm; }`}</style>
+      {/* 단추 줄은 늘 한 줄이고 글자가 바뀌지 않는다 (지도를 준비하는 동안의 안내는 아래에 겹쳐 띄운다) */}
+      <div className="no-print flex shrink-0 items-center gap-2 bg-white px-3 py-2 whitespace-nowrap">
+        <strong className="mr-1 min-w-0 truncate">인쇄 미리보기</strong>
         {(["landscape", "portrait"] as const).map((o) => (
           <button key={o} type="button" data-testid={`print-${o}`} aria-pressed={orientation === o} onClick={() => setOrientation(o)} className={`btn ${orientation === o ? "btn-primary" : ""}`}>
             {o === "landscape" ? "가로" : "세로"}
           </button>
         ))}
         <button type="button" data-testid="print-run" disabled={mpp === null} onClick={() => window.print()} className="btn btn-primary ml-auto">
-          {mpp === null ? "지도 준비 중…" : "인쇄"}
+          인쇄
         </button>
         <button type="button" data-testid="print-close" onClick={onClose} className="btn">
           닫기
         </button>
       </div>
+      {mpp === null && (
+        <p role="status" data-testid="print-busy" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
+          지도 준비 중… 끝나면 [인쇄]가 눌려요
+        </p>
+      )}
       <div className="print-scroll min-h-0 flex-1 overflow-auto p-3">
         <div className="print-frame mx-auto overflow-hidden bg-white shadow-xl" style={{ width: paper.width * PX_PER_MM * scale, height: paper.height * PX_PER_MM * scale }}>
-          <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})` }}>
+          <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})`, width: `${paper.width}mm`, height: `${paper.height}mm`, padding: `${MARGIN_MM}mm` }}>
             <PrintSheet
               orientation={orientation}
               layout={layout}

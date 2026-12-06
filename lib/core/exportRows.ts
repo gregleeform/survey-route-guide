@@ -35,9 +35,14 @@ export function legMarks(leg: Leg | undefined, arrival: Leg | undefined): string
   return marks.join(", ");
 }
 
-/** 엑셀에 넣을 파일 이름: 조사 날짜와 이동 수단이 들어간다 (파일 이름에 쓸 수 없는 글자는 쓰지 않음) */
+/** 내려받는 파일의 이름(확장자 앞): 조사 날짜와 이동 수단이 들어간다 (파일 이름에 쓸 수 없는 글자는 쓰지 않음). 인쇄한 PDF도 이 이름이다 */
+export function exportBaseName(settings: RouteSettings): string {
+  return `실태조사_동선_${settings.date}_${MODE_LABELS[settings.mode]}`;
+}
+
+/** 엑셀에 넣을 파일 이름 */
 export function exportFileName(settings: RouteSettings): string {
-  return `실태조사_동선_${settings.date}_${MODE_LABELS[settings.mode]}.xlsx`;
+  return `${exportBaseName(settings)}.xlsx`;
 }
 
 /** 결과(동선 계획)를 엑셀에 담을 내용으로 바꾼다. */
