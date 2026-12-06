@@ -151,9 +151,12 @@ await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-measure-"));
   const keep = join(root, "docs/testlist/results");
   await mkdir(keep, { recursive: true });
-  const server = await startServer(folder);
-  const browser = await chromium.launch();
+  // 서버를 띄운 뒤 무엇이 실패해도(브라우저가 안 뜸 포함) 서버를 끄고 임시 폴더를 지운다
+  let server;
+  let browser;
   try {
+    server = await startServer(folder);
+    browser = await chromium.launch();
     for (const file of lists) {
       run.note(`── ${basename(file)}`);
       const { result: r, raw } = await measure(browser, server, file);
@@ -169,8 +172,8 @@ await run.main(async () => {
       run.note(`실패한 호출 ${r.failedCalls.length}${r.failedCalls.length ? ` (${Object.entries(kinds).map(([k, n]) => `${k}: ${n}`).join(", ")})` : ""}`);
     }
   } finally {
-    await browser.close();
-    server.stop();
+    await browser?.close();
+    server?.stop();
     await rm(folder, { recursive: true, force: true });
   }
 });
