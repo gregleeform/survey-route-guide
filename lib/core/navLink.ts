@@ -221,7 +221,11 @@ function parseWalk(text: string, lat: number, lng: number): Pick<NavStop, "walk"
   if (parts.length < 2 || parts.length > 3) throw new Error("걷기 칸이 깨졌어요");
   const park = { lat: (lat + parseInt36(parts[0])) / SCALE, lng: (lng + parseInt36(parts[1])) / SCALE };
   if (!inKorea(park)) throw new Error("차 세우는 곳이 범위 밖이에요");
-  return { walk: true, park, ...(parts[2] !== undefined ? { walkMeters: parseInt36(parts[2]) } : {}) };
+  if (parts[2] === undefined) return { walk: true, park };
+  // 걷는 거리는 0 이상의 안전한 정수만 (손댄 링크가 "걸어서 약 -1m"로 보이지 않게, PR #28 리뷰)
+  const walkMeters = parseInt36(parts[2]);
+  if (!Number.isSafeInteger(walkMeters) || walkMeters < 0) throw new Error("걷는 거리가 깨졌어요");
+  return { walk: true, park, walkMeters };
 }
 
 /** 네이버 문서의 좌표 범위(위도 31.43~44.35, 경도 122.37~132.00)를 넘으면 깨진 링크로 본다 */

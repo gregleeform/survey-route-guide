@@ -135,6 +135,20 @@ describe("encodeNavDay · decodeNavDay — 링크에 담고 풀기", () => {
     expect(decodeNavDay(fields.join("."))).toEqual({ ok: false, reason: "broken" });
   });
 
+  // PR #28 리뷰: 걷는 거리가 음수이거나 안전한 정수를 넘으면 "걸어서 약 -1m"처럼 보였다
+  it.each([
+    ["음수", "-1"],
+    ["안전한 정수보다 큼", "zzzzzzzzzzzz"],
+  ])("걷는 거리가 %s → broken", (_, meters) => {
+    const ps = parcels(3);
+    const fields = encodeNavDay(navDayFromPlan(settings, walkPlan(ps).plan, ps, null)).split(".");
+    const walk = fields[5 + 4 * 1 + 3].split("_"); // 2번 필지(차 세우는 곳 · 걷는 거리를 앎)의 걷기 칸
+    expect(walk).toHaveLength(3);
+    walk[2] = meters;
+    fields[5 + 4 * 1 + 3] = walk.join("_");
+    expect(decodeNavDay(fields.join("."))).toEqual({ ok: false, reason: "broken" });
+  });
+
   it("종이 QR용: 주소를 빼고 담아도 풀리고, 30곳도 400자 안이다 (25mm 미만 QR로 읽히게)", () => {
     const ps = parcels(30);
     const d = withoutNames(navDayFromPlan(settings, walkPlan(ps).plan, ps, null));
