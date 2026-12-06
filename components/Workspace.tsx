@@ -30,6 +30,8 @@ import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
+import NavSendDialog from "@/components/result/NavSendDialog";
+import { navDayFromPlan, navLinkUrl, phonePlatform, type NavDay } from "@/lib/core/navLink";
 import StepNav from "@/components/StepNav";
 import { resolveStep, type Step } from "@/lib/core/steps";
 import {
@@ -95,6 +97,8 @@ export default function Workspace() {
   const [stepAt, setStepAt] = useState<number | null>(null);
   /** 인쇄 미리보기를 열었는지 */
   const [printing, setPrinting] = useState(false);
+  /** [내비로 보내기] 창에 띄운 하루 동선과 링크 (PC만. 휴대폰은 창 없이 새 탭으로 연다) */
+  const [navSend, setNavSend] = useState<{ day: NavDay; link: string } | null>(null);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
@@ -632,6 +636,19 @@ export default function Workspace() {
   }
 
   const parcelCount = viewPlan?.orderIds.length ?? 0;
+  // [내비로 보내기]는 자차 결과에서만 (DESIGN 3.4). 나눈 동선이면 지금 고른 날
+  const canNavSend = result?.settings.mode === "car" && parcelCount > 0;
+  function openNavSend() {
+    if (!result || !viewPlan || !viewSettings) return;
+    const day = navDayFromPlan(viewSettings, viewPlan, result.parcels, result.days ? { index: result.dayIndex, count: result.days.length } : null);
+    const link = navLinkUrl(window.location.origin, day);
+    // 휴대폰에서 만든 동선이면 같은 목록을 새 탭으로 바로 연다 (결과 화면은 그대로 남는다)
+    if (phonePlatform(navigator.userAgent, navigator.maxTouchPoints)) {
+      window.open(link, "_blank", "noopener");
+      return;
+    }
+    setNavSend({ day, link });
+  }
   const tabClass = (on: boolean) =>
     `flex h-14 items-center border-b-[3px] px-3 text-sm disabled:text-gray-500 md:px-4 ${on ? "border-ink font-bold" : "border-transparent text-muted"}`;
 
@@ -649,6 +666,7 @@ export default function Workspace() {
           onClose={() => setPrinting(false)}
         />
       )}
+      {navSend && <NavSendDialog day={navSend.day} link={navSend.link} split={!!result?.days} onClose={() => setNavSend(null)} />}
       {/* 머리: 높이는 늘 같다 (지도 상자 크기가 창 크기로만 정해지게) */}
       <header className="no-print grid h-[97px] shrink-0 grid-cols-[1fr_auto] grid-rows-[48px_48px] items-center gap-x-3 border-b border-line bg-white px-3 md:h-[57px] md:grid-cols-[auto_1fr_auto] md:grid-rows-[56px] md:px-5">
         <h1 className="text-base font-bold whitespace-nowrap">실태조사 길잡이</h1>
@@ -794,8 +812,15 @@ export default function Workspace() {
               </button>
             </div>
             <div className="flex gap-2">
-              <button type="button" data-testid="print" onClick={() => (viewPlan && viewPlan.orderIds.length > 0 ? setPrinting(true) : window.print())} disabled={parcelCount === 0} className="btn whitespace-nowrap">
-                인쇄용 화면
+              {canNavSend && (
+                <button type="button" data-testid="nav-send" aria-label="내비로 보내기" onClick={openNavSend} disabled={refreshing} className="btn border-2 border-[var(--day-1)] font-bold whitespace-nowrap text-[var(--day-1)] max-md:px-2.5">
+                  <span className="md:hidden">내비</span>
+                  <span className="max-md:hidden">내비로 보내기</span>
+                </button>
+              )}
+              <button type="button" data-testid="print" onClick={() => (viewPlan && viewPlan.orderIds.length > 0 ? setPrinting(true) : window.print())} disabled={parcelCount === 0} aria-label="인쇄용 화면" className="btn whitespace-nowrap max-md:px-2.5">
+                <span className="md:hidden">인쇄</span>
+                <span className="max-md:hidden">인쇄용 화면</span>
               </button>
               {result && viewPlan && viewSettings ? (
                 <ExportButton
@@ -808,8 +833,9 @@ export default function Workspace() {
                   onDownloaded={(saved) => setSavedSnapshot(snapshotRecords(saved))}
                 />
               ) : (
-                <button type="button" disabled className="btn btn-primary whitespace-nowrap">
-                  엑셀 내려받기
+                <button type="button" disabled aria-label="엑셀 내려받기" className="btn btn-primary whitespace-nowrap max-md:px-2.5">
+                  <span className="md:hidden">엑셀</span>
+                  <span className="max-md:hidden">엑셀 내려받기</span>
                 </button>
               )}
             </div>

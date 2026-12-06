@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginReturnPath } from "@/lib/core/loginReturn";
 
 // Design Ref: §7.2 입장 화면 — 어두운 바탕 가운데에 접속 코드만 받는 작은 창
 export default function LoginPage() {
@@ -21,7 +22,9 @@ export default function LoginPage() {
         body: JSON.stringify({ code }),
       });
       if (res.ok) {
-        router.replace("/");
+        // 휴대폰 목록 링크로 왔으면 그 동선(# 뒤)과 함께 돌아간다
+        const next = loginReturnPath(window.location.search);
+        router.replace(next === "/go" ? `/go${window.location.hash}` : "/");
         router.refresh();
         return;
       }

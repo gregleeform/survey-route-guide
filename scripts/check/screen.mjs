@@ -1096,6 +1096,211 @@ async function checkModal({ page, id }) {
   run.check(after.startsWith("뒤 화면"), "[인쇄] 닫은 뒤에는 화면을 다시 키보드로 쓸 수 있음", after);
 }
 
+// 휴대폰 내비 목록(/go)의 확인용 링크. lib/core/navLink.ts의 encodeNavDay로 만든 v1 링크다(주소는 가짜 '확인용 지점')
+// 2일차/3일 · 2099-01-05 · 4곳: 1 차로, 2 걸어서(차 세우는 곳 300m), 3 걸어서(차 세우는 곳 모름), 4 차로
+const GO_NAMED = "v1.20990105.2.3.67aA7IKwIO2ZleyduOq1rCDtmZXsnbjrj5k.7ZmV7J247JqpIOyngOygkCAx.23c6w.7oksg..7ZmV7J247JqpIOyngOygkCAy.jg.m8.-5k_-5k_8c.7ZmV7J247JqpIOyngOygkCAz.jg.m8.w.7ZmV7J247JqpIOyngOygkCA0.jg.m8.";
+// 같은 4곳을 종이 QR처럼 주소 없이, 지난 날짜(2026-12-01) 하루 동선으로
+const GO_PAPER = "v1.20261201.1.1...23c6w.7oksg...jg.m8.-5k_-5k_8c..jg.m8.w..jg.m8.";
+
+/** 결과 화면의 [내비로 보내기]: PC는 QR · 링크 복사 창, 휴대폰은 새 탭으로 목록. 자차만. 길찾기 응답은 가짜(makeDays) */
+async function checkNavSend(browser, folder) {
+  // PC: 나눈 동선의 1일차를 보낸다. 창 · QR · 링크 복사 · Esc · 링크로 연 목록이 창과 같은지
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: base });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    await makeDays(page, { count: 20, split: true, roadEndAt: 3 });
+    await id("nav-send").click();
+    await id("nav-send-dialog").waitFor();
+    const subtitle = await id("nav-send-dialog").locator("p").first().textContent();
+    const link = await id("nav-send-link").inputValue();
+    const focusIn = await page.evaluate(() => !!document.activeElement?.closest('[data-testid="nav-send-dialog"]'));
+    run.check(subtitle.includes("1일차") && subtitle.includes("지금 고른 날") && link.startsWith(`${base}/go#v1.`) && (await id("nav-send-qr").count()) === 1 && focusIn, "[내비로 보내기] PC: 창에 고른 날 · QR · 링크, 포커스는 창 안", `${subtitle} · ${link.length}자`);
+    await page.screenshot({ path: join(folder, "nav-send-pc.png") });
+    await id("nav-send-copy").click();
+    await page.getByText("복사했어요").waitFor({ timeout: 5000 }).catch(() => {});
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    run.check(copied === link, "[내비로 보내기] PC: [링크 복사]로 링크가 복사됨", copied === link ? "같음" : `다름(${copied.slice(0, 30)})`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    const back = await page.evaluate(() => document.activeElement?.dataset?.testid);
+    run.check((await id("nav-send-dialog").count()) === 0 && back === "nav-send", "[내비로 보내기] PC: Esc로 닫으면 단추로 돌아옴", `포커스 ${back}`);
+    // 같은 브라우저에서 링크를 열면(입장해 있음) 창에 적힌 곳 수 · 걸어 들어가는 곳 수와 같은 목록
+    const count = Number(subtitle.match(/자차 (\d+)곳/)?.[1]);
+    const go = await context.newPage();
+    await go.goto(link);
+    await go.getByTestId("go-title").waitFor();
+    const rows = await go.getByTestId("go-row").allTextContents();
+    const walkRows = rows.filter((r) => r.includes("차 세우는 곳")).length;
+    // 창은 닫혔으니 다시 열어 걸어 들어가는 곳 수를 읽는다
+    await id("nav-send").click();
+    const steps = await id("nav-send-dialog").locator("ol").textContent();
+    const walkInDialog = Number(steps.match(/걸어 들어가는 필지 (\d+)곳/)?.[1] ?? 0);
+    run.check(rows.length === count && walkRows === walkInDialog, "[내비로 보내기] PC: 링크로 연 목록이 창과 같음 (곳 수 · 걸어 들어가는 곳)", `목록 ${rows.length}곳 · 걷는 곳 ${walkRows} / 창 ${count}곳 · 걷는 곳 ${walkInDialog}`);
+    await id("nav-send-close").click();
+    await context.close();
+  }
+
+  // 휴대폰: 창 없이 새 탭으로 목록이 열린다. 탭 줄은 한 줄에 화면 안
+  {
+    const context = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    await makeDays(page, { count: 6, split: false, roadEndAt: 3 });
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      const bar = await page.evaluate(() => {
+        const names = ["tab-map", "tab-table", "nav-send", "print"];
+        const boxes = names.map((n) => document.querySelector(`[data-testid="${n}"]`)?.getBoundingClientRect());
+        const excel = document.querySelector('[data-testid="export-excel"]')?.getBoundingClientRect();
+        const all = [...boxes, excel].filter(Boolean);
+        // 탭(56px)과 단추(44px)는 높이가 달라 가운데 높이로 한 줄인지 본다
+        return { found: all.length, rows: new Set(all.map((b) => Math.round(b.top + b.height / 2))).size, inside: all.every((b) => b.left >= -0.5 && b.right <= innerWidth + 0.5), sideways: document.documentElement.scrollWidth - innerWidth };
+      });
+      run.check(bar.found === 5 && bar.rows === 1 && bar.inside && bar.sideways <= 1, `[내비로 보내기] 휴대폰 ${width}px: 탭 줄이 한 줄에 화면 안`, `${bar.found}개 · ${bar.rows}줄${bar.inside ? "" : " · 화면 밖"} · 옆으로 ${bar.sideways}px`);
+      if (width === 390) await page.screenshot({ path: join(folder, "nav-send-mobile.png") });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [tab] = await Promise.all([context.waitForEvent("page"), id("nav-send").click()]);
+    await tab.getByTestId("go-title").waitFor();
+    const rows = await tab.getByTestId("go-row").count();
+    run.check(new URL(tab.url()).pathname === "/go" && rows === 6 && (await id("nav-send-dialog").count()) === 0, "[내비로 보내기] 휴대폰: 창 없이 새 탭으로 목록 (6곳)", `${new URL(tab.url()).pathname} · ${rows}곳`);
+    await tab.screenshot({ path: join(folder, "nav-send-mobile-go.png") });
+    await context.close();
+  }
+
+  // 대중교통 결과에는 [내비로 보내기]가 없다
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await makeDays(page, { count: 4, split: false, transit: true });
+    run.check((await page.getByTestId("nav-send").count()) === 0, "[내비로 보내기] 대중교통 결과에는 없음");
+    await context.close();
+  }
+}
+
+/** 휴대폰 내비 목록 /go: 입장 뒤 돌아오기 · 앱 고르기와 기억 · 네이버 지도 주소 · 보낸 표시 · PC 안내 · 깨진 링크 · 종이 링크 */
+async function checkGo(browser, folder) {
+  const open = async (device, hash, { login = true } = {}) => {
+    const context = await browser.newContext({ ...device, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${base}/go#${hash}`);
+    if (login && new URL(page.url()).pathname === "/login") {
+      await page.getByTestId("access-code").fill(run.accessCode);
+      await page.getByTestId("login-submit").click();
+      await page.waitForURL((u) => u.pathname === "/go");
+    }
+    return { context, page, id: (name) => page.getByTestId(name), errors };
+  };
+  const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  // 1. 쿠키 없이 링크를 열면 입장 화면을 거쳐 같은 목록으로 돌아온다 (# 뒤가 남는다)
+  {
+    const { context, page, id } = await open(devices["Pixel 7"], GO_NAMED, { login: false });
+    const at = new URL(page.url());
+    run.check(at.pathname === "/login" && at.searchParams.get("next") === "/go", "[내비 목록] 쿠키 없이 열면 입장 화면 (돌아올 곳 /go)", at.pathname + at.search);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("go-title").waitFor();
+    const back = new URL(page.url());
+    run.check(back.pathname === "/go" && back.hash === `#${GO_NAMED}`, "[내비 목록] 입장하면 같은 링크의 목록으로 돌아옴", `${back.pathname} · # 뒤 ${back.hash === `#${GO_NAMED}` ? "그대로" : "달라짐"}`);
+    await context.close();
+  }
+
+  // 2. 안드로이드: 목록 · 앱 고르기 · 네이버 지도(intent 주소) · 보낸 표시 · 새로 고쳐도 앱 기억
+  {
+    const { context, page, id, errors } = await open(devices["Pixel 7"], GO_NAMED);
+    await id("go-title").waitFor();
+    const title = await id("go-title").textContent();
+    const rows = await id("go-row").allTextContents();
+    run.check(title.includes("2일차") && rows.length === 4, "[내비 목록] 안드로이드: 제목과 4곳", `${title} · ${rows.length}곳`);
+    run.check(rows[1].includes("P") && rows[1].includes("300m") && rows[2].includes("못 찾았어요") && !rows[0].includes("P"), "[내비 목록] 걸어가는 필지는 P · 차 세우는 곳", rows.map((r, i) => `${i + 1}: ${r.replace(/\s+/g, " ").slice(0, 40)}`).join(" | "));
+    run.check((await id("go-app-kakao").getAttribute("aria-pressed")) === "true", "[내비 목록] 처음 앱은 카카오내비");
+    run.check((await id("go-past").count()) === 0, "[내비 목록] 앞날 동선에는 지난 날짜 알림이 없음");
+    await page.screenshot({ path: join(folder, "go-android-kakao.png"), fullPage: true });
+    await id("go-app-naver").click();
+    const href = await id("go-navi").nth(1).getAttribute("href");
+    run.check(href?.startsWith("intent://navigation?") && href.includes("package=com.nhn.android.nmap") && href.includes("dlat=35.155"), "[내비 목록] 안드로이드 네이버 지도: intent 주소 · 차 세우는 곳 좌표", href?.slice(0, 60));
+    // 앱이 없는 확인용 브라우저라 열리지는 않는다. 누른 뒤 보낸 표시와 다음 단추만 본다
+    await id("go-next").click();
+    await page.waitForTimeout(300);
+    const next = await id("go-next").textContent();
+    const first = await id("go-row").first().textContent();
+    run.check(next.includes("2번") && first.includes("보냄"), "[내비 목록] 누르면 보냄 표시 · 다음 단추가 2번으로", `${next.replace(/\s+/g, " ")} · 1번 ${first.includes("보냄") ? "보냄" : "그대로"}`);
+    await page.screenshot({ path: join(folder, "go-android-naver.png"), fullPage: true });
+    await page.reload();
+    await id("go-title").waitFor();
+    run.check((await id("go-app-naver").getAttribute("aria-pressed")) === "true", "[내비 목록] 새로 고쳐도 고른 앱(네이버 지도)을 기억");
+    run.check((await sideways(page)) <= 1, "[내비 목록] 휴대폰: 화면이 옆으로 밀리지 않음", `${await sideways(page)}px`);
+    run.check(errors.length === 0, "[내비 목록] 화면 오류 없음", errors.join(" · "));
+    await context.close();
+  }
+
+  // 2-1. 순서를 건너뛰어 보내면 실제로 보낸 필지만 '보냄', 다음은 마지막으로 보낸 필지의 다음 (PR #28 리뷰)
+  {
+    const { context, page, id } = await open(devices["Pixel 7"], GO_NAMED);
+    await id("go-title").waitFor();
+    await id("go-app-naver").click(); // 확인용 브라우저에는 앱이 없어 눌러도 그 자리에 남는다
+    await id("go-navi").nth(2).click();
+    await page.waitForTimeout(300);
+    const sent = (await id("go-row").allTextContents()).map((r) => r.includes("보냄"));
+    const next = (await id("go-next").textContent()).replace(/\s+/g, " ");
+    run.check(sent.join() === "false,false,true,false" && next.includes("4번"), "[내비 목록] 3번을 먼저 보내면 3번만 '보냄', 다음은 4번", `보냄 ${sent.map((s, i) => (s ? i + 1 : "")).filter(Boolean).join(",") || "없음"} · ${next}`);
+    await context.close();
+  }
+
+  // 3. 아이폰: 네이버 지도는 nmap 주소, 누른 뒤에 '앱 설치하기' 안내
+  {
+    const { context, id } = await open(devices["iPhone 13"], GO_NAMED);
+    await id("go-title").waitFor();
+    await id("go-app-naver").click();
+    const href = await id("go-navi").first().getAttribute("href");
+    run.check(href?.startsWith("nmap://navigation?") && href.includes("appname="), "[내비 목록] 아이폰 네이버 지도: nmap 주소", href?.slice(0, 50));
+    run.check((await id("go-store").count()) === 0, "[내비 목록] 아이폰: 누르기 전에는 설치 안내가 없음");
+    await id("go-navi").first().click();
+    await id("go-store").waitFor({ timeout: 5000 });
+    run.check((await id("go-store").locator("a").getAttribute("href"))?.includes("apps.apple.com"), "[내비 목록] 아이폰: 누른 뒤 '앱 설치하기' 안내");
+    await context.close();
+  }
+
+  // 4. PC: 길안내 단추 대신 '휴대폰에서 열어 주세요'와 QR
+  {
+    const { context, page, id } = await open({ viewport: { width: 1440, height: 1000 } }, GO_NAMED);
+    await id("go-title").waitFor();
+    run.check((await id("go-pc").count()) === 1 && (await id("go-pc").locator("svg").count()) === 1 && (await id("go-navi").count()) === 0, "[내비 목록] PC: 휴대폰에서 열라는 안내와 QR, 길안내 단추 없음");
+    await page.screenshot({ path: join(folder, "go-pc.png"), fullPage: true });
+    // 깨진 링크 · 모르는 판
+    for (const [hash, label] of [[GO_NAMED.slice(0, 40), "잘린 링크"], [GO_NAMED.replace("v1.", "v9."), "모르는 판"]]) {
+      await page.goto(`${base}/go#${hash}`);
+      await page.reload();
+      await id("go-error").waitFor({ timeout: 5000 }).catch(() => {});
+      run.check((await id("go-error").count()) === 1, `[내비 목록] ${label}: '동선을 읽지 못했어요'`);
+    }
+    await context.close();
+  }
+
+  // 5. 종이 링크(주소 없음, 지난 날짜): '○번'으로 보이고 종이 순서표를 보라고 안내, 지난 날짜 알림
+  {
+    const { context, page, id } = await open(devices["Pixel 7"], GO_PAPER);
+    await id("go-title").waitFor();
+    const rows = await id("go-row").allTextContents();
+    const past = await id("go-past").count();
+    // cacheComponents가 켜져 있어 지나온 입장 화면도 숨긴 채 남는다(<Activity>). 목록이 든 main만 본다
+    const body = await page.locator("main").filter({ has: id("go-title") }).textContent();
+    run.check(rows.length === 4 && rows[0].includes("1번") && !body.includes("확인용"), "[내비 목록] 종이 링크: 주소 없이 '○번'", rows.map((r) => r.replace(/\s+/g, " ").slice(0, 20)).join(" | "));
+    run.check(past === 1 && body.includes("종이 순서표"), "[내비 목록] 종이 링크: 지난 날짜 알림 · 종이 순서표 안내", `알림 ${past}개`);
+    await page.screenshot({ path: join(folder, "go-paper.png"), fullPage: true });
+    await context.close();
+  }
+}
+
 await run.main(async () => {
   const folder = await mkdtemp(join(tmpdir(), "survey-check-"));
   const browser = await chromium.launch();
@@ -1110,6 +1315,8 @@ await run.main(async () => {
     }
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
+    await checkNavSend(browser, folder).catch((e) => run.check(false, "[내비로 보내기]", e instanceof Error ? e.message : String(e)));
+    await checkGo(browser, folder).catch((e) => run.check(false, "[내비 목록]", e instanceof Error ? e.message : String(e)));
   } finally {
     await browser.close();
     if (keep) run.note(`캡처 · 엑셀: ${folder} (확인한 뒤 지울 것)`);

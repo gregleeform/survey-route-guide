@@ -23,7 +23,10 @@ export async function proxy(request: NextRequest) {
       { status: 401 },
     );
   }
-  return NextResponse.redirect(new URL("/login", request.url));
+  // 휴대폰 목록(/go#…)은 입장한 뒤 돌아오게 적어 둔다. # 뒤(동선)는 서버에 오지 않고 브라우저가 그대로 들고 간다 (DESIGN 3.4)
+  const login = new URL("/login", request.url);
+  if (pathname === "/go") login.searchParams.set("next", "/go");
+  return NextResponse.redirect(login);
 }
 
 export const config = {

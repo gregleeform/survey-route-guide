@@ -56,11 +56,14 @@ export default function ExportButton({
       <button
         type="button"
         data-testid="export-excel"
+        aria-label={busy ? "엑셀 만드는 중" : "엑셀 내려받기"}
         onClick={onClick}
         disabled={busy || checking || (plan.orderIds.length === 0 && excluded.length === 0)}
-        className="btn btn-primary whitespace-nowrap"
+        className="btn btn-primary whitespace-nowrap max-md:px-2.5"
       >
-        {busy ? "만드는 중…" : "엑셀 내려받기"}
+        {/* 휴대폰 폭은 짧은 이름 그대로(탭 줄이 넘치지 않게, 만드는 동안은 흐려진다) */}
+        <span className="md:hidden">엑셀</span>
+        <span className="max-md:hidden">{busy ? "만드는 중…" : "엑셀 내려받기"}</span>
       </button>
       {/* 안내는 줄 높이를 늘리지 않게 아래에 겹쳐 띄운다 (지도 크기가 바뀌면 안 된다) */}
       {message && (
