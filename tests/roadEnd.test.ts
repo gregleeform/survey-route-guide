@@ -362,6 +362,15 @@ describe("buildCarMatrixWithRoadEnds — 반경 안의 도로 없는 필지 (202
     expect(k.calls.single).toBe(1); // 확인용 단건 한 번뿐 (고리 탐색 없음)
   });
 
+  it("확인할 시간이 없던 코드 1 후보는 도로 없음으로 단정하지 않는다 (noRoad가 아니고, 그 구간은 추정값으로 남는다)", async () => {
+    const k = fakeKakao();
+    const m = await buildCarMatrixWithRoadEnds([NEAR_ORIGIN, offsetCoord(NEAR_ORIGIN, 3000, 90), MOUNTAIN], "K", { fetchImpl: realKakao(k), roadEndBudgetMs: 0 });
+    expect(m.roadEnds).toEqual([]);
+    expect(m.noRoad).toEqual([]); // 도로가 없는지 확인하지 못했다. 도보 필요로 알리면 틀릴 수 있다
+    expect(m.estimated[0][2]).toBe(true); // 추정값 표시로 사용자에게 드러난다
+    expect(k.calls.single).toBe(0);
+  });
+
   it("확인과 찾기에 쓸 시간이 지나면 더 찾지 않고, 못 찾은 필지는 noRoad로 알린다", async () => {
     const mountains = Array.from({ length: 6 }, (_, i) => offsetCoord(MOUNTAIN, i * 5, 0)); // 가까운 산 필지 6개: 필지마다 고리 3개(21번) 호출
     const run = async (roadEndBudgetMs: number) => {

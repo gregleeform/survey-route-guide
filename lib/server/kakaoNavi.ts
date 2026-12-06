@@ -87,6 +87,7 @@ export async function fetchMulti(
   destinations: readonly { key: string; coord: Coord }[],
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = CALL_TIMEOUT_MS,
 ): Promise<Map<string, PairResult>> {
   const out = new Map<string, PairResult>();
   const failAll = () => destinations.forEach((d) => out.set(d.key, { ok: false, code: null }));
@@ -102,7 +103,7 @@ export async function fetchMulti(
         radius: MULTI_RADIUS_M,
         priority: "TIME",
       }),
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
@@ -249,9 +250,12 @@ export async function buildCarMatrix(
   await runPool(origins, NAVI_CONCURRENCY, async (a) => {
     const dests = origins.filter((b) => mustAsk(a, b));
     for (let start = 0; start < dests.length; start += MAX_DESTINATIONS) {
+      // 마감이 지나면 새 요청을 하지 않는다(못 구한 구간은 아래에서 추정값). 남은 시간이 짧으면 요청 제한 시간도 줄인다
+      if (now() >= deadline) return;
+      const timeoutMs = Math.min(CALL_TIMEOUT_MS, Math.max(MIN_CALL_TIMEOUT_MS, deadline - now()));
       const chunk = dests.slice(start, start + MAX_DESTINATIONS);
       stats.multiCalls++;
-      const result = await fetchMulti(points[a], chunk.map((b) => ({ key: String(b), coord: points[b] })), restKey, fetchImpl);
+      const result = await fetchMulti(points[a], chunk.map((b) => ({ key: String(b), coord: points[b] })), restKey, fetchImpl, timeoutMs);
       for (const b of chunk) {
         const r = result.get(String(b));
         if (r?.ok) {

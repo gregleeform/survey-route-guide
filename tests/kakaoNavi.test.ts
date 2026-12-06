@@ -154,6 +154,21 @@ describe("buildCarMatrix — 구간 시간표", () => {
     expect(m.minutes[0][1]).toBeGreaterThan(100); // 추정값도 서울↔부산이라 긴 시간
   });
 
+  it("시간 예산이 지나면 여러 목적지 조회도 새로 하지 않고, 조회하지 못한 구간은 추정값으로 채운다", async () => {
+    const k = fakeKakao();
+    let t = 0;
+    const ticking = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      t += 1; // 호출 하나에 1ms
+      return k.fetch(url, init);
+    }) as unknown as typeof fetch;
+    const pts = Array.from({ length: 8 }, (_, i) => near(i * 0.01));
+    const m = await buildCarMatrix(pts, "K", { fetchImpl: ticking, budgetMs: 3, now: () => t, singleBudgetMs: 0 });
+    expect(k.calls.multi).toBeGreaterThan(0);
+    expect(k.calls.multi).toBeLessThan(8); // 마감 뒤의 지점은 부르지 않았다
+    expect(m.estimated.flat().filter(Boolean).length).toBeGreaterThan(0);
+    expect(m.minutes[7][0]).toBeGreaterThan(0); // 추정값도 직선거리 기준의 시간이 들어 있다
+  });
+
   it("반경 밖 보완 조회는 전체 예산과 별개로 짧은 시간(기본 1.5초)만 쓴다", async () => {
     expect(DEFAULT_SINGLE_BUDGET_MS).toBe(1500);
     // 전체 예산은 넉넉하지만 보완 조회 예산이 0이면 단건 조회를 하지 않고 추정값으로 둔다
