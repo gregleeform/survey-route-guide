@@ -22,7 +22,9 @@ import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
-import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegMemory, type LegRequest, type Undo } from "@/lib/core/legMemory";
+import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegRequest } from "@/lib/core/legMemory";
+import { assembleOtherResult, cardSummary, dayGroups, estimateCalls, sameGroups, switchResult, type CompareResult } from "@/lib/core/modeCompare";
+import { MODE_LABELS } from "@/lib/core/settings";
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
@@ -30,6 +32,7 @@ import { fetchCarLegs, fetchTransitLegs, RouteLegsError } from "@/lib/client/rou
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
+import ModeCompare, { type CompareCard } from "@/components/result/ModeCompare";
 import NavSendDialog from "@/components/result/NavSendDialog";
 import { navDayFromPlan, navLinkUrl, phonePlatform, type NavDay } from "@/lib/core/navLink";
 import StepNav from "@/components/StepNav";
@@ -44,7 +47,7 @@ import {
   type SurveyRecords,
 } from "@/lib/core/survey";
 import type { MergedAddress } from "@/lib/core/address";
-import type { Coord, Parcel, RouteSettings } from "@/lib/core/types";
+import type { Coord, Parcel, RouteSettings, TravelMode } from "@/lib/core/types";
 
 type Lookup = { working: boolean; done: number; total: number; error: string };
 
@@ -70,25 +73,7 @@ export default function Workspace() {
   const [selectNotice, setSelectNotice] = useState("");
   const [origin, setOrigin] = useState<OriginState>(EMPTY_ORIGIN);
   /** "동선 만들기"로 계산한 결과 (그때의 설정과 필지 목록, 직선거리로 대신 계산한 이유를 함께 들고 있음) */
-  const [result, setResult] = useState<{
-    /** 계산 번호: 이 번호와 다른 계산에서 늦게 온 길찾기 응답은 버린다 */
-    calc: number;
-    /** 길찾기로 확인한 구간의 기억 (이 결과가 사는 동안만) */
-    memory: LegMemory;
-    /** 방금 바꾼 순서의 되돌리기 알림 */
-    undo?: Undo | null;
-    settings: RouteSettings;
-    plan: RoutePlan;
-    parcels: Parcel[];
-    excluded: Parcel[];
-    notice: string;
-    /** 여러 날로 나눈 경우 일차별 동선 (나누지 않았으면 null) */
-    days: RoutePlan[] | null;
-    /** 지금 보고 있는 일차 (0부터) */
-    dayIndex: number;
-    /** 지도에서 꺼 둔 일차 (지도에만 적용) */
-    hiddenDays: number[];
-  } | null>(null);
+  const [result, setResult] = useState<CompareResult | null>(null);
   /** 경로선 위의 가는 방향 화살표 (화면에서만 켜고 끈다) */
   const [showArrows, setShowArrows] = useState(true);
   /** 지도 보기(흐리게 등): 화면에서만 켜고 끈다 */
@@ -105,6 +90,21 @@ export default function Workspace() {
   const [settingsChanged, setSettingsChanged] = useState(false);
   /** 계산 요청 번호: 계산하는 동안 선택·위치·설정이 바뀌면 번호가 올라가서, 늦게 도착한 이전 결과를 버린다 */
   const routeJob = useRef(0);
+  /** 이동 수단 비교 (플랜 08): 다른 수단으로 계산해 둔 결과. 화면 상태에만 두고, 다시 만들기 · 필지 · 출발지 · 설정이 바뀌면 버린다 */
+  const [saved, setSaved] = useState<Partial<Record<TravelMode, CompareResult>>>({});
+  /** 지금 계산하는 중인 수단 */
+  const [computing, setComputing] = useState<TravelMode | null>(null);
+  /** 바꾸기 전에 보던 결과가 카드로 남은 수단 */
+  const [kept, setKept] = useState<TravelMode[]>([]);
+  const [compareNote, setCompareNote] = useState("");
+  const [compareError, setCompareError] = useState("");
+  /** 비교를 버릴 때마다 올라가서, 계산하는 사이에 버려졌으면 늦게 온 결과를 버린다 */
+  const compareJob = useRef(0);
+  /** 계산이 끝났을 때 그 사이 결과가 바뀌었는지 보려고, 가장 최근 결과를 따로 쥐고 있는다 */
+  const latestResult = useRef<CompareResult | null>(null);
+  useEffect(() => {
+    latestResult.current = result;
+  }, [result]);
   /** 조사 기록 (필지 id → 기록). 화면 상태에만 두고, 동선을 다시 만들어도 유지한다. 새 파일을 올리면 비운다 */
   const [records, setRecords] = useState<SurveyRecords>({});
 
@@ -179,9 +179,20 @@ export default function Workspace() {
     setRecords((current) => updateRecord(current, parcelId, change));
   }
 
+  /** 비교하려고 계산해 둔 다른 수단의 결과와 진행 중인 계산을 버린다 */
+  function resetCompare() {
+    compareJob.current += 1;
+    setSaved({});
+    setComputing(null);
+    setKept([]);
+    setCompareNote("");
+    setCompareError("");
+  }
+
   /** 이전 결과와 진행 중인 계산을 모두 버린다 (필지·선택·위치가 바뀌어 더 이상 맞지 않을 때) */
   function clearResult() {
     routeJob.current += 1;
+    resetCompare();
     setRouting(false);
     setSettingsChanged(false);
     setResult(null);
@@ -213,14 +224,14 @@ export default function Workspace() {
 
   /** 사용자가 고른 단계. 갈 수 없게 되면(결과를 버림 · 목록을 비움) 앞 단계를 보여 준다 */
   const [wantedStep, setWantedStep] = useState<Step>(1);
-  const [wantedTab, setWantedTab] = useState<"map" | "table">("map");
+  const [wantedTab, setWantedTab] = useState<"map" | "table" | "compare">("map");
   const panelRef = useRef<HTMLElement>(null);
   const facts = { parcelCount: parcels.length, hasResult: result !== null, routing };
   const step = resolveStep(wantedStep, facts);
   const tab = result ? wantedTab : "map";
 
   /** 탭을 누르면 휴대폰 폭에서는 그 화면의 처음(지도 · 표의 맨 위)이 보이게 맨 위로 간다. PC는 페이지가 스크롤하지 않는다 */
-  function showTab(next: "map" | "table") {
+  function showTab(next: "map" | "table" | "compare") {
     setWantedTab(next);
     window.scrollTo(0, 0);
   }
@@ -230,10 +241,50 @@ export default function Workspace() {
     panelRef.current?.scrollTo(0, 0);
   }
 
-  // 검사를 통과한 설정과 고른 필지로 동선을 계산한다.
-  // - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
-  // - 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
-  // 길찾기 값을 받지 못한 구간은 직선거리로 대신하고 "추정값"으로 표시한다.
+  /**
+   * 한 묶음의 필지로 한 이동 수단의 동선을 계산한다 (길찾기 호출 포함). 길찾기 값을 받지 못한 구간은 직선거리로 대신하고 "추정값"으로 표시한다.
+   * 접속 시간이 지난 오류(unauthorized)는 그대로 던진다.
+   * - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
+   * - 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
+   */
+  async function calcPlan(settings: RouteSettings, chosen: Parcel[]): Promise<{ plan: RoutePlan; notice: string; roadEnds: Map<string, Coord> }> {
+    let plan: RoutePlan;
+    let notice = "";
+    let roadEnds = new Map<string, Coord>(); // 시간표 단계에서 알아낸 도로 끝 (자차)
+    if (settings.mode === "car") {
+      let timetable: Timetable | undefined;
+      try {
+        timetable = await fetchCarMatrix(routePoints(settings, chosen));
+      } catch (e) {
+        if (e instanceof MatrixRequestError && e.unauthorized) throw e;
+        notice = "길찾기 서비스에서 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
+      }
+      plan = planRoute(settings, chosen, timetable);
+      // 순서가 정해진 뒤, 각 구간이 도로 끝에서 얼마나 떨어져 끝나는지 확인한다 (산 번지·임야 등).
+      // 확인하지 못해도 시간표의 값은 그대로 쓸 수 있으므로 오류로 보지 않는다.
+      if (timetable) {
+        try {
+          roadEnds = roadEndOverrides(settings, chosen, timetable);
+          const points = legPoints(settings, plan, chosen, roadEnds);
+          plan = repricePlan(settings, plan, await fetchCarLegs(points));
+        } catch (e) {
+          if (e instanceof RouteLegsError && e.unauthorized) throw e;
+        }
+      }
+    } else {
+      // 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간·환승 횟수를 받는다 (경로가 없는 구간은 도보 구간)
+      plan = planRoute(settings, chosen);
+      try {
+        plan = repricePlan(settings, plan, await fetchTransitLegs(legPoints(settings, plan, chosen)));
+      } catch (e) {
+        if (e instanceof RouteLegsError && e.unauthorized) throw e;
+        notice = "길찾기 서비스에서 대중교통 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
+      }
+    }
+    return { plan, notice, roadEnds };
+  }
+
+  // 검사를 통과한 설정과 고른 필지로 동선을 계산한다 (계산 방법은 calcPlan).
   async function makeRoute(settings: RouteSettings) {
     // "조사 완료"로 표시한 필지는 이번 계산에서 뺀다 (기록은 그대로 둔다)
     const { active: chosen, excluded } = splitDone(
@@ -241,6 +292,7 @@ export default function Workspace() {
       records,
     );
     const job = ++routeJob.current;
+    resetCompare();
     setSettingsChanged(false);
     setResult(null);
     setStepAt(null);
@@ -262,36 +314,7 @@ export default function Workspace() {
     let notice = "";
     let roadEnds = new Map<string, Coord>(); // 시간표 단계에서 알아낸 도로 끝 (자차)
     try {
-      if (settings.mode === "car") {
-        let timetable: Timetable | undefined;
-        try {
-          timetable = await fetchCarMatrix(routePoints(settings, chosen));
-        } catch (e) {
-          if (e instanceof MatrixRequestError && e.unauthorized) throw e;
-          notice = "길찾기 서비스에서 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
-        }
-        plan = planRoute(settings, chosen, timetable);
-        // 순서가 정해진 뒤, 각 구간이 도로 끝에서 얼마나 떨어져 끝나는지 확인한다 (산 번지·임야 등).
-        // 확인하지 못해도 시간표의 값은 그대로 쓸 수 있으므로 오류로 보지 않는다.
-        if (timetable) {
-          try {
-            roadEnds = roadEndOverrides(settings, chosen, timetable);
-            const points = legPoints(settings, plan, chosen, roadEnds);
-            plan = repricePlan(settings, plan, await fetchCarLegs(points));
-          } catch (e) {
-            if (e instanceof RouteLegsError && e.unauthorized) throw e;
-          }
-        }
-      } else {
-        // 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간·환승 횟수를 받는다 (경로가 없는 구간은 도보 구간)
-        plan = planRoute(settings, chosen);
-        try {
-          plan = repricePlan(settings, plan, await fetchTransitLegs(legPoints(settings, plan, chosen)));
-        } catch (e) {
-          if (e instanceof RouteLegsError && e.unauthorized) throw e;
-          notice = "길찾기 서비스에서 대중교통 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
-        }
-      }
+      ({ plan, notice, roadEnds } = await calcPlan(settings, chosen));
     } catch (e) {
       if ((e instanceof MatrixRequestError || e instanceof RouteLegsError) && e.unauthorized) {
         router.replace("/login"); // 접속 시간이 지났다
@@ -309,6 +332,74 @@ export default function Workspace() {
   /** 순서를 바꾸거나 나눈 뒤 길찾기로 확인 중인 구간 수. 0이 아니면 엑셀 · 나누기 · 합치기를 막는다 (순서 바꾸기는 막지 않는다) */
   const pendingLegs = result ? pendingLegCount(result) : 0;
   const refreshing = pendingLegs > 0;
+
+  /** [계산해 보기]: 지금 결과와 같은 조건(필지 · 출발지 · 끝내는 곳 · 조사 시간 · 날짜 · 출발 시각, 나눈 동선은 날마다 같은 필지)으로 다른 수단의 순서를 새로 정한다 */
+  async function handleCompute(mode: TravelMode) {
+    if (!result || routing || refreshing || computing || mode === result.settings.mode) return;
+    const base = result;
+    const job = compareJob.current;
+    setComputing(mode);
+    setCompareError("");
+    setCompareNote("");
+    try {
+      const settings = { ...base.settings, mode };
+      const planned: { plan: RoutePlan; roadEnds: Map<string, Coord> }[] = [];
+      let notice = "";
+      for (const group of dayGroups(base)) {
+        const r = await calcPlan(settings, group);
+        if (job !== compareJob.current) return; // 계산하는 사이에 비교가 버려졌다
+        planned.push({ plan: r.plan, roadEnds: r.roadEnds });
+        if (r.notice) notice = r.notice;
+      }
+      // 계산하는 사이에 날 나누기 · 합치기 · 다른 날로 옮기기로 필지 묶음이 바뀌었으면 맞지 않는 결과이므로 쓰지 않는다
+      if (latestResult.current && !sameGroups(latestResult.current, base)) {
+        setCompareNote("계산하는 동안 날마다의 필지가 바뀌어서 이 결과는 쓰지 않았어요. 다시 눌러 주세요.");
+        return;
+      }
+      setSaved((current) => ({ ...current, [mode]: assembleOtherResult(base, mode, planned, notice, base.calc) }));
+    } catch (e) {
+      if (job !== compareJob.current) return;
+      if ((e instanceof MatrixRequestError || e instanceof RouteLegsError) && e.unauthorized) {
+        router.replace("/login"); // 접속 시간이 지났다
+        return;
+      }
+      setCompareError("길찾기 중 문제가 생겼어요. 잠시 뒤 다시 눌러 주세요.");
+    } finally {
+      if (job === compareJob.current) setComputing(null);
+    }
+  }
+
+  /** [이 수단으로 보기]: 계산해 둔 결과로 바꾼다. 조사 기록은 그대로이고, 바꾸기 전 결과는 카드로 남는다 */
+  function handleUseMode(mode: TravelMode) {
+    if (!result || refreshing || computing) return;
+    const out = switchResult(result, saved, mode, ++routeJob.current);
+    if (!out) return;
+    const left = result.settings.mode;
+    setStepAt(null);
+    setResult(out.result);
+    setSaved(out.saved);
+    setKept((current) => [...current.filter((m) => m !== mode && m !== left), left]);
+    setCompareError("");
+    setCompareNote(`${MODE_LABELS[mode]} 결과로 바꿨어요. 조사 기록은 그대로예요. 지도 · 순서표 · 엑셀도 이 결과로 바뀌어요.`);
+  }
+
+  /** 비교 탭의 카드: 자차 · 대중교통 순서로 고정한다 */
+  const compareCards: CompareCard[] = result
+    ? (["car", "transit"] as const).map((mode) => {
+        const isCurrent = mode === result.settings.mode;
+        // 계산해 둔 뒤 날마다의 필지가 바뀌었으면(나누기 · 합치기 · 다른 날로 옮기기) 맞지 않으니 보여 주지 않는다
+        const stored = saved[mode];
+        const source = isCurrent ? result : stored && sameGroups(stored, result) ? stored : undefined;
+        const sizes = dayGroups(result).map((g) => g.length);
+        return {
+          mode,
+          status: isCurrent ? "current" : source ? "saved" : computing === mode ? "loading" : "none",
+          summary: source ? cardSummary(source.days ?? [source.plan], source.settings) : null,
+          calls: estimateCalls(mode, sizes, result.settings.endMode),
+          kept: kept.includes(mode) && !!source,
+        };
+      })
+    : [];
 
   // 확인 중인 구간을 길찾기에 묻는다. 마지막으로 순서를 바꾼 뒤 0.5초 동안 더 바꾸지 않으면 묻고, 이미 묻고 있는 쌍은 다시 묻지 않는다.
   const asking = useRef<Set<string>>(new Set());
@@ -641,7 +732,7 @@ export default function Workspace() {
     setNavSend({ day, link });
   }
   const tabClass = (on: boolean) =>
-    `flex h-14 items-center border-b-[3px] px-3 text-sm disabled:text-gray-500 md:px-4 ${on ? "border-ink font-bold" : "border-transparent text-muted"}`;
+    `flex h-14 items-center border-b-[3px] px-3 text-sm whitespace-nowrap disabled:text-gray-500 md:px-4 ${on ? "border-ink font-bold" : "border-transparent text-muted"}`;
 
   return (
     <div className="print-root flex min-h-dvh flex-col md:h-dvh md:overflow-hidden">
@@ -749,7 +840,11 @@ export default function Workspace() {
               busy={routing}
               lookingUp={lookup.working}
               onSubmit={makeRoute}
-              onChange={() => setSettingsChanged(true)}
+              onChange={() => {
+                setSettingsChanged(true);
+                resetCompare(); // 설정을 바꾸면 견주려고 계산해 둔 결과는 맞지 않는다
+              }}
+              followMode={result?.settings.mode}
             />
           </section>
 
@@ -791,15 +886,19 @@ export default function Workspace() {
         </aside>
 
         {/* 휴대폰 폭의 순서표 탭에서는 이 칸을 풀어(contents), 탭 줄이 아래의 패널까지 화면 위에 남게 한다 */}
-        <main className={`print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1 ${tab === "table" ? "max-md:contents" : ""}`}>
+        <main className={`print-flow order-1 flex min-w-0 flex-col md:order-2 md:flex-1 ${tab !== "map" ? "max-md:contents" : ""}`}>
           {/* 탭 줄: 결과가 없어도 자리를 차지한다 (결과가 나올 때 지도가 줄지 않게) */}
-          <div className={`no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4 ${tab === "table" ? "max-md:sticky max-md:top-0 max-md:z-30" : ""}`}>
+          <div className={`no-print flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line bg-white px-2 md:px-4 ${tab !== "map" ? "max-md:sticky max-md:top-0 max-md:z-30" : ""}`}>
             <div role="tablist" aria-label="결과 보기" className="flex">
               <button type="button" role="tab" data-testid="tab-map" aria-selected={tab === "map"} onClick={() => showTab("map")} className={tabClass(tab === "map")}>
                 지도
               </button>
               <button type="button" role="tab" data-testid="tab-table" aria-selected={tab === "table"} disabled={!result} onClick={() => showTab("table")} className={tabClass(tab === "table")}>
                 순서표
+              </button>
+              <button type="button" role="tab" data-testid="tab-compare" aria-selected={tab === "compare"} disabled={!result || result.parcels.length === 0} aria-label="이동 수단 비교" onClick={() => showTab("compare")} className={tabClass(tab === "compare")}>
+                <span className="md:hidden">비교</span>
+                <span className="max-md:hidden">이동 수단 비교</span>
               </button>
             </div>
             <div className="flex gap-2">
@@ -834,7 +933,7 @@ export default function Workspace() {
 
           {/* 지도 상자: PC는 남은 자리 전부, 휴대폰 폭은 화면 높이의 절반. 크기는 창 크기로만 정해진다.
               휴대폰 폭의 순서표 탭에서는 상자만 순서표 길이만큼 늘어난다 (지도는 그 크기 그대로 뒤에 둔다) */}
-          <div className={`group/map print-flow relative shrink-0 md:h-auto md:min-h-0 md:flex-1 ${tab === "table" ? "min-h-[50svh]" : "h-[50svh]"}`}>
+          <div className={`group/map print-flow relative shrink-0 md:h-auto md:min-h-0 md:flex-1 ${tab !== "map" ? "min-h-[50svh]" : "h-[50svh]"}`}>
             <div className="no-print absolute inset-x-0 top-0 isolate h-[50svh] md:bottom-0 md:h-auto">
               <KakaoMap
                 parcels={parcels}
@@ -911,6 +1010,12 @@ export default function Workspace() {
                   onRecordChange={handleRecordChange}
                   onMove={handleMove}
                 />
+              </section>
+            )}
+            {/* 이동 수단 비교도 지도 상자를 덮는다 (순서표와 같은 자리). 인쇄하지 않는다 */}
+            {result && tab === "compare" && (
+              <section data-testid="compare-panel" aria-label="이동 수단 비교" className="no-print relative z-20 min-h-[50svh] bg-bg p-3 md:absolute md:inset-0 md:min-h-0 md:overflow-auto md:p-4">
+                <ModeCompare cards={compareCards} checking={refreshing} note={compareNote} error={compareError} onCompute={handleCompute} onUse={handleUseMode} />
               </section>
             )}
           </div>
