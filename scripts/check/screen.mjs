@@ -374,6 +374,17 @@ async function checkCompare(browser, view, folder) {
     check(/약 22회/.test(callsText) && callsText.includes("참고: 하루 한도 1,000회"), "누르기 전에 길찾기 횟수의 어림(약 22회: 19 + 3)과 작은 한도 안내", callsText.replace(/\s+/g, " ").slice(0, 80));
     check(!modes.includes("transit"), "누르기 전에는 대중교통을 계산하지 않음", `호출 ${modes.length}번`);
 
+    // 계산하는 동안 날마다의 필지가 바뀌면(하나로 합치기) 그 결과는 쓰지 않고 알려 준다
+    legs.delay = 1500;
+    await id("compare-calc-transit").click();
+    await page.getByRole("button", { name: "하나로 합치기" }).click(); // 계산이 끝나기 전에 묶음을 바꾼다
+    await id("compare-note").waitFor();
+    legs.delay = 0;
+    check((await status("transit")) === "none" && /계산하는 동안/.test(await id("compare-note").innerText()), "계산하는 동안 묶음이 바뀌면 그 결과를 쓰지 않고 알려 줌", `${await status("transit")} · ${(await id("compare-note").innerText()).replace(/\s+/g, " ")}`);
+    await page.getByRole("button", { name: "여러 날로 나누기" }).click(); // 아래 확인을 위해 두 날로 되돌린다
+    await id("export-excel").and(page.locator(":enabled")).waitFor();
+    await id("tab-compare").click();
+
     // 계산해 보기: 날마다 한 번씩 대중교통 구간 값을 묻고, 시간표(matrix)는 부르지 않는다
     const before = modes.length;
     await id("compare-calc-transit").click();
@@ -397,6 +408,17 @@ async function checkCompare(browser, view, folder) {
     const again = modes.length;
     await id("compare-use-car").click();
     check((await total()) === carTotal && modes.length === again, "자차로 돌아가면 처음 결과 그대로 · 다시 묻지 않음", `${await total()} · 새 호출 ${modes.length - again}번`);
+
+    // 날마다의 필지가 바뀌면(하나로 합치기) 계산해 둔 결과는 맞지 않아 보이지 않고, 다시 같은 묶음이 되면 돌아온다
+    const merge = page.getByRole("button", { name: "하나로 합치기" });
+    await merge.click();
+    await id("export-excel").and(page.locator(":enabled")).waitFor();
+    await id("tab-compare").click();
+    check((await status("transit")) === "none" && (await status("car")) === "current" && (await id("compare-kept-transit").count()) === 0, "하나로 합치면 두 날 기준으로 계산해 둔 카드가 보이지 않음", `${await status("transit")} · ${await status("car")}`);
+    await page.getByRole("button", { name: "여러 날로 나누기" }).click();
+    await id("export-excel").and(page.locator(":enabled")).waitFor();
+    await id("tab-compare").click();
+    check((await status("transit")) === "saved", "다시 두 날로 나누면 같은 묶음이라 카드가 돌아옴", await status("transit"));
 
     // 설정을 바꾸면 비교한 결과는 버려진다. 설정 폼은 지금 결과의 수단을 가리킨다
     await id("edit-settings").click();

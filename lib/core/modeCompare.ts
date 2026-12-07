@@ -16,6 +16,16 @@ export function dayGroups(result: Pick<CheckingResult, "plan" | "days" | "parcel
   return (result.days ?? [result.plan]).map((plan) => plan.orderIds.flatMap((id) => (byId.has(id) ? [byId.get(id) as Parcel] : [])));
 }
 
+/** 날마다 어떤 필지가 들었는지(날 안의 순서는 빼고)를 나타내는 값. 계산해 둔 결과가 지금 결과와 같은 조건인지 가리는 데 쓴다 */
+export function groupsKey(result: Pick<CheckingResult, "plan" | "days">): string {
+  return (result.days ?? [result.plan]).map((p) => [...p.orderIds].sort().join(",")).join("|");
+}
+
+/** 두 결과가 날마다 같은 필지를 담고 있는가. 나누기 · 합치기 · 다른 날로 옮기기는 달라지고, 같은 날 안의 순서 바꾸기는 그대로다 */
+export function sameGroups(a: Pick<CheckingResult, "plan" | "days">, b: Pick<CheckingResult, "plan" | "days">): boolean {
+  return groupsKey(a) === groupsKey(b);
+}
+
 /**
  * 그 수단으로 계산할 때 쓸 길찾기 횟수의 어림 (DESIGN 8.3 표). 날마다 더한다.
  * 대중교통은 정해진 순서의 구간 수, 자차는 시간표(지점 수만큼) + 구간 수다. 반경 밖 보완과 도로 끝 찾기는 세지 않는다("약").
@@ -90,7 +100,7 @@ export function assembleOtherResult<R extends CompareResult>(
 
 /**
  * [이 수단으로 보기]: 계산해 둔 결과로 바꾸고, 바꾸기 전 결과(손으로 바꾼 순서 포함)는 그 수단의 카드로 남긴다.
- * 되돌리기 알림과 구간 기억은 버린다. 계산해 둔 결과가 없으면 null.
+ * 되돌리기 알림과 구간 기억은 버린다. 계산해 둔 결과가 없거나, 계산한 뒤 날마다의 필지 묶음이 바뀌었으면 null.
  */
 export function switchResult<R extends CompareResult>(
   current: R,
@@ -99,7 +109,7 @@ export function switchResult<R extends CompareResult>(
   calc: number,
 ): { result: R; saved: Partial<Record<TravelMode, R>> } | null {
   const next = saved[target];
-  if (!next) return null;
+  if (!next || !sameGroups(next, current)) return null;
   const rest = { ...saved };
   delete rest[target];
   rest[current.settings.mode] = { ...current, undo: null };

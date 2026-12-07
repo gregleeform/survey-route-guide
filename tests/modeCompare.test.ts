@@ -1,8 +1,8 @@
 // 플랜 08-1: 이동 수단 비교 — 카드 값 · 막대 길이 · 쓸 길찾기 횟수 어림 · 같은 조건 · 수단 바꾸기 (순수 계산)
 
 import { describe, expect, it } from "vitest";
-import { initialMemory, splitResult, type CheckingResult } from "@/lib/core/legMemory";
-import { assembleOtherResult, barPercents, cardSummary, dayGroups, estimateCalls, switchResult, type CompareResult } from "@/lib/core/modeCompare";
+import { initialMemory, mergeResult, moveDayResult, reorderResult, splitResult, swapResult, type CheckingResult } from "@/lib/core/legMemory";
+import { assembleOtherResult, barPercents, cardSummary, dayGroups, estimateCalls, groupsKey, sameGroups, switchResult, type CompareResult } from "@/lib/core/modeCompare";
 import { planRoute, repricePlan } from "@/lib/core/route";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -31,6 +31,35 @@ describe("dayGroups — 같은 조건: 날마다 같은 필지", () => {
     const groups = dayGroups(r);
     expect(groups.map((g) => g.length)).toEqual([18, 2]);
     expect(groups.map((g) => g.map((p) => p.id))).toEqual(r.days!.map((d) => d.orderIds));
+  });
+});
+
+describe("groupsKey · sameGroups — 계산해 둔 결과가 지금 결과와 같은 필지 묶음인가", () => {
+  it("같은 날 안에서 순서만 바꾸면 묶음은 그대로다", () => {
+    const r = splitResult(current(20));
+    expect(sameGroups(reorderResult(r, 0, 3), r)).toBe(true);
+    expect(sameGroups(swapResult(r, r.days![0].orderIds[0], r.days![0].orderIds[4]), r)).toBe(true);
+  });
+
+  it("나누거나 합치면 묶음이 바뀐다", () => {
+    const whole = current(20);
+    const split = splitResult(whole);
+    expect(sameGroups(whole, split)).toBe(false);
+    expect(sameGroups(mergeResult(split), whole)).toBe(true);
+  });
+
+  it("다른 날로 옮기거나 날 사이에서 맞바꾸면 묶음이 바뀐다", () => {
+    const r = splitResult(current(20));
+    const id = r.days![0].orderIds[0];
+    expect(sameGroups(moveDayResult(r, id, 1), r)).toBe(false);
+    expect(sameGroups(swapResult(r, id, r.days![1].orderIds[0]), r)).toBe(false);
+  });
+
+  it("다른 수단으로 새로 짠 결과도 같은 묶음이다 (날마다 같은 필지)", () => {
+    const cur = splitResult(current(20));
+    const groups = dayGroups(cur);
+    const other = assembleOtherResult(cur, "transit", groups.map((g) => ({ plan: planRoute({ ...cur.settings, mode: "transit" }, g), roadEnds: new Map() })), "", 2);
+    expect(groupsKey(other)).toBe(groupsKey(cur));
   });
 });
 
@@ -176,6 +205,15 @@ describe("switchResult — [이 수단으로 보기]", () => {
     expect(out.result.dayIndex).toBe(0);
     expect(out.result.hiddenDays).toEqual([]);
     expect(out.saved.car!.dayIndex).toBe(1);
+  });
+
+  it("계산해 둔 뒤 필지 묶음이 바뀌었으면 그 결과로 바꾸지 않는다", () => {
+    const { car, transit } = twoCards(); // 하루짜리 대중교통 결과
+    const twenty = current(20);
+    const transit20 = assembleOtherResult(twenty, "transit", [{ plan: planRoute({ ...twenty.settings, mode: "transit" }, twenty.parcels), roadEnds: new Map() }], "", 2);
+    expect(switchResult(splitResult(twenty), { transit: transit20 }, "transit", 3)).toBeNull();
+    expect(switchResult(twenty, { transit: transit20 }, "transit", 3)).not.toBeNull();
+    expect(switchResult(car, { transit }, "transit", 3)).not.toBeNull();
   });
 
   it("계산해 둔 결과가 없으면 바꾸지 않는다", () => {

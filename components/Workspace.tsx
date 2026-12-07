@@ -23,7 +23,7 @@ import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLoc
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
 import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
 import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegRequest } from "@/lib/core/legMemory";
-import { assembleOtherResult, cardSummary, dayGroups, estimateCalls, switchResult, type CompareResult } from "@/lib/core/modeCompare";
+import { assembleOtherResult, cardSummary, dayGroups, estimateCalls, sameGroups, switchResult, type CompareResult } from "@/lib/core/modeCompare";
 import { MODE_LABELS } from "@/lib/core/settings";
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
@@ -100,6 +100,11 @@ export default function Workspace() {
   const [compareError, setCompareError] = useState("");
   /** 비교를 버릴 때마다 올라가서, 계산하는 사이에 버려졌으면 늦게 온 결과를 버린다 */
   const compareJob = useRef(0);
+  /** 계산이 끝났을 때 그 사이 결과가 바뀌었는지 보려고, 가장 최근 결과를 따로 쥐고 있는다 */
+  const latestResult = useRef<CompareResult | null>(null);
+  useEffect(() => {
+    latestResult.current = result;
+  }, [result]);
   /** 조사 기록 (필지 id → 기록). 화면 상태에만 두고, 동선을 다시 만들어도 유지한다. 새 파일을 올리면 비운다 */
   const [records, setRecords] = useState<SurveyRecords>({});
 
@@ -346,6 +351,11 @@ export default function Workspace() {
         planned.push({ plan: r.plan, roadEnds: r.roadEnds });
         if (r.notice) notice = r.notice;
       }
+      // 계산하는 사이에 날 나누기 · 합치기 · 다른 날로 옮기기로 필지 묶음이 바뀌었으면 맞지 않는 결과이므로 쓰지 않는다
+      if (latestResult.current && !sameGroups(latestResult.current, base)) {
+        setCompareNote("계산하는 동안 날마다의 필지가 바뀌어서 이 결과는 쓰지 않았어요. 다시 눌러 주세요.");
+        return;
+      }
       setSaved((current) => ({ ...current, [mode]: assembleOtherResult(base, mode, planned, notice, base.calc) }));
     } catch (e) {
       if (job !== compareJob.current) return;
@@ -377,14 +387,16 @@ export default function Workspace() {
   const compareCards: CompareCard[] = result
     ? (["car", "transit"] as const).map((mode) => {
         const isCurrent = mode === result.settings.mode;
-        const source = isCurrent ? result : saved[mode];
+        // 계산해 둔 뒤 날마다의 필지가 바뀌었으면(나누기 · 합치기 · 다른 날로 옮기기) 맞지 않으니 보여 주지 않는다
+        const stored = saved[mode];
+        const source = isCurrent ? result : stored && sameGroups(stored, result) ? stored : undefined;
         const sizes = dayGroups(result).map((g) => g.length);
         return {
           mode,
           status: isCurrent ? "current" : source ? "saved" : computing === mode ? "loading" : "none",
           summary: source ? cardSummary(source.days ?? [source.plan], source.settings) : null,
           calls: estimateCalls(mode, sizes, result.settings.endMode),
-          kept: kept.includes(mode),
+          kept: kept.includes(mode) && !!source,
         };
       })
     : [];
