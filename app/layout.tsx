@@ -7,7 +7,7 @@ const notoKr = Noto_Sans_KR({ variable: "--font-noto-kr", weight: ["400", "500",
 
 export const metadata: Metadata = {
   title: "실태조사 길잡이",
-  description: "국유재산 실태조사 방문 순서를 이동 수단별로 가장 짧게 계산해 줍니다.",
+  description: "국유재산 실태조사 방문 순서를 이동 수단별로 짧게 다닐 수 있게 추천해 줍니다.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

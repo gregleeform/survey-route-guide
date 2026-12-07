@@ -42,7 +42,7 @@ export default function LoginPage() {
       <form onSubmit={submit} aria-labelledby="login-title" className="w-full max-w-sm space-y-3 rounded-xl bg-white p-6 shadow-2xl">
         <h1 id="login-title" className="text-lg font-bold">실태조사 길잡이</h1>
         <p data-testid="login-intro" className="text-xs leading-5 text-muted">
-          엑셀 필지 목록으로 가장 짧은 방문 순서를 만들어 주는 도구예요.{" "}
+          엑셀 필지 목록으로 짧게 다닐 수 있는 방문 순서를 추천해 주는 도구예요.{" "}
           <a href="/guide" target="_blank" rel="noopener" data-testid="login-guide" className="font-bold underline">
             사용법 ↗<span className="sr-only"> (새 탭)</span>
           </a>

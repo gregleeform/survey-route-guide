@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="387" viewBox="0 0 1200 387" role="img" aria-label="엑셀 지번 주소 목록을 올리면 가장 짧은 동선을 지도에 번호로 이어 보여 주고, 순서표 · A4 인쇄 · 휴대폰 내비로 내보냅니다">
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="387" viewBox="0 0 1200 387" role="img" aria-label="엑셀 지번 주소 목록을 올리면 짧게 다닐 수 있는 동선을 지도에 번호로 이어 보여 주고, 순서표 · A4 인쇄 · 휴대폰 내비로 내보냅니다">
   <rect width="1200" height="387" rx="20" fill="#F6F8FA" stroke="#D0D7DE"/>
   <g font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif" text-anchor="middle">
 <text x="190" y="52" font-size="24" font-weight="700" fill="#24292F">엑셀 목록</text>
-<text x="600" y="52" font-size="24" font-weight="700" fill="#24292F">가장 짧은 동선</text>
+<text x="600" y="52" font-size="24" font-weight="700" fill="#24292F">짧게 다닐 동선</text>
 <text x="1010" y="52" font-size="24" font-weight="700" fill="#24292F">순서표 · 인쇄 · 내비</text>
 <g transform="translate(40,70)"><rect x="0" y="0" width="300" height="297" rx="16" fill="#fff" stroke="#D0D7DE" stroke-width="2"/>
 <rect x="20" y="22" width="260" height="178" rx="6" fill="#fff" stroke="#D0D7DE"/>
