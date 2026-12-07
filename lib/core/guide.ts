@@ -32,6 +32,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
     summary: "지도의 표시와 순서표",
     subs: [
       { id: "read-map", title: "지도" },
+      { id: "read-parking", title: "차 세우는 곳은 이렇게 정해요" },
       { id: "read-table", title: "순서표" },
     ],
   },

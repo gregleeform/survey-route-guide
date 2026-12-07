@@ -201,6 +201,11 @@ export default function NavList() {
               ))}
             </div>
             <span className="text-xs text-[var(--muted)]">고른 앱은 이 휴대폰에 기억해요</span>
+            {app === "naver" && (
+              <span data-testid="go-naver-note" className="text-xs leading-5 text-[var(--muted)]">
+                네이버 지도는 경로를 보여 준 뒤 [안내 시작]을 누르면 안내해요
+              </span>
+            )}
           </fieldset>
         )}
 

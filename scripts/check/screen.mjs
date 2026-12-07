@@ -537,6 +537,63 @@ async function checkGuide(browser, view) {
   }
 }
 
+/** 예시 파일: 접속 코드 없이 받기 · 사용법 1장과 ① 패널의 링크 · 내려받은 이름 · 받은 파일을 올리면 5곳이 읽힘. 길찾기를 쓰지 않는다 */
+async function checkSamples(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 예시 파일: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR", acceptDownloads: true });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  try {
+    // 1. 접속 코드 없이 받는다 (입장 화면으로 넘어가지 않고 파일이 온다)
+    const xlsx = await context.request.get(`${base}/sample/sample-parcels.xlsx`, { maxRedirects: 0 });
+    const csv = await context.request.get(`${base}/sample/sample-parcels.csv`, { maxRedirects: 0 });
+    const xlsxBytes = await xlsx.body();
+    const csvBytes = await csv.body();
+    check(xlsx.status() === 200 && xlsxBytes.subarray(0, 2).toString() === "PK", "쿠키 없이 xlsx가 받아짐", `${xlsx.status()} · ${xlsxBytes.length}바이트`);
+    check(csv.status() === 200 && csvBytes[0] === 0xef && csvBytes[1] === 0xbb && csvBytes[2] === 0xbf, "쿠키 없이 csv가 받아짐(UTF-8 BOM)", `${csv.status()} · ${csvBytes.length}바이트`);
+    const other = await context.request.get(`${base}/sample/nothing.csv`, { maxRedirects: 0 });
+    check(other.status() === 404, "없는 파일은 입장 화면이 아니라 404", String(other.status()));
+
+    // 2. 사용법 1장: 링크 · 작고 연한 경고 문구 · 내려받은 이름
+    await page.goto(`${base}/guide#start`);
+    await page.reload();
+    await page.locator("section#start").waitFor({ state: "visible" });
+    const note = await id("sample-csv-note").evaluate((el) => ({ text: el.innerText, size: parseFloat(getComputedStyle(el).fontSize), main: parseFloat(getComputedStyle(el.closest("section")).fontSize) }));
+    check(note.text.includes("한글이 깨져 보일 수 있어요") && note.text.includes("xlsx") && note.size <= 12 && note.size < note.main, "사용법 1장: CSV 옆 경고 문구는 작은 글씨", `${note.size}px (본문 ${note.main}px)`);
+    const [xlsxDownload] = await Promise.all([page.waitForEvent("download"), id("sample-xlsx").click()]);
+    check(xlsxDownload.suggestedFilename() === "예시_필지목록.xlsx", "사용법 1장: xlsx 링크가 한글 이름으로 내려받아짐", xlsxDownload.suggestedFilename());
+    const xlsxPath = join(folder, `sample-${view.id}.xlsx`);
+    await xlsxDownload.saveAs(xlsxPath);
+    const [csvDownload] = await Promise.all([page.waitForEvent("download"), id("sample-csv").click()]);
+    check(csvDownload.suggestedFilename() === "예시_필지목록.csv", "사용법 1장: csv 링크가 한글 이름으로 내려받아짐", csvDownload.suggestedFilename());
+    const csvPath = join(folder, `sample-${view.id}.csv`);
+    await csvDownload.saveAs(csvPath);
+    check((await sideways()) <= 1, "사용법 1장: 화면이 옆으로 밀리지 않음", `${await sideways()}px`);
+
+    // 3. 입장한 뒤 ① 패널에도 같은 링크가 있고, 받은 두 파일을 올리면 5곳이 읽힌다
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address, i) => ({ address, status: "found", coord: { lat: 35.1 + i * 0.01, lng: 129 + i * 0.01 } })) })));
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("paste-input").waitFor();
+    check((await id("sample-xlsx").getAttribute("href")) === "/sample/sample-parcels.xlsx" && (await id("sample-csv-note").isVisible()), "① 패널: 예시 파일 링크와 CSV 경고 문구가 보임");
+    const noteSize = await id("sample-csv-note").evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    check(noteSize <= 12, "① 패널: 경고 문구는 작은 글씨", `${noteSize}px`);
+    for (const [label, path] of [["xlsx", xlsxPath], ["csv", csvPath]]) {
+      await page.locator('input[type="file"]').setInputFiles(path);
+      await id("upload-result").waitFor();
+      await page.waitForFunction(() => document.querySelector('[data-testid="upload-result"]')?.innerText.includes("읽었어요"));
+      const text = await id("upload-result").innerText();
+      check(text.includes("주소 5곳을 읽었어요") && !text.includes("합쳤") && !text.includes("읽지 못했어요") && !text.includes("빈 줄"), `받은 ${label}을 올리면 5곳이 그대로 읽힘 (합침 · 읽지 못한 줄 없음)`, text.replace(/\s+/g, " "));
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -1431,8 +1488,14 @@ async function checkGo(browser, folder) {
     run.check(title.includes("2일차") && rows.length === 4, "[내비 목록] 안드로이드: 제목과 4곳", `${title} · ${rows.length}곳`);
     run.check(rows[1].includes("P") && rows[1].includes("300m") && rows[2].includes("못 찾았어요") && !rows[0].includes("P"), "[내비 목록] 걸어가는 필지는 P · 차 세우는 곳", rows.map((r, i) => `${i + 1}: ${r.replace(/\s+/g, " ").slice(0, 40)}`).join(" | "));
     run.check((await id("go-app-kakao").getAttribute("aria-pressed")) === "true", "[내비 목록] 처음 앱은 카카오내비");
+    run.check((await id("go-naver-note").count()) === 0, "[내비 목록] 카카오내비를 골랐을 때는 네이버 [안내 시작] 안내가 없음");
     run.check((await id("go-past").count()) === 0, "[내비 목록] 앞날 동선에는 지난 날짜 알림이 없음");
     await page.screenshot({ path: join(folder, "go-android-kakao.png"), fullPage: true });
+    await id("go-app-naver").click();
+    const naverNote = await id("go-naver-note").textContent().catch(() => "");
+    run.check(naverNote?.includes("[안내 시작]") && naverNote.includes("경로를 보여 준 뒤"), "[내비 목록] 네이버 지도를 고르면 [안내 시작] 안내가 보임", naverNote);
+    await id("go-app-kakao").click();
+    run.check((await id("go-naver-note").count()) === 0, "[내비 목록] 다시 카카오내비를 고르면 안내가 사라짐");
     await id("go-app-naver").click();
     const href = await id("go-navi").nth(1).getAttribute("href");
     run.check(href?.startsWith("intent://navigation?") && href.includes("package=com.nhn.android.nmap") && href.includes("dlat=35.155"), "[내비 목록] 안드로이드 네이버 지도: intent 주소 · 차 세우는 곳 좌표", href?.slice(0, 60));
@@ -1520,6 +1583,7 @@ await run.main(async () => {
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
+      await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
