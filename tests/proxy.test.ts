@@ -19,6 +19,12 @@ describe("proxy — 쿠키 없이 부를 때", () => {
     }
   });
 
+  it("예시 파일은 통과한다 (플랜 14)", async () => {
+    for (const path of ["/sample/sample-parcels.xlsx", "/sample/sample-parcels.csv"]) {
+      expect(passes(await get(path)), path).toBe(true);
+    }
+  });
+
   it("앱 화면은 입장 화면으로 보낸다", async () => {
     const res = await get("/");
     expect(passes(res)).toBe(false);
@@ -28,5 +34,6 @@ describe("proxy — 쿠키 없이 부를 때", () => {
   it("API는 401이고, /guide와 이름이 비슷한 곳도 막는다", async () => {
     expect((await get("/api/matrix")).status).toBe(401);
     expect(passes(await get("/guidebook"))).toBe(false);
+    expect(passes(await get("/samples/a.csv"))).toBe(false);
   });
 });

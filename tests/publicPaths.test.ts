@@ -16,6 +16,11 @@ describe("isPublicPath — 접속 코드 없이 열리는 곳", () => {
     expect(isPublicPath("/guide/screen-map.jpg")).toBe(true);
   });
 
+  it("예시 파일은 공개다 (플랜 14)", () => {
+    expect(isPublicPath("/sample/sample-parcels.xlsx")).toBe(true);
+    expect(isPublicPath("/sample/sample-parcels.csv")).toBe(true);
+  });
+
   it("앱 화면과 나머지 API는 공개가 아니다", () => {
     for (const path of ["/", "/go", "/api/geocode", "/api/matrix", "/api/route-legs"]) {
       expect(isPublicPath(path), path).toBe(false);
@@ -23,7 +28,7 @@ describe("isPublicPath — 접속 코드 없이 열리는 곳", () => {
   });
 
   it("이름만 비슷한 경로는 공개가 아니다 (경계는 /guide 와 /guide/ 뿐)", () => {
-    for (const path of ["/guidebook", "/guide-x", "/guides", "/gui", "/login2x/guide"]) {
+    for (const path of ["/guidebook", "/guide-x", "/guides", "/gui", "/login2x/guide", "/sample", "/samples/a.csv", "/sample-x"]) {
       expect(isPublicPath(path), path).toBe(false);
     }
   });
