@@ -594,6 +594,81 @@ async function checkSamples(browser, view, folder) {
   }
 }
 
+/** 첫 화면 안내(빈 목록): ① 패널의 엑셀 칸 그림 · 지도 위 소개 카드 · ×로 닫기 · 지도 클릭 통과 · 지도 크기 그대로 · 목록이 생기면 사라짐. 길찾기를 쓰지 않는다 */
+async function checkIntro(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 첫 화면 안내: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const box = (name) => id(name).evaluate((el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; });
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address, i) => ({ address, status: "found", coord: { lat: 35.1 + i * 0.01, lng: 129 + i * 0.01 } })) })));
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("paste-input").waitFor();
+    await id("map-intro").waitFor();
+    await page.waitForLoadState("networkidle");
+
+    // ① 패널: 엑셀 칸 그림 · 규칙 · 사용법 링크(새 탭)
+    const label = await id("format-example").getAttribute("aria-label");
+    const sheet = await id("format-example").innerText();
+    check((await id("upload-guide").isVisible()) && label.includes("제목 줄은 없어요") && sheet.includes("부산 연제구 연산동 1000") && sheet.includes("A") && sheet.includes("C"), "① 패널에 엑셀 칸 그림(A열 · 3줄)과 이름표", label);
+    check((await id("upload-guide").innerText()).includes("제목 줄은 두지 않고") && (await id("panel-guide").getAttribute("href")) === "/guide" && (await id("panel-guide").getAttribute("target")) === "_blank", "① 패널: 규칙 문장과 사용법 링크(새 탭)");
+    check((await id("upload-guide").locator('[data-testid="sample-xlsx"]').count()) === 1, "① 패널: 예시 파일 받기가 안내 상자 안에 있음");
+
+    // 지도 위 카드: 글 · 단정하지 않는 문구 · 지도 안에 들어옴 · 지도를 다 덮지 않음
+    const text = await id("map-intro").innerText();
+    check(text.includes("추천해요") && !text.includes("가장 짧은") && text.includes("A4 인쇄"), "지도 위 카드: 문구(단정하지 않음)", text.replace(/\s+/g, " ").slice(0, 60));
+    const map = await box("map-box");
+    const card = await id("map-intro").locator("[role=note]").evaluate((el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; });
+    check(card.x >= map.x && card.y >= map.y && card.x + card.w <= map.x + map.w && card.y + card.h <= map.y + map.h, "카드가 지도 상자 안에 있음", JSON.stringify({ card, map }));
+    check(card.h * card.w < map.h * map.w * 0.5, "카드가 지도의 절반 넘게 덮지 않음", `${Math.round(100 * card.h * card.w / (map.h * map.w))}%`);
+    check((await id("map-intro-close").evaluate((el) => { const r = el.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })), "× 단추는 44px 이상");
+    check((await id("map-intro-guide").getAttribute("href")) === "/guide" && (await id("map-intro-guide").getAttribute("target")) === "_blank", "카드의 사용법 링크는 새 탭");
+
+    // 클릭 통과: 카드 글자 위의 점은 지도가 받고, ×는 단추가 받는다
+    const hit = await page.evaluate(() => {
+      const note = document.querySelector('[data-testid="map-intro"] [role=note]').getBoundingClientRect();
+      const lead = document.querySelector('[data-testid="map-intro"] p').getBoundingClientRect();
+      const at = document.elementFromPoint(lead.left + lead.width / 2, lead.top + lead.height / 2);
+      const close = document.querySelector('[data-testid="map-intro-close"]').getBoundingClientRect();
+      const x = document.elementFromPoint(close.left + close.width / 2, close.top + close.height / 2);
+      return { textInIntro: !!at?.closest('[data-testid="map-intro"]'), closeIsButton: x?.closest('[data-testid="map-intro-close"]') !== null, note: note.width };
+    });
+    check(!hit.textInIntro && hit.closeIsButton, "카드 글자 위의 클릭은 지도로 통과하고, ×와 링크만 카드가 받음", JSON.stringify(hit));
+    check((await sideways()) <= 1, "화면이 옆으로 밀리지 않음", `${await sideways()}px`);
+    await page.screenshot({ path: join(folder, `intro-${view.id}.png`) });
+
+    // ×로 닫기: 카드만 사라지고 지도 크기 · 패널 안내는 그대로
+    await id("map-intro-close").click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="map-intro"]'));
+    const after = await box("map-box");
+    check(JSON.stringify(after) === JSON.stringify(map), "×로 닫아도 지도 상자 크기가 같음", `${JSON.stringify(map)} → ${JSON.stringify(after)}`);
+    check(await id("upload-guide").isVisible(), "× 뒤에도 ① 패널 안내는 그대로");
+
+    // 새로 열면(저장하지 않음) 다시 보인다
+    await page.reload();
+    await id("map-intro").waitFor();
+    check(true, "새로 열면 빈 목록에서 카드가 다시 보임");
+
+    // 목록이 생기면 둘 다 사라지고 패널은 짧은 안내 문단만
+    await id("paste-input").fill("부산 연제구 연산동 1000\n부산 동구 초량동 1187-1");
+    await id("paste-add").click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="map-intro"]'));
+    const panel = await id("panel").innerText();
+    check((await id("upload-guide").count()) === 0 && panel.includes("첫 번째 시트의 첫 번째 열에 지번 주소만"), "필지가 생기면 카드가 사라지고 패널은 짧은 안내만 남음");
+    const grown = await box("map-box");
+    // 휴대폰은 붙여넣기 단추를 누르면 화면이 스크롤되어 y가 달라진다. 크기(w · h)만 본다
+    check(grown.w === map.w && grown.h === map.h, "목록이 생겨도 지도 상자 크기가 같음", `${map.w}×${map.h} → ${grown.w}×${grown.h}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -1584,6 +1659,7 @@ await run.main(async () => {
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
+      await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));

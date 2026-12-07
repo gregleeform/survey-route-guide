@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
 import LabelMenu from "@/components/map/LabelMenu";
+import MapIntro from "@/components/map/MapIntro";
 import StepBand from "@/components/map/StepBand";
 import PrintPreview from "@/components/print/PrintPreview";
 import ViewToggles from "@/components/map/ViewToggles";
@@ -69,6 +70,8 @@ export default function Workspace() {
   /** 지도에서 위치를 찍는 중인 필지 (출발지면 ORIGIN_PICK) */
   const [pickingId, setPickingId] = useState<string | null>(null);
   const [pickNotice, setPickNotice] = useState("");
+  /** 지도 위 소개 카드를 ×로 닫았는지. 저장하지 않는다: 새로 열면 빈 목록에서 다시 보인다 (DESIGN 7.3 첫 화면 안내) */
+  const [introClosed, setIntroClosed] = useState(false);
   /** 동선에 넣으려고 고른 필지 id (최대 30개) */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectNotice, setSelectNotice] = useState("");
@@ -974,6 +977,11 @@ export default function Workspace() {
                 }
               />
             </div>
+            {step === 1 && parcels.length === 0 && tab === "map" && !pickingId && !introClosed && (
+              <div className="no-print">
+                <MapIntro onClose={() => setIntroClosed(true)} />
+              </div>
+            )}
             {pickingId && (
               <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
                 <span>

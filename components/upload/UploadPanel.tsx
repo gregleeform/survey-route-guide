@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import SampleFiles from "@/components/SampleFiles";
+import UploadGuide from "@/components/upload/UploadGuide";
 import { readParcelFile, type ExcelReadResult } from "@/lib/client/excel";
 import { mergeDuplicateAddresses, type MergeResult, type MergedAddress } from "@/lib/core/address";
 import { MAX_PASTE_LINES, parsePastedText } from "@/lib/core/pasteText";
@@ -89,12 +89,14 @@ export default function UploadPanel({
         />
       </label>
 
-      <p className="text-xs text-zinc-600">
-        ⓘ 첫 번째 시트의 첫 번째 열에 지번 주소만 적어 올려 주세요. 제목 행 없이 첫 줄부터 읽어요.
-        이름·연락처 같은 개인정보는 엑셀에 넣지 마세요.
-      </p>
-
-      <SampleFiles className="text-xs text-zinc-600" />
+      {existingAddresses.length === 0 ? (
+        <UploadGuide />
+      ) : (
+        <p className="text-xs text-zinc-600">
+          ⓘ 첫 번째 시트의 첫 번째 열에 지번 주소만 적어 올려 주세요. 제목 행 없이 첫 줄부터 읽어요.
+          이름·연락처 같은 개인정보는 엑셀에 넣지 마세요.
+        </p>
+      )}
 
       <div className="space-y-2 border-t border-line pt-3">
         <label htmlFor="paste-addresses" className="text-sm font-medium">주소 직접 붙여넣기</label>
