@@ -36,6 +36,34 @@ describe("장 목록", () => {
   });
 });
 
+describe("플랜 14: 사용법과 README가 같은 말을 한다", () => {
+  const readme = readFileSync(join(__dirname, "..", "README.md"), "utf8");
+  const NAVER = "네이버 지도는 경로를 보여 준 뒤 [안내 시작]을 누르면 안내해요";
+  const PARKING_WORDS = ["직선으로 100m보다 멀 때만", "300m → 700m → 1.5km → 3km", "6필지까지", "지도에 P가 없어요", "직선거리"];
+
+  it("차 세우는 곳 설명이 소제목 · 세 경우 · 한계까지 둘 다 있다", () => {
+    expect(GUIDE_CHAPTERS.find((c) => c.id === "read")?.subs?.some((s) => s.id === "read-parking")).toBe(true);
+    expect(readme.includes("### 차 세우는 곳은 이렇게 정해요")).toBe(true);
+    for (const word of PARKING_WORDS) {
+      expect(count(sources, word), `사용법: ${word}`).toBeGreaterThan(0);
+      expect(readme.includes(word), `README: ${word}`).toBe(true);
+    }
+  });
+
+  it("네이버 [안내 시작] 안내가 둘 다 있다", () => {
+    expect(sources.includes(NAVER)).toBe(true);
+    expect(readme.includes(NAVER)).toBe(true);
+  });
+
+  it("예시 파일 링크가 둘 다 있고 가리키는 파일이 있다", () => {
+    for (const file of ["sample-parcels.xlsx", "sample-parcels.csv"]) {
+      expect(readme.includes(`public/sample/${file}`), `README: ${file}`).toBe(true);
+    }
+    expect(sources.includes("SampleFiles")).toBe(true);
+    expect(readFileSync(join(__dirname, "..", "components", "SampleFiles.tsx"), "utf8")).toContain("한글이 깨져 보일 수 있어요");
+  });
+});
+
 describe("본문과 목차가 맞는다", () => {
   it("모든 장과 소제목이 본문에 id로 한 번씩 있다", () => {
     for (const c of GUIDE_CHAPTERS) {

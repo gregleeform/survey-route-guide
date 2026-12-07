@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import SampleFiles from "@/components/SampleFiles";
 import { readParcelFile, type ExcelReadResult } from "@/lib/client/excel";
 import { mergeDuplicateAddresses, type MergeResult, type MergedAddress } from "@/lib/core/address";
 import { MAX_PASTE_LINES, parsePastedText } from "@/lib/core/pasteText";
@@ -93,6 +94,8 @@ export default function UploadPanel({
         이름·연락처 같은 개인정보는 엑셀에 넣지 마세요.
       </p>
 
+      <SampleFiles className="text-xs text-zinc-600" />
+
       <div className="space-y-2 border-t border-line pt-3">
         <label htmlFor="paste-addresses" className="text-sm font-medium">주소 직접 붙여넣기</label>
         <textarea
@@ -135,7 +138,7 @@ export default function UploadPanel({
       )}
 
       {loaded && (
-        <div className="space-y-1 text-sm" aria-live="polite">
+        <div data-testid="upload-result" className="space-y-1 text-sm" aria-live="polite">
           <p>
             <strong>{loaded.read.fileName}</strong>에서 주소 <strong>{loaded.merged.parcels.length}곳</strong>을 읽었어요.
           </p>
