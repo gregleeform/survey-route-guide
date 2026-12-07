@@ -564,11 +564,11 @@ async function checkSamples(browser, view, folder) {
     const note = await id("sample-csv-note").evaluate((el) => ({ text: el.innerText, size: parseFloat(getComputedStyle(el).fontSize), main: parseFloat(getComputedStyle(el.closest("section")).fontSize) }));
     check(note.text.includes("한글이 깨져 보일 수 있어요") && note.text.includes("xlsx") && note.size <= 12 && note.size < note.main, "사용법 1장: CSV 옆 경고 문구는 작은 글씨", `${note.size}px (본문 ${note.main}px)`);
     const [xlsxDownload] = await Promise.all([page.waitForEvent("download"), id("sample-xlsx").click()]);
-    check(xlsxDownload.suggestedFilename() === "예시_필지목록.xlsx", "사용법 1장: xlsx 링크가 한글 이름으로 내려받아짐", xlsxDownload.suggestedFilename());
+    check(xlsxDownload.suggestedFilename() === "sample-parcels.xlsx", "사용법 1장: xlsx 링크가 파일로 내려받아짐(열리지 않고)", xlsxDownload.suggestedFilename());
     const xlsxPath = join(folder, `sample-${view.id}.xlsx`);
     await xlsxDownload.saveAs(xlsxPath);
     const [csvDownload] = await Promise.all([page.waitForEvent("download"), id("sample-csv").click()]);
-    check(csvDownload.suggestedFilename() === "예시_필지목록.csv", "사용법 1장: csv 링크가 한글 이름으로 내려받아짐", csvDownload.suggestedFilename());
+    check(csvDownload.suggestedFilename() === "sample-parcels.csv", "사용법 1장: csv 링크가 파일로 내려받아짐(열리지 않고)", csvDownload.suggestedFilename());
     const csvPath = join(folder, `sample-${view.id}.csv`);
     await csvDownload.saveAs(csvPath);
     check((await sideways()) <= 1, "사용법 1장: 화면이 옆으로 밀리지 않음", `${await sideways()}px`);
