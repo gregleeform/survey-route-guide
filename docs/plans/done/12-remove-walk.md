@@ -54,4 +54,4 @@
 - 2026-12-07 구현 세션: 12-0 문서 → 12-1 · 12-2 코드 · 시험. 먼저 시험을 고쳐 새 규칙 시험 3개(`MODE_LABELS` · 직선거리 속도표 · 도보 요청 거절)가 실패하는 것을 확인한 뒤 코드를 지웠다. `npx tsc --noEmit` 깨끗, `npm test` 585개 통과, `npm run lint` · `npm run build` 통과, 로컬 `npm run check:screen` 통과(설정의 이동 수단 둘뿐 검사 포함). 남은 것: 12-3의 배포 화면 확인(머지 뒤)과 08의 도보 문구 정리
 - 서버 `kakaoWalk.ts`는 지우지 않았다: 한 구간 조회 `fetchWalkLeg`와 `MAX_WALK_LEGS`를 대중교통의 "도보 구간"이 쓴다. 묶음 조회 `fetchWalkLegs` · 동시 수 · 예산 상수만 지웠다
 - 2026-12-07 PR #31 머지, Copilot 리뷰 2건 반영(키가 없어도 도보 요청은 400이 되게 요청 검사를 키 확인 앞으로 · DESIGN 8.3 문장). 배포(Vercel success) 화면 확인 271개 통과 — 설정의 이동 수단이 자차 · 대중교통 둘뿐인 검사가 PC · 휴대폰에서 모두 통과
-- **인계 메모(2026-12-07):** 12 끝. 다음은 [08](../08-mode-compare.md)의 08-1(비교 탭) — 시안 [이동 수단 비교 탭 시안](https://claude.ai/artifact/UYiJbNF14uoi9okfgHPu2U), 규칙은 DESIGN 3.3. 막힌 것 없음. 남은 사용자 일: KEYPLAN 개요(하지 않을 것 · 큰 결정 8)에 남은 "도보" 언급은 계획 세션에서 손볼 것
+- **인계 메모(2026-12-07):** 12 끝. 다음은 [08](08-mode-compare.md)의 08-1(비교 탭) — 시안 [이동 수단 비교 탭 시안](https://claude.ai/artifact/UYiJbNF14uoi9okfgHPu2U), 규칙은 DESIGN 3.3. 막힌 것 없음. 남은 사용자 일: KEYPLAN 개요(하지 않을 것 · 큰 결정 8)에 남은 "도보" 언급은 계획 세션에서 손볼 것
