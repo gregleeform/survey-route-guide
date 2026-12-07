@@ -869,7 +869,7 @@ export default function Workspace() {
 
           {step === 3 &&
             (routing ? (
-              <p className="card" aria-live="polite">길을 찾아 가장 짧은 순서를 계산하는 중이에요…</p>
+              <p className="card" aria-live="polite">길을 찾아 짧게 다닐 순서를 계산하는 중이에요…</p>
             ) : (
               result && (
                 <ResultOverview

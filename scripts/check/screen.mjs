@@ -71,7 +71,7 @@ async function checkView(browser, view, folder) {
     run.require(new URL(page.url()).pathname === "/login", `[${view.name}] 쿠키 없이 열면 입장 화면`);
     // 입장 화면: 짧고 작은 소개와 사용법 링크(새 탭). 사용법은 접속 코드 없이 열린다 (DESIGN 7.2)
     const intro = await id("login-intro").evaluate((el) => ({ text: el.innerText, size: parseFloat(getComputedStyle(el).fontSize), lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) }));
-    check(intro.text.includes("가장 짧은 방문 순서") && intro.size <= 12.5 && intro.lines <= 3, "입장 화면: 짧고 작은 소개", `${intro.size}px · ${intro.lines}줄`);
+    check(intro.text.includes("짧게 다닐 수 있는 방문 순서") && !intro.text.includes("가장 짧은") && intro.size <= 12.5 && intro.lines <= 3, "입장 화면: 짧고 작은 소개", `${intro.size}px · ${intro.lines}줄`);
     check((await id("login-guide").getAttribute("href")) === "/guide" && (await id("login-guide").getAttribute("target")) === "_blank", "입장 화면: 사용법 링크는 새 탭으로 /guide");
     const [guideTab] = await Promise.all([context.waitForEvent("page"), id("login-guide").click()]);
     await guideTab.waitForLoadState();
