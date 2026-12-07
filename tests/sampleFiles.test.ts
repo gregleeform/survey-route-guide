@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { readParcelFile } from "@/lib/client/excel";
 import { mergeDuplicateAddresses } from "@/lib/core/address";
+import { FORMAT_EXAMPLE_ADDRESSES, SAMPLE_PARCEL_ADDRESSES } from "@/lib/core/sampleRows";
 
 const SAMPLE_DIR = join(process.cwd(), "public", "sample");
 
@@ -37,6 +38,11 @@ describe("예시 파일 — 올리면 5곳이 그대로 읽힌다", () => {
 
   it("두 파일의 주소가 같다", () => {
     expect(readings.get("sample-parcels.csv")).toEqual(readings.get("sample-parcels.xlsx"));
+  });
+
+  it("파일의 주소는 화면이 아는 목록(SAMPLE_PARCEL_ADDRESSES)과 같고, ① 패널의 엑셀 칸 그림은 그 첫 3줄이다 (플랜 15)", () => {
+    expect(readings.get("sample-parcels.xlsx")).toEqual([...SAMPLE_PARCEL_ADDRESSES]);
+    expect([...FORMAT_EXAMPLE_ADDRESSES]).toEqual(SAMPLE_PARCEL_ADDRESSES.slice(0, 3));
   });
 
   it("주소는 '시 구 동 지번' 꼴이고 한글이 깨지지 않았다", () => {

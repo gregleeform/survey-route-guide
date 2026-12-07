@@ -30,7 +30,7 @@ export default function SampleFiles({ className = "" }: { className?: string }) 
           CSV
         </a>
       </p>
-      <p data-testid="sample-csv-note" className="mt-0.5 text-[11px] leading-4 text-zinc-500">
+      <p data-testid="sample-csv-note" className="mt-0.5 text-[11px] leading-4 text-zinc-500 [word-break:keep-all]">
         CSV는 엑셀에서 한글이 깨져 보일 수 있어요. 그럴 땐 xlsx를 쓰세요
       </p>
     </div>
