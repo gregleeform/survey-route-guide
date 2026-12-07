@@ -4,6 +4,7 @@
 // 처음 한 번은 브라우저를 설치한다: npx playwright install chromium
 // 받은 엑셀과 화면 캡처는 저장소 밖 임시 폴더에 두고 끝나면 지운다. --keep을 주면 남기고 위치를 알려 준다.
 
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,9 @@ const base = targetUrl();
 const keep = process.argv.includes("--keep");
 const run = createRun(`화면 확인: ${base}`);
 const WAIT_MS = 60_000;
+// 머리줄의 버전 꼬리표: package.json의 version 앞 두 자리 (lib/core/version.ts와 같은 규칙, 0.x는 '베타')
+const [, MAJOR, MINOR] = /^(\d+)\.(\d+)/.exec(JSON.parse(readFileSync("./package.json", "utf8")).version) ?? [];
+const EXPECTED_VERSION = `${MAJOR === "0" ? "베타 " : ""}v${MAJOR}.${MINOR}`;
 const VIEWPORTS = [
   { name: "PC", id: "pc", width: 1440, height: 1000 },
   { name: "휴대폰", id: "mobile", width: 390, height: 844, mapHeight: 422 }, // 휴대폰 폭의 지도는 화면 높이의 절반
@@ -65,12 +69,38 @@ async function checkView(browser, view, folder) {
     // 입장
     await page.goto(`${base}/`);
     run.require(new URL(page.url()).pathname === "/login", `[${view.name}] 쿠키 없이 열면 입장 화면`);
+    // 입장 화면: 짧고 작은 소개와 사용법 링크(새 탭). 사용법은 접속 코드 없이 열린다 (DESIGN 7.2)
+    const intro = await id("login-intro").evaluate((el) => ({ text: el.innerText, size: parseFloat(getComputedStyle(el).fontSize), lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)) }));
+    check(intro.text.includes("가장 짧은 방문 순서") && intro.size <= 12.5 && intro.lines <= 3, "입장 화면: 짧고 작은 소개", `${intro.size}px · ${intro.lines}줄`);
+    check((await id("login-guide").getAttribute("href")) === "/guide" && (await id("login-guide").getAttribute("target")) === "_blank", "입장 화면: 사용법 링크는 새 탭으로 /guide");
+    const [guideTab] = await Promise.all([context.waitForEvent("page"), id("login-guide").click()]);
+    await guideTab.waitForLoadState();
+    check(new URL(guideTab.url()).pathname === "/guide" && (await guideTab.getByRole("heading", { name: "목차" }).count()) === 1, "입장 화면: 링크를 누르면 코드 없이 사용법이 열림", guideTab.url());
+    await guideTab.close();
+    await page.bringToFront();
     await id("access-code").fill(run.accessCode);
     await id("login-submit").click();
     await id("paste-input").waitFor();
     check(true, "입장");
     await page.waitForLoadState("networkidle");
     await measure("입장");
+
+    // 머리줄: 버전 꼬리표 · 사용법 링크(새 탭) · [나가기]가 한 줄(휴대폰은 첫 줄)에 화면 안으로 들어간다 (DESIGN 7.3)
+    check((await id("app-version").innerText()).trim() === EXPECTED_VERSION, "머리줄: 버전 꼬리표가 package.json의 version", `${(await id("app-version").innerText()).trim()} (기대 ${EXPECTED_VERSION})`);
+    check((await id("guide-link").getAttribute("href")) === "/guide" && (await id("guide-link").getAttribute("target")) === "_blank", "머리줄: 사용법 링크는 새 탭으로 /guide");
+    const head = await page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const header = document.querySelector("header");
+      const [title, version, guide, logout] = [header.querySelector("h1"), document.querySelector('[data-testid="app-version"]'), document.querySelector('[data-testid="guide-link"]'), [...header.querySelectorAll("button")].find((b) => b.textContent.trim() === "나가기")];
+      const [t, v, g, l] = [title, version, guide, logout].map(box);
+      return { inside: [t, v, g, l].every((b) => b.left >= -0.5 && b.right <= innerWidth + 0.5), oneRow: Math.abs(t.top - g.top) < 30 && Math.abs(g.top - l.top) < 4, apart: v.right <= g.left + 0.5 && g.right <= l.left + 0.5, tall: header.getBoundingClientRect().height, sideways: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(head.inside && head.oneRow && head.apart && head.sideways <= 1, "머리줄: 이름 · 버전 · 사용법 · 나가기가 겹치지 않고 화면 안에 한 줄", `높이 ${head.tall}px · 옆으로 ${head.sideways}px`);
+    const [guideFromApp] = await Promise.all([context.waitForEvent("page"), id("guide-link").click()]);
+    await guideFromApp.waitForLoadState();
+    check(new URL(guideFromApp.url()).pathname === "/guide", "머리줄: 사용법 링크를 누르면 새 탭에 사용법", guideFromApp.url());
+    await guideFromApp.close();
+    await page.bringToFront();
 
     // 붙여넣기 → 위치 찾기 → 전체선택
     const count = SAMPLE_PARCELS.length;
@@ -442,6 +472,55 @@ async function checkCompare(browser, view, folder) {
 
     const bad = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(bad <= 1, "화면이 옆으로 밀리지 않음", `${bad}px`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 사용법 /guide: 접속 코드 없이 열림 · 목차 → 장 하나씩 · 이전/다음 · 뒤로 가기 · 소제목 주소 · 그림 · 옆으로 안 밀림. 길찾기를 쓰지 않는다 */
+async function checkGuide(browser, view) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 사용법: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const failed = [];
+  page.on("response", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/guide") && r.status() >= 400) failed.push(`${r.status()} ${bare(r.url())}`);
+  });
+  const chapter = async (hash) => {
+    await page.waitForFunction((h) => location.hash === h, hash);
+    await page.locator(`section${hash}`).waitFor({ state: "visible" });
+  };
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  try {
+    await page.goto(`${base}/guide`);
+    await page.waitForLoadState("networkidle");
+    check(new URL(page.url()).pathname === "/guide", "쿠키 없이 열림(입장 화면으로 가지 않음)", page.url());
+    const home = await page.evaluate(() => ({ imgs: [...document.querySelectorAll("img")].map((i) => i.complete && i.naturalWidth > 0), chapters: document.querySelectorAll("ol a[href^='#']").length, open: document.querySelectorAll("article").length }));
+    check(home.open === 0 && home.chapters === 8 && home.imgs.length === 2 && home.imgs.every(Boolean), "처음에는 목차 8장과 그림 2장만", `장 ${home.chapters}개 · 그림 ${home.imgs.length}장`);
+    await page.getByRole("link", { name: /쓰는 법/ }).first().click();
+    await chapter("#how");
+    check((await page.locator("article section:visible").count()) === 1 && (await page.title()).startsWith("쓰는 법"), "장을 누르면 그 장만, 탭 제목도 그 장 이름", await page.title());
+    await page.getByRole("navigation", { name: "장 이동" }).getByRole("link", { name: /다음/ }).click();
+    await chapter("#read");
+    await page.goBack();
+    await chapter("#how");
+    check(true, "[다음]과 뒤로 가기가 장을 따라감");
+    await page.goto(`${base}/guide#field-navi`);
+    await page.reload();
+    await page.locator("section#field").waitFor({ state: "visible" });
+    await page.waitForTimeout(400);
+    const top = await page.locator("#field-navi").evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    check(top >= 0 && top < view.height - 100, "소제목 주소(#field-navi)로 열면 그 자리가 화면 안", `위에서 ${top}px`);
+    for (const id of ["how", "read", "field", "trouble", "gallery"]) {
+      await page.goto(`${base}/guide#${id}`);
+      await page.reload();
+      await page.locator(`section#${id}`).waitFor({ state: "visible" });
+      await page.waitForLoadState("networkidle");
+      const broken = await page.locator(`section#${id} img`).evaluateAll((els) => els.filter((e) => !(e.complete && e.naturalWidth > 0)).length);
+      check(broken === 0 && (await sideways()) <= 1, `#${id}: 그림이 모두 뜨고 화면이 옆으로 밀리지 않음`, `깨진 그림 ${broken} · 옆 ${await sideways()}px`);
+    }
+    check(failed.length === 0, "/guide 파일 요청이 모두 성공", failed.join(", "));
   } finally {
     await context.close();
   }
@@ -1381,6 +1460,7 @@ async function checkGo(browser, folder) {
     await id("go-app-naver").click();
     const href = await id("go-navi").first().getAttribute("href");
     run.check(href?.startsWith("nmap://navigation?") && href.includes("appname="), "[내비 목록] 아이폰 네이버 지도: nmap 주소", href?.slice(0, 50));
+    run.check((await id("go-guide").getAttribute("href")) === "/guide#field-navi" && (await id("go-guide").getAttribute("target")) === "_blank", "[내비 목록] 사용법의 내비 장으로 가는 한 줄(새 탭)");
     run.check((await id("go-store").count()) === 0, "[내비 목록] 아이폰: 누르기 전에는 설치 안내가 없음");
     await id("go-navi").first().click();
     await id("go-store").waitFor({ timeout: 5000 });
@@ -1429,6 +1509,7 @@ await run.main(async () => {
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
+      await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }

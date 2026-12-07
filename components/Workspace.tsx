@@ -9,6 +9,7 @@ import PrintPreview from "@/components/print/PrintPreview";
 import ViewToggles from "@/components/map/ViewToggles";
 import { stepInfo } from "@/lib/core/stepView";
 import LogoutButton from "@/components/LogoutButton";
+import { versionLabel } from "@/lib/core/version";
 import UploadPanel from "@/components/upload/UploadPanel";
 import GroupPanel from "@/components/groups/GroupPanel";
 import { loadGroups, saveGroups } from "@/lib/client/groupStorage";
@@ -751,11 +752,20 @@ export default function Workspace() {
       {navSend && <NavSendDialog day={navSend.day} link={navSend.link} split={!!result?.days} onClose={() => setNavSend(null)} />}
       {/* 머리: 높이는 늘 같다 (지도 상자 크기가 창 크기로만 정해지게) */}
       <header className="no-print grid h-[97px] shrink-0 grid-cols-[1fr_auto] grid-rows-[48px_48px] items-center gap-x-3 border-b border-line bg-white px-3 md:h-[57px] md:grid-cols-[auto_1fr_auto] md:grid-rows-[56px] md:px-5">
-        <h1 className="text-base font-bold whitespace-nowrap">실태조사 길잡이</h1>
+        <div className="flex items-baseline gap-2 whitespace-nowrap">
+          <h1 className="text-base font-bold">실태조사 길잡이</h1>
+          {/* 문제를 알릴 때 같이 보내 달라고 하는 버전 (플랜 13, DESIGN 7.3) */}
+          <span data-testid="app-version" className="text-[11px] text-muted">
+            {versionLabel(process.env.NEXT_PUBLIC_APP_VERSION)}
+          </span>
+        </div>
         <div className="order-3 col-span-2 flex justify-center overflow-x-auto md:order-2 md:col-span-1">
           <StepNav current={step} facts={facts} onSelect={goToStep} />
         </div>
-        <div className="order-2 md:order-3">
+        <div className="order-2 flex items-center gap-2 md:order-3">
+          <a href="/guide" target="_blank" rel="noopener" data-testid="guide-link" className="btn px-2.5 whitespace-nowrap">
+            사용법 ↗<span className="sr-only"> (새 탭)</span>
+          </a>
           <LogoutButton />
         </div>
       </header>

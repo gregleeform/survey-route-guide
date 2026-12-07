@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: [13](plans/13-guide-readme.md) 사용법 화면과 README — 13-0 ~ 13-4 끝(PR 1 머지), 다음은 13-5(머리줄 연결 · 버전)부터.** 그다음 후보: 14 · 15 · 16(대기). 08(이동 수단 비교)까지 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 실제 차 확인(카카오내비 · 네이버 지도 · 카플레이 · 차 세우는 곳)과 A4 인쇄물 QR 읽기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: [13](plans/13-guide-readme.md) 사용법 화면과 README — 13-0 ~ 13-5 끝(PR 2 올림), 다음은 13-6(배포 확인 · 마무리).** 그다음 후보: 14 · 15 · 16(대기). 08(이동 수단 비교)까지 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 실제 차 확인(카카오내비 · 네이버 지도 · 카플레이 · 차 세우는 곳)과 A4 인쇄물 QR 읽기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -60,7 +60,7 @@
 | [09](plans/done/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 완료 | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
 | [10](plans/done/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 완료 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
 | [11](plans/done/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 끝 (PR #28 · #29, 실제 차 확인은 사용자가 나중에) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
-| [13](plans/13-guide-readme.md) | 사용법 화면과 README — `/guide`(공개) · README 다시 쓰기 · 그림 5장 · 머리줄 사용법 링크와 버전 · 실사용 점검표 | 기능 | 진행 중 (13-0 ~ 13-4 끝, 13-5부터) | `README.md` `public/guide/`(새) `app/guide/`(새) `proxy.ts` `docs/FIELD-CHECK.md`(새) |
+| [13](plans/13-guide-readme.md) | 사용법 화면과 README — `/guide`(공개) · README 다시 쓰기 · 그림 5장 · 머리줄 사용법 링크와 버전 · 실사용 점검표 | 기능 | 진행 중 (13-0 ~ 13-5 끝, 13-6부터) | `README.md` `public/guide/`(새) `app/guide/`(새) `proxy.ts` `docs/FIELD-CHECK.md`(새) |
 | [14](plans/14-sample-file.md) | 예시 파일 받기 — 공개 장소 5곳짜리 예시 목록 | 기능 | 대기 (초안) | `public/` `components/upload/` |
 | [15](plans/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 형식 예시와 사용법 링크 | 기능 | 대기 (초안) | `components/upload/` `components/Workspace.tsx` |
 | [16](plans/16-og-preview.md) | 카톡 미리보기 그림(og) — 링크를 보낼 때 이름 · 소개 · 그림 | 기능 | 대기 (초안) | `app/layout.tsx` `public/` |
