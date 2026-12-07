@@ -61,7 +61,7 @@
 | [10](plans/done/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 완료 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
 | [11](plans/done/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 끝 (PR #28 · #29, 실제 차 확인은 사용자가 나중에) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
 | [13](plans/done/13-guide-readme.md) | 사용법 화면과 README — `/guide`(공개) · README 다시 쓰기 · 그림 5장 · 머리줄 사용법 링크와 버전 · 실사용 점검표 | 기능 | 완료 (PR #37 · #38, 배포 확인) | `README.md` `public/guide/`(새) `app/guide/`(새) `proxy.ts` `docs/FIELD-CHECK.md`(새) |
-| [14](plans/14-sample-file.md) | 예시 파일 받기와 사용법 보강 — 공개 장소 5곳 xlsx · csv(작고 연한 경고 문구), 사용법에 차 세우는 곳을 정하는 법 | 기능 | 대기 (스코프 확정) | `public/` `lib/core/publicPaths.ts` `components/guide/` `components/upload/` `README.md` |
+| [14](plans/14-sample-file.md) | 예시 파일 받기와 사용법 보강 — 공개 장소 5곳 xlsx · csv(작고 연한 경고 문구), 사용법에 차 세우는 곳을 정하는 법, `/go`에 네이버 [안내 시작] 안내 | 기능 | 대기 (스코프 확정) | `public/` `lib/core/publicPaths.ts` `components/guide/` `components/upload/` `components/go/` `README.md` |
 | [15](plans/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 ① 패널에 형식 예시 · 예시 파일 · 사용법 링크, 지도 위에 pilji식 소개 카드 | 기능 | 대기 (스코프 확정, 시안부터) | `components/upload/` `components/map/` `components/Workspace.tsx` |
 | [16](plans/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 대기 (스코프 확정) | `app/layout.tsx` `public/` `lib/core/publicPaths.ts` |
 
