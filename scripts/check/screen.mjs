@@ -669,6 +669,25 @@ async function checkIntro(browser, view, folder) {
   }
 }
 
+/** 링크 미리보기(og): 접속 코드 없이 그림이 받아지고, 봇이 읽는 /login 의 태그에 이름 · 설명 · 그림 주소가 있다. 길찾기를 쓰지 않는다 */
+async function checkOg(browser) {
+  const context = await browser.newContext({ locale: "ko-KR" });
+  try {
+    const img = await context.request.get(`${base}/og.png`, { maxRedirects: 0 });
+    const bytes = await img.body();
+    run.check(img.status() === 200 && (img.headers()["content-type"] ?? "").startsWith("image/png") && bytes.readUInt32BE(16) === 1200 && bytes.readUInt32BE(20) === 630, "[링크 미리보기] 쿠키 없이 /og.png가 1200×630 PNG로 받아짐", `${img.status()} · ${img.headers()["content-type"]} · ${bytes.length}바이트`);
+    // 미리보기 봇은 / 를 부르면 /login 으로 넘어간 곳의 태그를 읽는다
+    const page = await context.newPage();
+    await page.goto(`${base}/`);
+    const og = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"]')].map((m) => [m.getAttribute("property"), m.getAttribute("content")])));
+    run.check(new URL(page.url()).pathname === "/login", "[링크 미리보기] 봇이 가는 곳은 /login", page.url());
+    run.check(og["og:title"] === "실태조사 길잡이" && (og["og:description"] ?? "").includes("직원용 · 접속 코드 필요") && !(og["og:description"] ?? "").includes("가장 짧은"), "[링크 미리보기] 제목과 설명(직원용 · 접속 코드 필요)", `${og["og:title"]} · ${og["og:description"]}`);
+    run.check((og["og:image"] ?? "").startsWith("https://") && new URL(og["og:image"]).pathname === "/og.png" && og["og:image:width"] === "1200" && og["og:image:height"] === "630", "[링크 미리보기] 그림 주소는 https 절대 주소 · 크기 1200×630", `${og["og:image"]} ${og["og:image:width"]}×${og["og:image:height"]}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 두 날로 나눈 동선의 지도: 길찾기 응답을 가짜로 만들어 실제 호출 없이 확인한다 */
 async function checkDays(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
@@ -1667,6 +1686,7 @@ await run.main(async () => {
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
     await checkNavSend(browser, folder).catch((e) => run.check(false, "[내비로 보내기]", e instanceof Error ? e.message : String(e)));
+    await checkOg(browser).catch((e) => run.check(false, "[링크 미리보기]", e instanceof Error ? e.message : String(e)));
     await checkGo(browser, folder).catch((e) => run.check(false, "[내비 목록]", e instanceof Error ? e.message : String(e)));
   } finally {
     await browser.close();
