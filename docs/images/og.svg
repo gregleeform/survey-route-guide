@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="실태조사 길잡이 — 엑셀 목록을 올리면 지도와 순서표로 방문 순서를 보여 주고, A4 인쇄 · 엑셀 · 휴대폰 내비로 내보내요">
+  <rect width="1200" height="630" fill="#EEF2FF"/>
+  <rect x="0" y="0" width="1200" height="8" fill="#1d4ed8"/>
+  <g font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif" text-anchor="middle">
+    <text x="600" y="88" font-size="60" font-weight="700" fill="#111827">실태조사 길잡이</text>
+    <text x="600" y="138" font-size="27" fill="#374151">엑셀 필지 목록으로 짧게 다닐 수 있는 방문 순서를 추천해요</text>
+    <rect x="466" y="160" width="268" height="40" rx="20" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+    <text x="600" y="187" font-size="20" font-weight="700" fill="#1d4ed8">직원용 · 접속 코드 필요</text>
+  </g>
+  <g transform="translate(60,226) scale(0.9)">
+
+  <rect width="1200" height="387" rx="20" fill="#F6F8FA" stroke="#D0D7DE"/>
+  <g font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif" text-anchor="middle">
+<text x="190" y="52" font-size="24" font-weight="700" fill="#24292F">엑셀 목록</text>
+<text x="600" y="52" font-size="24" font-weight="700" fill="#24292F">짧게 다닐 동선</text>
+<text x="1010" y="52" font-size="24" font-weight="700" fill="#24292F">순서표 · 인쇄 · 내비</text>
+<g transform="translate(40,70)"><rect x="0" y="0" width="300" height="297" rx="16" fill="#fff" stroke="#D0D7DE" stroke-width="2"/>
+<rect x="20" y="22" width="260" height="178" rx="6" fill="#fff" stroke="#D0D7DE"/>
+<rect x="20" y="22" width="260" height="28" rx="6" fill="#E6EBF1"/><rect x="20" y="40" width="260" height="10" fill="#E6EBF1"/>
+<text x="150" y="42" font-size="14" font-weight="700" fill="#57606A">첫 열: 지번 주소</text>
+<path d="M20 50H280" stroke="#D0D7DE"/>
+<g font-size="15" fill="#24292F" text-anchor="start"><text x="34" y="70">부산 ○○구 ○○동 12-3</text></g>
+<path d="M20 80H280" stroke="#D0D7DE"/>
+<g font-size="15" fill="#24292F" text-anchor="start"><text x="34" y="100">부산 ○○구 ○○동 45</text></g>
+<path d="M20 110H280" stroke="#D0D7DE"/>
+<g font-size="15" fill="#24292F" text-anchor="start"><text x="34" y="130">부산 ○○구 △△동 7-1</text></g>
+<path d="M20 140H280" stroke="#D0D7DE"/>
+<g font-size="15" fill="#24292F" text-anchor="start"><text x="34" y="160">부산 ○○구 △△동 210</text></g>
+<path d="M20 170H280" stroke="#D0D7DE"/>
+<g font-size="15" fill="#24292F" text-anchor="start"><text x="34" y="190">부산 □□구 ○○동 88-2</text></g>
+<rect x="20" y="214" width="260" height="44" rx="10" fill="#1d4ed8"/>
+<text x="150" y="243" font-size="19" font-weight="700" fill="#fff">동선 만들기</text>
+<text x="150" y="283" font-size="15" font-weight="400" fill="#57606A">제목 줄 없이 주소만 올려요</text>
+</g>
+<text x="375" y="236" font-size="64" font-weight="300" fill="#6E7781">→</text>
+<g transform="translate(410,70)"><rect x="0" y="0" width="380" height="297" rx="8" fill="#fff" stroke="#D0D7DE" stroke-width="2"/>
+<clipPath id="hm"><rect x="16" y="16" width="348" height="265" rx="4"/></clipPath><g clip-path="url(#hm)">
+<rect x="16" y="16" width="348" height="265" fill="#EEF2F6"/><path d="M16 82L364 69" stroke="#DDE3EA" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M16 180L364 191" stroke="#DDE3EA" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M68 16L86 281" stroke="#DDE3EA" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M190 16L176 281" stroke="#DDE3EA" stroke-width="9" fill="none" stroke-linecap="round"/><path d="M294 16L308 281" stroke="#DDE3EA" stroke-width="9" fill="none" stroke-linecap="round"/>
+<path d="M52 244L70 112L170 74L292 98" fill="none" stroke="#fff" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><path d="M52 244L70 112L170 74L292 98" fill="none" stroke="#c2410c" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><g transform="translate(61.0,178.0) rotate(-82.2)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(120.0,93.0) rotate(-20.8)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(231.0,86.0) rotate(11.1)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<path d="M52 244L104 186L176 216L246 152" fill="none" stroke="#fff" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/><path d="M52 244L104 186L176 216L246 152" fill="none" stroke="#1d4ed8" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" opacity="1"/><g transform="translate(78.0,215.0) rotate(-48.1)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(140.0,201.0) rotate(22.6)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(211.0,184.0) rotate(-42.4)"><path d="M-5 -7.5L4 0L-5 7.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></g>
+<rect x="85.0" y="173" width="38" height="26" rx="13" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="104" y="186" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">1-1</text>
+<rect x="157.0" y="203" width="38" height="26" rx="13" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="176" y="216" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">1-2</text>
+<rect x="227.0" y="139" width="38" height="26" rx="13" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="246" y="152" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">1-3</text>
+<rect x="51.0" y="99" width="38" height="26" rx="13" fill="#c2410c" stroke="#fff" stroke-width="2"/><text x="70" y="112" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">2-1</text>
+<rect x="151.0" y="61" width="38" height="26" rx="13" fill="#c2410c" stroke="#fff" stroke-width="2"/><text x="170" y="74" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">2-2</text>
+<rect x="273.0" y="85" width="38" height="26" rx="13" fill="#c2410c" stroke="#fff" stroke-width="2"/><text x="292" y="98" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">2-3</text>
+<rect x="39.0" y="231.0" width="26" height="26" rx="7" fill="#111827" stroke="#fff" stroke-width="2.5"/><rect x="46.5" y="238.5" width="11" height="11" rx="1.5" fill="#fff"/>
+</g>
+<rect x="16" y="16" width="348" height="265" rx="4" fill="none" stroke="#D0D7DE"/>
+</g>
+<text x="825" y="236" font-size="64" font-weight="300" fill="#6E7781">→</text>
+<g transform="translate(860,70)"><rect x="0" y="0" width="300" height="297" rx="16" fill="#fff" stroke="#D0D7DE" stroke-width="2"/>
+<rect x="20" y="20" width="260" height="124" rx="6" fill="#fff" stroke="#D0D7DE"/>
+<rect x="33.0" y="31" width="38" height="26" rx="13" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="52" y="44" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">1-1</text>
+<rect x="82" y="35" width="110" height="8" rx="4" fill="#D0D7DE"/><rect x="82" y="49" width="78" height="7" rx="3.5" fill="#E6EBF1"/>
+<text x="262" y="50" font-size="15" font-weight="700" fill="#57606A" text-anchor="end">09:20</text>
+<path d="M20 62H280" stroke="#D0D7DE"/>
+<rect x="33.0" y="69" width="38" height="26" rx="13" fill="#1d4ed8" stroke="#fff" stroke-width="2"/><text x="52" y="82" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">1-2</text>
+<rect x="82" y="73" width="110" height="8" rx="4" fill="#D0D7DE"/><rect x="82" y="87" width="78" height="7" rx="3.5" fill="#E6EBF1"/>
+<text x="262" y="88" font-size="15" font-weight="700" fill="#57606A" text-anchor="end">09:48</text>
+<path d="M20 100H280" stroke="#D0D7DE"/>
+<rect x="33.0" y="107" width="38" height="26" rx="13" fill="#c2410c" stroke="#fff" stroke-width="2"/><text x="52" y="120" dy=".36em" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif">2-1</text>
+<rect x="82" y="111" width="110" height="8" rx="4" fill="#D0D7DE"/><rect x="82" y="125" width="78" height="7" rx="3.5" fill="#E6EBF1"/>
+<text x="262" y="126" font-size="15" font-weight="700" fill="#57606A" text-anchor="end">09:20</text>
+<g transform="translate(74,198)">
+<rect x="-34" y="-46" width="68" height="92" rx="4" fill="#fff" stroke="#24292F" stroke-width="3"/>
+<rect x="-24" y="-36" width="30" height="5" rx="2.5" fill="#D0D7DE"/><rect x="-24" y="-26" width="46" height="4" rx="2" fill="#E6EBF1"/>
+<rect x="-24" y="-14" width="48" height="28" rx="3" fill="#EEF2F6" stroke="#D0D7DE"/><path d="M-24 -2H24M-6 -14V14M12 -14L16 14" stroke="#DDE3EA" stroke-width="3.5" fill="none"/><path d="M-18 9L-8 -3L4 5L14 -6" fill="none" stroke="#1d4ed8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M-18 9L-20 -8L-4 -10" fill="none" stroke="#c2410c" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/><circle cx="-8" cy="-3" r="2.6" fill="#1d4ed8"/><circle cx="4" cy="5" r="2.6" fill="#1d4ed8"/><circle cx="14" cy="-6" r="2.6" fill="#1d4ed8"/><circle cx="-20" cy="-8" r="2.6" fill="#c2410c"/><circle cx="-4" cy="-10" r="2.6" fill="#c2410c"/><rect x="-21" y="6" width="6" height="6" rx="1.5" fill="#111827"/>
+<rect x="8" y="20" width="20" height="20" fill="#fff"/><rect x="8.0" y="20.0" width="6.7" height="6.7" fill="#24292F"/><rect x="9.3" y="21.3" width="4.0" height="4.0" fill="#fff"/><rect x="10.4" y="22.4" width="1.8" height="1.8" fill="#24292F"/><rect x="21.3" y="20.0" width="6.7" height="6.7" fill="#24292F"/><rect x="22.7" y="21.3" width="4.0" height="4.0" fill="#fff"/><rect x="23.8" y="22.4" width="1.8" height="1.8" fill="#24292F"/><rect x="8.0" y="33.3" width="6.7" height="6.7" fill="#24292F"/><rect x="9.3" y="34.7" width="4.0" height="4.0" fill="#fff"/><rect x="10.4" y="35.8" width="1.8" height="1.8" fill="#24292F"/><rect x="16.9" y="28.9" width="2.1" height="2.1" fill="#24292F"/><rect x="19.1" y="26.7" width="2.1" height="2.1" fill="#24292F"/><rect x="14.7" y="31.1" width="2.1" height="2.1" fill="#24292F"/><rect x="21.3" y="31.1" width="2.1" height="2.1" fill="#24292F"/><rect x="19.1" y="33.3" width="2.1" height="2.1" fill="#24292F"/><rect x="23.6" y="35.6" width="2.1" height="2.1" fill="#24292F"/><rect x="16.9" y="35.6" width="2.1" height="2.1" fill="#24292F"/><rect x="23.6" y="28.9" width="2.1" height="2.1" fill="#24292F"/><rect x="14.7" y="26.7" width="2.1" height="2.1" fill="#24292F"/><rect x="-24" y="22" width="26" height="4" rx="2" fill="#E6EBF1"/><rect x="-24" y="30" width="20" height="4" rx="2" fill="#E6EBF1"/>
+</g>
+<rect x="175.0" y="148.0" width="62" height="100" rx="12" fill="#fff" stroke="#24292F" stroke-width="3"/><rect x="181.0" y="162.0" width="50" height="72" rx="3" fill="#F6F8FA"/><circle cx="206" cy="241.0" r="2.5" fill="#24292F"/><rect x="183" y="212" width="46" height="14" rx="5" fill="#c2410c"/><text x="206" y="219" dy=".36em" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">길안내</text><rect x="184" y="186" width="44" height="6" rx="3" fill="#D0D7DE"/><rect x="184" y="196" width="32" height="5" rx="2.5" fill="#E6EBF1"/>
+<text x="74" y="276" font-size="15" font-weight="700" fill="#57606A">A4 한 장</text><text x="206" y="276" font-size="15" font-weight="700" fill="#57606A">휴대폰 내비</text>
+</g>
+  </g>
+
+  </g>
+</svg>
