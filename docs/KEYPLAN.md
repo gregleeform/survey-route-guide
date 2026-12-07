@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음. 다음은 사용자가 정한다.** 08(이동 수단 비교)까지 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 실제 차 확인(카카오내비 · 네이버 지도 · 카플레이 · 차 세우는 곳)과 A4 인쇄물 QR 읽기 — 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: [13](plans/13-guide-readme.md) 사용법 화면과 README — 구현 세션에서 13-0부터.** 그다음 후보: 14 · 15 · 16(대기). 08(이동 수단 비교)까지 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 실제 차 확인(카카오내비 · 네이버 지도 · 카플레이 · 차 세우는 곳)과 A4 인쇄물 QR 읽기 — 13-1의 실사용 점검표에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -21,6 +21,7 @@
 - 현장에 가져가는 A4 한 장에 결과 지도와 순서표를 함께 인쇄한다 — 가로 · 세로를 그때그때 고른다 (10)
 - 자차 동선을 휴대폰의 내비 앱(카카오내비 · 네이버 지도)으로 한 곳씩 보낸다 — 회사차의 카플레이 · 안드로이드 오토에서 쓴다. PC에서 만든 동선은 QR · 링크로 휴대폰에 옮긴다 (11)
 - 결과 화면에서 이동 수단을 견준다 (08)
+- 동료가 혼자 읽고 쓸 수 있게 사용법 화면(`/guide`, 접속 코드 없이)과 사용자용 README를 pilji · plotscape와 같은 틀로 만든다. 실사용 점검표 · 버전 표시를 함께 둔다 (13)
 
 ### 하지 않을 것 (지금)
 
@@ -59,6 +60,10 @@
 | [09](plans/done/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 완료 | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
 | [10](plans/done/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 완료 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
 | [11](plans/done/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 끝 (PR #28 · #29, 실제 차 확인은 사용자가 나중에) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
+| [13](plans/13-guide-readme.md) | 사용법 화면과 README — `/guide`(공개) · README 다시 쓰기 · 그림 5장 · 머리줄 사용법 링크와 버전 · 실사용 점검표 | 기능 | 진행 전 (계획 끝, 구현은 13-0부터) | `README.md` `public/guide/`(새) `app/guide/`(새) `proxy.ts` `docs/FIELD-CHECK.md`(새) |
+| [14](plans/14-sample-file.md) | 예시 파일 받기 — 공개 장소 5곳짜리 예시 목록 | 기능 | 대기 (초안) | `public/` `components/upload/` |
+| [15](plans/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 형식 예시와 사용법 링크 | 기능 | 대기 (초안) | `components/upload/` `components/Workspace.tsx` |
+| [16](plans/16-og-preview.md) | 카톡 미리보기 그림(og) — 링크를 보낼 때 이름 · 소개 · 그림 | 기능 | 대기 (초안) | `app/layout.tsx` `public/` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
