@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { GUIDE_CHAPTERS, chapterOfHash, pagerOf } from "@/lib/core/guide";
+import { GUIDE_CHAPTERS, chapterOfHash, hashId, pagerOf } from "@/lib/core/guide";
 
 // Design Ref: §7.5 — 처음에는 목차만, 장을 누르면 그 장만. 주소의 # 뒤가 곧 위치라서 뒤로 가기 · 링크 공유가 그대로 된다.
 // 모든 장의 본문은 처음부터 html에 들어 있고(서버가 그림), 여기서는 보이는 장만 고른다.
@@ -22,7 +22,7 @@ export default function GuideShell({ home, bodies }: { home: ReactNode; bodies: 
   useEffect(() => {
     document.title = chapter ? `${chapter.title} — ${BASE_TITLE}` : BASE_TITLE;
     // 소제목 주소(#how-select)면 거기로, 아니면 맨 위로. 숨겨져 있던 것으로는 브라우저가 스스로 스크롤하지 못한다
-    const id = decodeURIComponent(hash.replace(/^#/, ""));
+    const id = hashId(hash);
     const target = chapter && id !== chapter.id ? document.getElementById(id) : null;
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);

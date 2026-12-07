@@ -512,6 +512,17 @@ async function checkGuide(browser, view) {
     await page.waitForTimeout(400);
     const top = await page.locator("#field-navi").evaluate((e) => Math.round(e.getBoundingClientRect().top));
     check(top >= 0 && top < view.height - 100, "소제목 주소(#field-navi)로 열면 그 자리가 화면 안", `위에서 ${top}px`);
+    // 손으로 고친 잘못된 # (퍼센트 인코딩이 깨진 것)은 오류 없이 목차로
+    const hashErrors = [];
+    page.on("pageerror", (e) => hashErrors.push(e.message));
+    for (const bad of ["%E0%A4%A", "how-%E0%A4%A", "%"]) {
+      hashErrors.length = 0;
+      await page.goto(`${base}/guide#${bad}`);
+      await page.reload();
+      await page.getByRole("heading", { name: "목차" }).waitFor();
+      await page.waitForTimeout(300);
+      check(hashErrors.length === 0 && (await page.locator("article").count()) === 0, `깨진 #${bad}는 화면 오류 없이 목차`, hashErrors[0]);
+    }
     for (const id of ["how", "read", "field", "trouble", "gallery"]) {
       await page.goto(`${base}/guide#${id}`);
       await page.reload();

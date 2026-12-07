@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { GUIDE_CHAPTERS, chapterOfHash, pagerOf } from "@/lib/core/guide";
+import { GUIDE_CHAPTERS, chapterOfHash, hashId, pagerOf } from "@/lib/core/guide";
 
 const DIR = join(__dirname, "..", "components", "guide");
 const sources = readdirSync(DIR)
@@ -66,6 +66,26 @@ describe("chapterOfHash — 주소의 # 뒤로 보여 줄 장 찾기", () => {
 
   it("비었거나 모르는 이름이면 목차(null)다", () => {
     for (const h of ["", "#", "#nothing", "#how-", "#%E0%A4%A"]) expect(chapterOfHash(h), h).toBeNull();
+  });
+});
+
+describe("hashId — 주소의 # 뒤를 안전하게 읽기", () => {
+  it("#를 떼고 퍼센트 인코딩을 푼다", () => {
+    expect(hashId("#how-select")).toBe("how-select");
+    expect(hashId("#%ED%99%94%EB%A9%B4")).toBe("화면");
+    expect(hashId("how")).toBe("how");
+  });
+
+  it("잘못된 인코딩이어도 오류를 내지 않고 빈 글(= 목차)이다", () => {
+    for (const h of ["#%E0%A4%A", "#how-%E0%A4%A", "#%", "%E0%A4%A"]) {
+      expect(() => hashId(h), h).not.toThrow();
+      expect(hashId(h), h).toBe("");
+    }
+  });
+
+  it("chapterOfHash는 hashId와 같은 해석을 쓴다", () => {
+    expect(chapterOfHash("#how-%E0%A4%A")).toBeNull();
+    expect(chapterOfHash("#%68ow")?.id).toBe("how"); // %68 = h
   });
 });
 

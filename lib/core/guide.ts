@@ -52,14 +52,18 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
   { id: "gallery", no: 8, title: "화면 모습", summary: "공개 장소로 만든 결과" },
 ];
 
+/** 주소의 # 뒤를 읽는다: #를 떼고 퍼센트 인코딩을 푼다. 잘못된 인코딩(%E0%A4%A 같은 것)이면 오류 없이 빈 글이다 — 해시는 누구나 손으로 고칠 수 있다 */
+export function hashId(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ""));
+  } catch {
+    return "";
+  }
+}
+
 /** 주소의 # 뒤로 보여 줄 장. 장 이름이나 그 장의 소제목이면 그 장이고, 비었거나 모르는 이름이면 null(목차) */
 export function chapterOfHash(hash: string): GuideChapter | null {
-  let id: string;
-  try {
-    id = decodeURIComponent(hash.replace(/^#/, ""));
-  } catch {
-    return null;
-  }
+  const id = hashId(hash);
   if (!id) return null;
   return GUIDE_CHAPTERS.find((c) => c.id === id || c.subs?.some((s) => s.id === id)) ?? null;
 }
