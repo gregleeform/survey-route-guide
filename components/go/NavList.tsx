@@ -207,6 +207,10 @@ export default function NavList() {
         <p className="rounded-md bg-[var(--bg)] px-3 py-2 text-xs leading-5 text-gray-700">
           출발은 휴대폰의 지금 위치예요. <strong className="text-orange-800">P</strong> 표시 필지는 필지 대신 <strong>차 세우는 곳</strong>으로 안내해요.
           {nameless && " 주소는 종이 순서표의 같은 번호에서 보세요."}
+          {" "}
+          <a href="/guide#field-navi" target="_blank" rel="noopener" data-testid="go-guide" className="font-bold underline">
+            내비 사용법 ↗<span className="sr-only"> (새 탭)</span>
+          </a>
         </p>
 
         {notice && (
