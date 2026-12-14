@@ -1,5 +1,5 @@
 // Design Ref: §3.3 이동 수단 비교 (플랜 08) — 카드 값 · 막대 길이 · 쓸 길찾기 횟수 어림 · 같은 조건 · 수단 바꾸기 (순수 계산).
-// 견주는 수단은 자차 · 대중교통 · 도보 셋이다(지금 수단 카드 + 나머지 둘). 다른 수단의 길찾기는 [계산해 보기]를 누를 때만 하고(Workspace), 여기서는 그 결과를 묶기만 한다.
+// 비교하는 수단은 자차 · 대중교통 · 도보 셋이다(지금 수단 카드 + 나머지 둘). 다른 수단의 길찾기는 [계산해 보기]를 누를 때만 하고(Workspace), 여기서는 그 결과를 묶기만 한다.
 // 비교 결과는 화면 상태에만 둔다(저장하지 않음).
 
 import { initialMemory, type CheckingResult } from "./legMemory";
@@ -104,7 +104,8 @@ export function assembleOtherResult<R extends CompareResult>(
   const plans = planned.map((p) => p.plan);
   const split = current.days !== null;
   // 나눈 동선의 '합치기'가 쓰는 바탕 계획: 필지 전체를 한 번씩 방문하는 직선거리 계획
-  const plan = split ? planRoute(settings, current.parcels) : plans[0];
+  // 이 바탕은 해발 없이 만든 순서라 '높은 곳 먼저' 표시를 떼어 둔다
+  const plan = split ? { ...planRoute(settings, current.parcels), highFirst: undefined } : plans[0];
   const roadEnds = new Map<string, Coord>(planned.flatMap((p) => [...p.roadEnds]));
   return { ...current, undo: null, settings, calc, notice, plan, days: split ? plans : null, dayIndex: 0, hiddenDays: [], memory: freshMemory(plans, roadEnds) };
 }

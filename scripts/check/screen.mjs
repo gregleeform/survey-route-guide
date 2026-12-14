@@ -331,7 +331,7 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false } = {}) {
+async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false, heightAt } = {}) {
   const id = (name) => page.getByTestId(name);
   const legs = { delay: 0, calls: 0, fail: false };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -346,7 +346,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds, noRoad: [] }));
   });
   // 해발: 북동쪽일수록 높아지게 해서(출발지 100m) 걸어 오르는 구간이 생기게 한다
-  await page.route("**/api/elevation", (r) => r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) })));
+  await page.route("**/api/elevation", (r) => r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(heightAt ? heightAt(p) : 100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) })));
   // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
   await page.route("**/api/route-legs", async (r) => {
     const { points } = r.request().postDataJSON();
@@ -377,7 +377,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
   return legs;
 }
 
-/** 이동 수단 비교 탭 (플랜 08 · 17): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통 · 도보와 견준다 */
+/** 이동 수단 비교 탭 (플랜 08 · 17): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통 · 도보와 비교한다 */
 async function checkCompare(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] 비교 탭: ${label}`, detail);
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
@@ -485,7 +485,7 @@ async function checkCompare(browser, view, folder) {
     await id("tab-compare").click();
     check((await status("transit")) === "none" && (await status("car")) === "current", "설정을 바꾸면 계산해 둔 카드는 버려짐", `${await status("transit")} · ${await status("car")}`);
 
-    // 확인 중인 구간이 있으면 끝난 뒤에 견준다
+    // 확인 중인 구간이 있으면 끝난 뒤에 비교한다
     legs.delay = 3000;
     await id("tab-table").click();
     await id("route-row").nth(2).getByRole("button", { name: /한 칸 아래로/ }).click();
@@ -614,6 +614,73 @@ async function checkTerrain(browser, view, folder) {
     check(shown === 0 && (await bare.getByTestId("route-total").count()) === 1, "해발을 못 받으면 높이 표시만 빠지고 동선은 그대로");
   } finally {
     await plain.close();
+  }
+}
+
+/** 출발지(0번)의 위(북)와 아래(남)에 필지 여덟 곳. 북쪽일수록 높은 비탈이라 오르막을 따지면 순서가 달라진다 */
+const HILL = [[0, 0], [-0.001, 0.0002], [-0.002, -0.0002], [-0.003, 0.0003], [0.002, -0.0003], [0.0028, 0.0004], [0.0036, -0.0002], [0.0043, 0.0003], [0.005, 0]];
+const hillSpot = (n) => ({ lat: 35.15 + HILL[n][0], lng: 129.04 + HILL[n][1] });
+const hillHeight = (p) => 100 + (p.lat - 35.15) * 20000;
+
+/** 높은 곳 먼저 (플랜 19): 도보 · 대중교통에만 있는 옵션, 켜면 알림, 해발이 없으면 옵션 없이 만들고 알림. 길찾기 · 해발은 가짜 응답 */
+async function checkHighFirst(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 높은 곳 먼저: ${label}`, detail);
+  const open = async (options) => {
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await makeDays(page, { count: 8, split: false, spread: hillSpot, heightAt: hillHeight, ...options });
+    await page.getByTestId("edit-settings").click();
+    return { context, page, id: (name) => page.getByTestId(name) };
+  };
+  const pick = (page, mode) => page.locator('label:has(input[name="travel-mode"])', { hasText: mode }).click();
+  const up = async (id) => Number((await id("climb-total").innerText()).match(/↑(\d+)m/)?.[1]);
+
+  const first = await open();
+  try {
+    const { page, id } = first;
+    check((await id("high-first").count()) === 0, "자차에는 옵션이 없음");
+    await pick(page, "대중교통");
+    check((await id("high-first").count()) === 1 && !(await id("high-first").isChecked()), "대중교통에 있고 처음에는 꺼져 있음");
+    await pick(page, "도보");
+    await page.locator("label", { hasText: "마지막 필지에서 끝내기" }).click();
+    await id("route-submit").click();
+    await id("climb-total").waitFor();
+    const without = await up(id);
+    check((await id("high-first-note").count()) === 0 && (await id("order-compare").count()) === 0, "끄고 만들면 알림 · 순서 비교가 없음");
+    await id("edit-settings").click();
+    await id("high-first").check();
+    await page.screenshot({ path: join(folder, `high-first-form-${view.id}.png`) });
+    await id("route-submit").click();
+    await id("high-first-note").waitFor();
+    await id("climb-total").waitFor();
+    const note = await id("high-first-note").innerText();
+    check(note.includes("높은 곳 먼저로 정한 순서예요") && /(약 .+ 더|이동 시간이 같아요)/.test(note) && (await up(id)) < without, "켜면 알림이 뜨고 걸어 오르는 높이가 줆", `${note} · ↑${without}m → ↑${await up(id)}m`);
+    const table = (await id("order-compare").innerText()).replace(/\s+/g, " ");
+    const [highUp, plainUp] = [...table.matchAll(/↑(\d+)m/g)].map((m) => Number(m[1]));
+    check((await id("plain-line").count()) === 1 && highUp < plainUp && highUp === (await up(id)), "높낮이 카드에 점선과 표로 두 순서를 비교 (표의 ↑는 머리글과 같음)", table.slice(0, 90));
+    await id("elevation-card").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `high-first-result-${view.id}.png`) });
+    await id("edit-settings").click();
+    await pick(page, "자차");
+    check((await id("high-first").count()) === 0, "자차로 바꾸면 옵션이 사라짐");
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    check((await id("high-first-note").count()) === 0 && (await id("high-first-skipped").count()) === 0, "자차 결과에는 알림이 없음");
+  } finally {
+    await first.context.close();
+  }
+
+  const second = await open({ noHeights: true });
+  try {
+    const { page, id } = second;
+    await pick(page, "도보");
+    await id("high-first").check();
+    await id("route-submit").click();
+    await id("high-first-skipped").waitFor();
+    check((await id("route-total").count()) === 1 && (await id("high-first-note").count()) === 0, "해발을 못 받으면 옵션 없이 만들고 그렇게 알림");
+  } finally {
+    await second.context.close();
   }
 }
 
@@ -1832,6 +1899,7 @@ await run.main(async () => {
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
       await checkTerrain(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지형`, e instanceof Error ? e.message : String(e)));
+      await checkHighFirst(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 높은 곳 먼저`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));

@@ -113,7 +113,7 @@ describe("cardSummary — 카드에 보일 값", () => {
 });
 
 describe("barPercents — 가장 긴 것을 100%로", () => {
-  it("계산한 수단끼리 견주고, 계산하지 않은 수단(null)은 0이다", () => {
+  it("계산한 수단끼리 비교하고, 계산하지 않은 수단(null)은 0이다", () => {
     expect(barPercents([305, 590, null])).toEqual([51.7, 100, 0]);
     expect(barPercents([305, null])).toEqual([100, 0]);
   });

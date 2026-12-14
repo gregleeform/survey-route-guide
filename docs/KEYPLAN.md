@@ -20,7 +20,7 @@
 - 결과 지도를 덜어 내 경로가 먼저 보이게 하고, 현장에서 보기 쉽게 한다 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (09)
 - 현장에 가져가는 A4 한 장에 결과 지도와 순서표를 함께 인쇄한다 — 가로 · 세로를 그때그때 고른다 (10)
 - 자차 동선을 휴대폰의 내비 앱(카카오내비 · 네이버 지도)으로 한 곳씩 보낸다 — 회사차의 카플레이 · 안드로이드 오토에서 쓴다. PC에서 만든 동선은 QR · 링크로 휴대폰에 옮긴다 (11)
-- 결과 화면에서 이동 수단을 견준다 (08)
+- 결과 화면에서 이동 수단을 비교한다 (08)
 - 이동 수단을 다시 자차 · 대중교통 · 도보 셋으로 하고, 걷는 구간의 높낮이를 보이며(지도 번호 옆 높이 · 오르막 합계 · 순서 축 고도 그래프 · 휴대폰 배지 · A4 고도 띠), 걸어서 오르는 일을 줄이는 '높은 곳 먼저' 순서를 고르게 한다 (17 · 18 · 19)
 - 동료가 혼자 읽고 쓸 수 있게 사용법 화면(`/guide`, 접속 코드 없이)과 사용자용 README를 pilji · plotscape와 같은 틀로 만든다. 실사용 점검표 · 버전 표시를 함께 둔다 (13)
 
@@ -68,7 +68,7 @@
 | [16](plans/done/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 완료 (PR #48, 배포 확인 · 카톡 실제 확인은 사용자가 나중에) | `lib/core/ogMeta.ts`(새) `public/og.png`(새) `docs/images/og.svg`(새) `app/layout.tsx` `lib/core/publicPaths.ts` |
 | [17](plans/done/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 완료 (2026-12-14) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
 | [18](plans/done/18-terrain-view.md) | 지형 보기 — 필지 해발(AWS Terrain Tiles), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 완료 (PR #53, 배포 확인) | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
-| [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 견주기 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
+| [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 비교 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 

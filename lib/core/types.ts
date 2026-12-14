@@ -35,6 +35,8 @@ export type RouteSettings = {
   endMode: "return" | "lastParcel";
   mode: TravelMode;
   inspectMinutes: number; // 기본 10
+  /** 높은 곳 먼저: 걸어서 오르막을 줄이는 순서 (DESIGN 3.3). 도보 · 대중교통의 순서에만 쓴다 */
+  highFirst?: boolean;
 };
 
 /** 대중교통에서 한 번 타는 구간 (지하철 한 호선이나 버스 한 번) */

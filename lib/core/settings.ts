@@ -23,6 +23,7 @@ export type SettingsDraft = {
   endMode: RouteSettings["endMode"];
   mode: TravelMode;
   inspectMinutes: string;
+  highFirst?: boolean;
 };
 
 export type SettingsErrors = Partial<Record<"origin" | "date" | "departTime" | "inspectMinutes", string>>;
@@ -88,6 +89,8 @@ export function validateSettings(draft: SettingsDraft, today: string): SettingsR
       endMode: draft.endMode,
       mode: draft.mode,
       inspectMinutes: minutes,
+      // 자차에는 쓰지 않지만, 이동 수단 비교에서 도보 · 대중교통을 계산할 때를 위해 값은 남긴다
+      ...(draft.highFirst ? { highFirst: true } : {}),
     },
   };
 }

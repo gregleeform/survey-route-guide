@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { heightScale, orderLabels } from "@/lib/core/elevationChart";
+import type { OrderCompare, OrderTotals } from "@/lib/core/orderCompare";
 import type { GraphPoint } from "@/lib/core/terrain";
 
 const WIDTH = 320;
@@ -7,6 +8,13 @@ const HEIGHT = 150;
 const [LEFT, RIGHT, TOP, BOTTOM] = [38, 8, 14, 20];
 const PLOT_W = WIDTH - LEFT - RIGHT;
 const PLOT_H = HEIGHT - TOP - BOTTOM;
+/** 비교하는 순서(오르막을 따지지 않은 순서)의 선 색 */
+const PLAIN = "#6b7280";
+
+/** 비교 표의 선 모양 표시 */
+const Stroke = ({ color, dashed }: { color: string; dashed?: boolean }) => (
+  <span aria-hidden className={`mr-1.5 inline-block w-5 border-t-[3px] align-middle ${dashed ? "border-dashed" : ""}`} style={{ borderColor: color }} />
+);
 
 // Design Ref: §3.3 지형 보기 (플랜 18-3) — ③ 패널의 고도 그래프. 가로축은 방문 순서, 세로축은 해발.
 // 번호를 누르면 지도의 같은 번호와 함께 진해진다. 필지 높이만 곧게 이었고 길 중간의 높이는 모른다.
@@ -18,6 +26,7 @@ export default function ElevationCard({
   addressOf,
   focusId,
   onFocus,
+  compare,
 }: {
   /** "높낮이" 또는 "높낮이 · 1일차" */
   title: string;
@@ -29,10 +38,13 @@ export default function ElevationCard({
   /** 지도와 함께 진해진 지점 (필지 id 또는 "origin") */
   focusId: string | null;
   onFocus: (id: string | null) => void;
+  /** '높은 곳 먼저' 결과: 오르막을 따지지 않은 순서와 비교한다 (없으면 null) */
+  compare: OrderCompare | null;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const known = points.flatMap((p) => (p.height === null ? [] : [p.height]));
-  const { min, max, ticks } = heightScale(known);
+  const plainHeights = compare?.plainHeights ?? null;
+  const { min, max, ticks } = heightScale([...known, ...(plainHeights ?? [])]);
   const spacing = PLOT_W / Math.max(1, points.length - 1);
   const x = (order: number) => LEFT + order * spacing;
   const y = (height: number) => TOP + PLOT_H - ((height - min) / (max - min)) * PLOT_H;
@@ -48,6 +60,14 @@ export default function ElevationCard({
   const name = (p: GraphPoint) => (p.id === "origin" ? "출발지" : `${p.order}번 ${addressOf(p.id)}`);
   const value = (p: GraphPoint) => `${p.height === null ? "해발 모름" : `해발 ${p.height}m`}${p.rise === undefined ? "" : ` · 걸어서 ▲${p.rise}m`}`;
   const toggle = (p: GraphPoint) => onFocus(p.id === focusId ? null : p.id);
+
+  const row = (label: React.ReactNode, { up, minutes }: OrderTotals, strong: boolean) => (
+    <tr className={strong ? "font-bold" : ""}>
+      <th scope="row" className="text-left font-[inherit]">{label}</th>
+      <td className="text-right">↑{up}m</td>
+      <td className="text-right">약 {minutes}분</td>
+    </tr>
+  );
 
   return (
     <section className="card" data-testid="elevation-card">
@@ -74,6 +94,9 @@ export default function ElevationCard({
         {segments.map(({ from, to, a, b }) => (
           <line key={from.order} data-climb={to.walkedUp ? "" : undefined} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={color} strokeWidth={to.walkedUp ? 4.5 : 1.5} strokeLinecap="round" />
         ))}
+        {plainHeights && (
+          <polyline data-testid="plain-line" points={plainHeights.map((h, i) => `${x(i)},${y(h)}`).join(" ")} fill="none" stroke={PLAIN} strokeWidth="1.8" strokeDasharray="5 4" />
+        )}
         {focused && <line x1={x(focused.order)} x2={x(focused.order)} y1={TOP} y2={TOP + PLOT_H} stroke="#111827" strokeWidth="1" strokeDasharray="3 2" />}
         {points.map((p) => {
           if (p.height === null) return null;
@@ -125,6 +148,27 @@ export default function ElevationCard({
           />
         ))}
       </svg>
+      {compare && plainHeights && (
+        <div data-testid="order-compare" className="mb-2">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="text-xs text-muted">
+                <th scope="col" className="text-left font-normal">순서</th>
+                <th scope="col" className="text-right font-normal">걸어서 오름</th>
+                <th scope="col" className="text-right font-normal">이동</th>
+              </tr>
+            </thead>
+            <tbody>
+              {row(<><Stroke color={color} />높은 곳 먼저</>, compare.high, true)}
+              {row(<><Stroke color={PLAIN} dashed />오르막 안 따짐</>, compare.plain, false)}
+            </tbody>
+          </table>
+          <p className="mt-1 text-xs text-muted">둘 다 직선거리 어림이에요. 가로는 방문 순서라, 같은 번호라도 필지는 다를 수 있어요.</p>
+        </div>
+      )}
+      {compare && !plainHeights && (
+        <p data-testid="order-same" className="mb-2 text-xs text-muted">오르막을 따지지 않아도 같은 순서예요.</p>
+      )}
       <p data-testid="graph-read" aria-live="polite" className="min-h-[2lh] text-[13px] break-keep">
         {read ? (
           <>
