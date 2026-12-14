@@ -377,7 +377,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
   return legs;
 }
 
-/** 이동 수단 비교 탭 (플랜 08 · 17): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통 · 도보와 견준다 */
+/** 이동 수단 비교 탭 (플랜 08 · 17): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통 · 도보와 비교한다 */
 async function checkCompare(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] 비교 탭: ${label}`, detail);
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
@@ -485,7 +485,7 @@ async function checkCompare(browser, view, folder) {
     await id("tab-compare").click();
     check((await status("transit")) === "none" && (await status("car")) === "current", "설정을 바꾸면 계산해 둔 카드는 버려짐", `${await status("transit")} · ${await status("car")}`);
 
-    // 확인 중인 구간이 있으면 끝난 뒤에 견준다
+    // 확인 중인 구간이 있으면 끝난 뒤에 비교한다
     legs.delay = 3000;
     await id("tab-table").click();
     await id("route-row").nth(2).getByRole("button", { name: /한 칸 아래로/ }).click();

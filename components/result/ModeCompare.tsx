@@ -54,7 +54,7 @@ export default function ModeCompare({
   onUse,
 }: {
   cards: CompareCard[];
-  /** 지금 결과에 확인 중인 구간이 있으면 끝난 뒤에 견준다 */
+  /** 지금 결과에 확인 중인 구간이 있으면 끝난 뒤에 비교한다 */
   checking: boolean;
   /** [이 수단으로 보기] 뒤의 안내 */
   note: string;
@@ -68,7 +68,7 @@ export default function ModeCompare({
   return (
     <div data-testid="compare" className="space-y-3">
       <p className="text-[13px] text-zinc-700">
-        위 조건 그대로 다른 수단으로도 계산해 견줘요. 길찾기 하루 한도를 아끼려고 <strong>[계산해 보기]를 누를 때만</strong> 계산해요.
+        위 조건 그대로 다른 수단으로도 계산해 비교해요. 길찾기 하루 한도를 아끼려고 <strong>[계산해 보기]를 누를 때만</strong> 계산해요.
       </p>
 
       {note && (
@@ -124,7 +124,7 @@ export default function ModeCompare({
 
       <section aria-label="총 소요 시간 비교" className="card space-y-3">
         <h3 className="text-[15px] font-bold">
-          총 소요 시간 <span className="font-normal text-muted">(조사 시간 포함 · 계산한 수단끼리 견줘요)</span>
+          총 소요 시간 <span className="font-normal text-muted">(조사 시간 포함 · 계산한 수단끼리 비교해요)</span>
         </h3>
         <div className="grid grid-cols-[72px_1fr_96px] items-center gap-x-3 gap-y-3 text-[13px]">
           {cards.map((c, i) => (

@@ -891,7 +891,7 @@ export default function Workspace() {
               onSubmit={makeRoute}
               onChange={() => {
                 setSettingsChanged(true);
-                resetCompare(); // 설정을 바꾸면 견주려고 계산해 둔 결과는 맞지 않는다
+                resetCompare(); // 설정을 바꾸면 비교하려고 계산해 둔 결과는 맞지 않는다
               }}
               followMode={result?.settings.mode}
             />
