@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
 import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, orderLabel, originMarker, parcelPin, parkingElement, type MarkerArt } from "@/components/map/markers";
 import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
+import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
@@ -153,6 +154,8 @@ export default function KakaoMap({
   onPick,
   onSwap,
   renderMenu,
+  focusId = null,
+  onFocus,
   views,
   toggles,
   paper,
@@ -174,6 +177,10 @@ export default function KakaoMap({
   onSwap: (a: string, b: string) => void;
   /** 번호를 짧게 눌렀을 때 그 옆에 띄울 작은 창 */
   renderMenu: (id: string, close: () => void) => ReactNode;
+  /** 고도 그래프와 함께 진하게 그릴 번호 (필지 id) */
+  focusId?: string | null;
+  /** 번호를 누르면 그 필지 id, 작은 창을 닫거나 지도의 빈 곳을 누르면 null */
+  onFocus?: (id: string | null) => void;
   /** 지도 보기(흐리게 등)의 켜고 끈 상태 */
   views: MapViews;
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
@@ -227,11 +234,13 @@ export default function KakaoMap({
   // 최신 값을 이벤트 처리 함수에서 쓰기 위한 보관함
   const onPickRef = useRef(onPick);
   const onToggleRef = useRef(onToggle);
+  const onFocusRef = useRef(onFocus);
   useEffect(() => {
+    onFocusRef.current = onFocus;
     onPickRef.current = onPick;
     onToggleRef.current = onToggle;
     routeRef.current = route;
-  }, [onPick, onToggle, route]);
+  }, [onPick, onToggle, onFocus, route]);
 
   // 번호 라벨 끌어 교환하기 (결과가 있고 위치를 찍는 중이 아닐 때)
   useLabelDrag({
@@ -248,7 +257,10 @@ export default function KakaoMap({
       hiddenRef.current = next;
     },
     onSwap,
-    onTap: (label) => setMenu(label ? { id: label.id, shape: labelShape, view, at: label.center } : null),
+    onTap: (label) => {
+      if (label) onFocus?.(label.id);
+      setMenu(label ? { id: label.id, shape: labelShape, view, at: label.center } : null);
+    },
   });
 
   // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
@@ -268,6 +280,11 @@ export default function KakaoMap({
         setView({ mpp: metersPerPixel(map.getLevel()), bounds: { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() } });
       };
       kakao.maps.event.addListener(map, "idle", remember);
+      // 빈 곳을 누르면 진하게 그린 번호를 푼다. 마커를 눌러도 지도 클릭이 오므로 번호 위인지 가려 본다 (끌어서 옮길 때는 오지 않는다)
+      kakao.maps.event.addListener(map, "click", (e: { latLng: KakaoPoint }) => {
+        const at = map.getProjection().containerPointFromCoords(e.latLng);
+        if (!labelUnder(at, placedRef.current, true)) onFocusRef.current?.(null);
+      });
       fitTo(map, DEFAULT_AREA);
       remember();
       setMapReady(true);
@@ -522,12 +539,12 @@ export default function KakaoMap({
       marker.setPosition(latLng(spot?.at ?? coords.get(id)!));
       marker.setImage(
         label
-          ? markerImage(`${label.text}:${label.color}:${label.elevation}@${size}`, () => orderLabel(label.text, label.color, size, label.elevation))
+          ? markerImage(`${label.text}:${label.color}:${label.elevation}:${id === focusId}@${size}`, () => orderLabel(label.text, label.color, size, label.elevation, id === focusId))
           : selected.has(id)
             ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
             : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
       );
-      marker.setZIndex(label ? (label.faded ? 6 : 10) : 0);
+      marker.setZIndex(label ? (id === focusId ? 30 : label.faded ? 6 : 10) : 0);
       marker.setOpacity(label?.faded ? FADED_LABEL : 1);
       marker.setMap(hidden.has(id) || hiddenRef.current.has(id) ? null : map);
       if (!label || !spot) return;
@@ -542,7 +559,7 @@ export default function KakaoMap({
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale, focusId]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
@@ -612,7 +629,10 @@ export default function KakaoMap({
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           {menu && menuShown && (
             <div className="no-print absolute z-30 flex overflow-y-auto" ref={(el) => placeMenu(el, ref.current, menu.at)}>
-              {renderMenu(menu.id, () => setMenu(null))}
+              {renderMenu(menu.id, () => {
+                setMenu(null);
+                onFocus?.(null);
+              })}
             </div>
           )}
           {route && (

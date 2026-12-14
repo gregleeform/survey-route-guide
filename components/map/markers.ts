@@ -27,21 +27,31 @@ export function parcelPin(color: string, checked: boolean, scale: number): Marke
   return art(32, 40, 16, 40, scale, drop(color) + mark);
 }
 
-/** 방문 순번 라벨: 둥근 말풍선의 글 부분. 실제 위치까지 잇는 선과 점은 따로 그린다(라벨이 겹치면 라벨만 옮기기 때문). 해발을 알면 아래에 작은 칸을 붙인다. 크기는 labelSize와 같다 */
-export function orderLabel(text: string, color: string, scale: number, elevation?: number): MarkerArt {
+/** 진하게 그릴 때 라벨 둘레에 두르는 테의 여백 (px, 비율 1) */
+const FOCUS_PAD = 5;
+
+/** 방문 순번 라벨: 둥근 말풍선의 글 부분. 실제 위치까지 잇는 선과 점은 따로 그린다(라벨이 겹치면 라벨만 옮기기 때문). 해발을 알면 아래에 작은 칸을 붙인다. 크기는 labelSize와 같다.
+ * focus(고도 그래프와 함께 고른 번호)면 검은 테를 두르고 해발 칸을 검게 칠한다. 테 만큼 그림만 커지고 가운데는 그대로다 */
+export function orderLabel(text: string, color: string, scale: number, elevation?: number, focus = false): MarkerArt {
   const { width, height } = labelSize(text, 1, elevation);
   const pill = labelSize(text, 1);
   const size = text.includes("-") || text.length > 1 ? 13 : 14;
-  let body =
+  const pad = focus ? FOCUS_PAD : 0;
+  let body = "";
+  if (focus) {
+    body += `<rect x='${(width - pill.width) / 2 - 2.5}' y='-2.5' width='${pill.width + 5}' height='${pill.height + 5}' rx='${(pill.height + 5) / 2}' fill='white' stroke='#111827' stroke-width='3.5'/>`;
+  }
+  body +=
     `<rect x='${(width - pill.width) / 2 + 1}' y='1' width='${pill.width - 2}' height='${pill.height - 2}' rx='${(pill.height - 2) / 2}' fill='${color}' stroke='white' stroke-width='1.5'/>` +
     `<text x='${width / 2}' y='${pill.height / 2 + size * 0.36}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${text}</text>`;
   if (elevation !== undefined) {
     const tag = elevationTagWidth(elevation);
     body +=
-      `<rect x='${(width - tag) / 2 + 0.5}' y='${pill.height}' width='${tag - 1}' height='${ELEVATION_TAG_HEIGHT - 1}' rx='4' fill='white' stroke='${color}' stroke-width='1'/>` +
-      `<text x='${width / 2}' y='${pill.height + 10.5}' font-size='10.5' font-weight='700' text-anchor='middle' fill='#111827' font-family='Arial, sans-serif'>${elevation}m</text>`;
+      `<rect x='${(width - tag) / 2 + 0.5}' y='${pill.height}' width='${tag - 1}' height='${ELEVATION_TAG_HEIGHT - 1}' rx='4' fill='${focus ? "#111827" : "white"}' stroke='${focus ? "#111827" : color}' stroke-width='1'/>` +
+      `<text x='${width / 2}' y='${pill.height + 10.5}' font-size='10.5' font-weight='700' text-anchor='middle' fill='${focus ? "white" : "#111827"}' font-family='Arial, sans-serif'>${elevation}m</text>`;
   }
-  return art(width, height, width / 2, height / 2, scale, body);
+  if (!pad) return art(width, height, width / 2, height / 2, scale, body);
+  return art(width + pad * 2, height + pad * 2, width / 2 + pad, height / 2 + pad, scale, `<g transform='translate(${pad} ${pad})'>${body}</g>`);
 }
 
 /** 라벨이 가리키는 실제 위치의 점 */

@@ -84,6 +84,8 @@ export default function Workspace() {
   const [showArrows, setShowArrows] = useState(true);
   /** 지도 보기(흐리게 등): 화면에서만 켜고 끈다 */
   const [views, setViews] = useState<MapViews>(DEFAULT_VIEWS);
+  /** 지도와 고도 그래프에서 함께 진해진 지점 (필지 id 또는 "origin", 없으면 null) */
+  const [focusId, setFocusId] = useState<string | null>(null);
   /** 구간 하나씩 보기: 보고 있는 날의 구간 번호 (꺼져 있으면 null) */
   const [stepAt, setStepAt] = useState<number | null>(null);
   /** 인쇄 미리보기를 열었는지 */
@@ -203,6 +205,7 @@ export default function Workspace() {
     setSettingsChanged(false);
     setResult(null);
     setStepAt(null);
+    setFocusId(null);
   }
 
   const pickingParcel = parcels.find((p) => p.id === pickingId) ?? null;
@@ -321,6 +324,7 @@ export default function Workspace() {
     setSettingsChanged(false);
     setResult(null);
     setStepAt(null);
+    setFocusId(null);
     goToStep(3);
     setWantedTab("map");
     window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
@@ -524,6 +528,7 @@ export default function Workspace() {
   function handleSelectDay(index: number) {
     // 고른 날은 지도에서도 보이게 한다. 구간 보기는 날을 바꾸면 끝낸다
     setStepAt(null);
+    setFocusId(null); // 그래프가 고른 날을 보게
     setResult((current) => (current && current.days && index >= 0 && index < current.days.length ? { ...current, dayIndex: index, hiddenDays: current.hiddenDays.filter((d) => d !== index) } : current));
   }
 
@@ -911,6 +916,9 @@ export default function Workspace() {
                   zonesShown={views.zones && !!drawing?.zones.length}
                   parkingShown={views.parking && !!drawing?.parking.length}
                   heightsShown={Object.values(drawing?.labels ?? {}).some((l) => l.elevation !== undefined)}
+                  heights={heights}
+                  focusId={focusId}
+                  onFocus={setFocusId}
                   showArrows={showArrows}
                   onShowArrows={setShowArrows}
                   onSplit={handleSplit}
@@ -981,6 +989,8 @@ export default function Workspace() {
                 onPick={handleMapPick}
                 onSwap={handleSwap}
                 renderMenu={renderLabelMenu}
+                focusId={focusId}
+                onFocus={setFocusId}
                 views={views}
                 toggles={
                   result && (

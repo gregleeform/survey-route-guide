@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { planRoute, reorderPlan, repricePlan } from "@/lib/core/route";
-import { CLIMB_MIN_M, climbTotals, graphPoints, heightKey, heightPoints, legClimbs } from "@/lib/core/terrain";
+import { CLIMB_MIN_M, climbText, climbTotals, graphPoints, heightKey, heightPoints, legClimbs } from "@/lib/core/terrain";
 import type { Coord, Parcel, RouteSettings } from "@/lib/core/types";
 
 const origin = { lat: 35.1, lng: 129.0 };
@@ -92,15 +92,46 @@ describe("graphPoints — 가로축은 방문 순서", () => {
     const plan = planAbc(s);
     expect(graphPoints(s, plan, parcels, heights([[origin, 10], [at(1), 50], [at(3), 20]]))).toEqual([
       { id: "origin", order: 0, height: 10 },
-      { id: "a", order: 1, height: 50 },
+      { id: "a", order: 1, height: 50, rise: 40, walkedUp: true },
       { id: "b", order: 2, height: null },
       { id: "c", order: 3, height: 20 },
       { id: "origin", order: 4, height: 10 },
     ]);
   });
 
+  it("자차는 도착한 필지에 오른 높이만 적고, 선(차로 온 길)은 오르막으로 긋지 않는다", () => {
+    const s = settings("car");
+    const base = planAbc(s);
+    const plan = { ...base, legs: base.legs.map((l) => (l.to === "c" ? { ...l, roadEndWalk: true, roadEndCoord: parking } : l)) };
+    const points = graphPoints(s, plan, parcels, new Map([...H, [heightKey(parking), 5]]));
+    expect(points[3]).toEqual({ id: "c", order: 3, height: 20, rise: 15 });
+    expect(points.filter((p) => p.rise !== undefined)).toHaveLength(1);
+  });
+
   it("마지막 필지에서 끝나면 돌아오는 점이 없다", () => {
     const s = settings("walk", "lastParcel");
     expect(graphPoints(s, planAbc(s), parcels, H).map((p) => p.id)).toEqual(["origin", "a", "b", "c"]);
+  });
+});
+
+describe("climbText — 걸어서 오르내린 합계의 글", () => {
+  const totals = { walked: 3, up: 170, down: 158, noParking: 0, missing: 0 };
+
+  it("오르막 · 내리막 합계를 적는다", () => {
+    expect(climbText(totals)).toBe("걸어서 ↑170m ↓158m");
+  });
+
+  it("걷는 구간이 없으면 빈 글", () => {
+    expect(climbText({ walked: 0, up: 0, down: 0, noParking: 0, missing: 0 })).toBe("");
+  });
+
+  it("P를 모르는 곳은 따로 적고, 잰 곳이 없으면 0m라고 하지 않는다", () => {
+    expect(climbText({ walked: 3, up: 12, down: 0, noParking: 2, missing: 0 })).toBe("걸어서 ↑12m ↓0m · 오르막 모름 2곳");
+    expect(climbText({ walked: 1, up: 0, down: 0, noParking: 1, missing: 0 })).toBe("오르막 모름 1곳");
+  });
+
+  it("해발을 못 받아 빠진 구간이 있으면 알리고, 하나도 못 받았으면 적지 않는다", () => {
+    expect(climbText({ ...totals, missing: 1 })).toBe("걸어서 ↑170m ↓158m (일부 빠짐)");
+    expect(climbText({ walked: 2, up: 0, down: 0, noParking: 0, missing: 2 })).toBe("");
   });
 });

@@ -538,6 +538,8 @@ async function checkTerrain(browser, view, folder) {
     const heights = await tags();
     check(heights.length === 8, "번호 여덟 곳 아래에 해발이 보임", heights.join(" "));
     check((await id("legend-heights").innerText()).includes("SRTM"), "범례에 해발 · 오르막 설명과 높이 자료의 출처");
+    const car = await id("elevation-card").innerText();
+    check((await id("climb-total").innerText()) === "걸어서 ↑12m ↓0m" && car.includes("▲") && car.includes("SRTM") && (await id("elevation-card").locator("line[data-climb]").count()) === 0, "자차의 그래프: 걸어 오른 합계와 ▲, 차로 온 선은 굵게 긋지 않음", await id("climb-total").innerText());
     await page.screenshot({ path: join(folder, `terrain-car-${view.id}.png`) });
 
     await id("tab-compare").click();
@@ -554,6 +556,36 @@ async function checkTerrain(browser, view, folder) {
     check(walkChips >= 1 && climbArrows > 0 && flatArrows > 0, "도보는 걸어 오르는 구간마다 칩, 그 선의 화살표만 겹 꺾쇠", `칩 ${walkChips} · 겹 ${climbArrows} · 홑 ${flatArrows}`);
     await page.screenshot({ path: join(folder, `terrain-walk-${view.id}.png`) });
 
+    // 고도 그래프: ③ 패널에 합계와 함께, 번호를 누르면 지도와 양쪽이 같이 진해진다
+    const total = await id("climb-total").innerText();
+    check(/^걸어서 ↑\d+m ↓\d+m$/.test(total) && (await id("elevation-card").locator("line[data-climb]").count()) === walkChips, "도보 합계와 그래프의 굵은 선(오르막 구간 수만큼)", `${total} · 굵은 선 ${await id("elevation-card").locator("line[data-climb]").count()} · 칩 ${walkChips}`);
+    const focused = () => id("map-box").evaluate((el) => [...el.querySelectorAll("img")].flatMap((i) => {
+      const svg = i.src.startsWith("data:image/svg+xml") ? decodeURIComponent(i.src) : "";
+      return svg.includes("stroke-width='3.5'") ? [/>([\d-]+)<\/text>/.exec(svg)?.[1]] : [];
+    }));
+    await id("graph-point-3").click();
+    check((await focused()).join() === "3" && (await id("graph-read").innerText()).startsWith("3번"), "그래프의 3번을 누르면 지도의 3번이 진해짐", `${(await focused()).join()} · ${await id("graph-read").innerText()}`);
+    await id("elevation-card").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `graph-${view.id}.png`) });
+    await id("graph-point-3").click();
+    check((await focused()).length === 0, "다시 누르면 풀림");
+    const five = await id("map-box").evaluate((el) => {
+      const img = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes(">5</text>"));
+      img.scrollIntoView({ block: "center" });
+      const r = img.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + 10 };
+    });
+    await page.mouse.click(five.x, five.y);
+    await id("label-menu").waitFor();
+    check((await focused()).join() === "5" && (await id("graph-read").innerText()).startsWith("5번") && (await id("graph-point-5").getAttribute("aria-pressed")) === "true", "지도의 5번을 누르면 그래프가 따라옴", `${(await focused()).join()} · ${await id("graph-read").innerText()}`);
+    await id("menu-close").click();
+    check((await focused()).length === 0, "작은 창을 닫으면 풀림");
+    await id("graph-point-2").click();
+    const blank = await id("map-box").boundingBox();
+    await page.mouse.click(blank.x + 30, blank.y + blank.height - 60);
+    await page.waitForTimeout(500);
+    check((await focused()).length === 0, "지도의 빈 곳을 누르면 풀림", (await focused()).join());
+
   } finally {
     await context.close();
   }
@@ -566,7 +598,7 @@ async function checkTerrain(browser, view, folder) {
     await makeDays(bare, { roadEndAt: 3, count: 8, split: false, noHeights: true });
     await bare.getByTestId("parking").first().waitFor();
     await bare.waitForTimeout(800);
-    const shown = (await bare.getByTestId("climb-chip").count()) + (await bare.getByTestId("legend-heights").count());
+    const shown = (await bare.getByTestId("climb-chip").count()) + (await bare.getByTestId("legend-heights").count()) + (await bare.getByTestId("elevation-card").count());
     check(shown === 0 && (await bare.getByTestId("route-total").count()) === 1, "해발을 못 받으면 높이 표시만 빠지고 동선은 그대로");
   } finally {
     await plain.close();

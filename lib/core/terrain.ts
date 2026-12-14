@@ -78,12 +78,38 @@ export function heightPoints(settings: RouteSettings, plans: readonly RoutePlan[
   return [...points.values()];
 }
 
-/** 고도 그래프의 점: 가로축은 방문 순서(0 = 출발지) */
-export function graphPoints(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[], heights: Heights): { id: string; order: number; height: number | null }[] {
+/** 걸어서 오르내린 합계의 글. 걷는 구간이 없으면 빈 글. 잰 곳이 없으면 0m라고 적지 않는다 */
+export function climbText({ walked, up, down, noParking, missing }: ClimbTotals): string {
+  const measured = walked - noParking - missing;
+  const parts = [measured > 0 ? `걸어서 ↑${up}m ↓${down}m${missing > 0 ? " (일부 빠짐)" : ""}` : "", noParking > 0 ? `오르막 모름 ${noParking}곳` : ""];
+  return parts.filter(Boolean).join(" · ");
+}
+
+export type GraphPoint = {
+  id: string;
+  /** 방문 순서 (0 = 출발지) */
+  order: number;
+  height: number | null;
+  /** 이 점에 오려고 걸어서 오른 높이(CLIMB_MIN_M 이상일 때만) */
+  rise?: number;
+  /** 앞 점에서 이 점까지의 선 전체가 걸어 오르는 길 (자차는 P → 필지만 걸어서 선에는 표시하지 않는다) */
+  walkedUp?: true;
+};
+
+/** 고도 그래프의 점: 가로축은 방문 순서 */
+export function graphPoints(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[], heights: Heights): GraphPoint[] {
   const at = coords(settings, parcels);
+  const climbs = legClimbs(settings, plan, parcels, heights);
   const ids = ["origin", ...plan.orderIds, ...(plan.returnMinutes !== undefined ? ["origin"] : [])];
   return ids.map((id, order) => {
     const c = at(id);
-    return { id, order, height: c ? (heights.get(heightKey(c)) ?? null) : null };
+    const climb = order > 0 ? climbs[order - 1] : undefined;
+    const rise = climb?.walked && climb.rise !== null && climb.rise >= CLIMB_MIN_M ? climb.rise : undefined;
+    return {
+      id,
+      order,
+      height: c ? (heights.get(heightKey(c)) ?? null) : null,
+      ...(rise !== undefined ? { rise, ...(settings.mode === "car" ? {} : { walkedUp: true as const }) } : {}),
+    };
   });
 }
