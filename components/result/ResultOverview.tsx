@@ -1,7 +1,9 @@
 import MapLegend from "@/components/map/MapLegend";
+import ElevationCard from "@/components/result/ElevationCard";
 import { pendingLegCount } from "@/lib/core/legMemory";
 import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
+import { climbText, climbTotals, graphPoints, legClimbs, type Heights } from "@/lib/core/terrain";
 import { DAY_COLORS, MODE_COLORS, type LegendItem } from "@/lib/core/mapDrawing";
 import { planChecks, planEndMinutes, planKm, summarizePlans } from "@/lib/core/summary";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
@@ -26,6 +28,10 @@ export default function ResultOverview({
   legend,
   zonesShown,
   parkingShown,
+  heightsShown,
+  heights,
+  focusId,
+  onFocus,
   showArrows,
   onShowArrows,
   onSplit,
@@ -53,6 +59,13 @@ export default function ResultOverview({
   /** 지도에 날짜 구역 · 차 세우는 곳을 그렸는지 */
   zonesShown: boolean;
   parkingShown: boolean;
+  /** 지도 번호 아래에 해발이 보이는지 */
+  heightsShown: boolean;
+  /** 받아 둔 해발 (좌표 → m) */
+  heights: Heights;
+  /** 지도와 그래프에서 함께 진해진 지점 */
+  focusId: string | null;
+  onFocus: (id: string | null) => void;
   showArrows: boolean;
   onShowArrows: (shown: boolean) => void;
   onSplit: () => void;
@@ -67,6 +80,12 @@ export default function ResultOverview({
   const estimatedByDay = plans.map((_, day) => checks.flatMap((c) => (c.kind === "estimated" && c.day === day ? [c.order === null ? "돌아오는 길" : `${c.order}번`] : [])));
   const roadEnds = checks.flatMap((c) => (c.kind === "roadEnd" ? [c] : []));
   const checkCount = checks.length;
+  const climbOf = (p: RoutePlan) => climbText(climbTotals(legClimbs(settings, p, parcels, heights)));
+  // 그래프는 고른 일차. 지도에서 다른 날의 번호를 누르면 그날을 따라간다
+  const focusDay = focusId === null ? -1 : plans.findIndex((p) => p.orderIds.includes(focusId));
+  const graphDay = focusDay >= 0 ? focusDay : days ? dayIndex : 0;
+  const points = graphPoints(settings, plans[graphDay], parcels, heights);
+  const graphShown = points.filter((p) => p.id !== "origin" && p.height !== null).length > 0;
 
   return (
     <div className="space-y-3">
@@ -149,6 +168,7 @@ export default function ResultOverview({
                       <span className="text-xs text-muted">
                         {formatClock(d.departMinutes)} → {formatClock(planEndMinutes(d, settings.inspectMinutes))} · {formatDuration(d.totalMinutes)} · {planKm(d).toFixed(1)}km
                       </span>
+                      {climbOf(d) && <span className="text-xs text-muted">{climbOf(d)}</span>}
                     </button>
                   </div>
                 ))}
@@ -174,9 +194,21 @@ export default function ResultOverview({
             )
           )}
 
+          {graphShown && (
+            <ElevationCard
+              title={days ? `높낮이 · ${graphDay + 1}일차` : "높낮이"}
+              climb={climbOf(plans[graphDay])}
+              points={points}
+              color={days ? DAY_COLORS[graphDay % DAY_COLORS.length] : MODE_COLORS[settings.mode]}
+              addressOf={(id) => byId.get(id)?.address ?? ""}
+              focusId={focusId}
+              onFocus={onFocus}
+            />
+          )}
+
           <section className="card">
             <h2 className="section-title">지도 표시</h2>
-            <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} zones={zonesShown} parking={parkingShown} />
+            <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} zones={zonesShown} parking={parkingShown} heights={heightsShown} />
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
               진행 방향 화살표

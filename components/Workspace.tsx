@@ -31,6 +31,8 @@ import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, LEG_FETCHERS, RouteLegsError } from "@/lib/client/routeLegs";
+import { requestHeights } from "@/lib/client/elevation";
+import { heightKey, heightPoints } from "@/lib/core/terrain";
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
@@ -82,6 +84,8 @@ export default function Workspace() {
   const [showArrows, setShowArrows] = useState(true);
   /** 지도 보기(흐리게 등): 화면에서만 켜고 끈다 */
   const [views, setViews] = useState<MapViews>(DEFAULT_VIEWS);
+  /** 지도와 고도 그래프에서 함께 진해진 지점 (필지 id 또는 "origin", 없으면 null) */
+  const [focusId, setFocusId] = useState<string | null>(null);
   /** 구간 하나씩 보기: 보고 있는 날의 구간 번호 (꺼져 있으면 null) */
   const [stepAt, setStepAt] = useState<number | null>(null);
   /** 인쇄 미리보기를 열었는지 */
@@ -201,6 +205,7 @@ export default function Workspace() {
     setSettingsChanged(false);
     setResult(null);
     setStepAt(null);
+    setFocusId(null);
   }
 
   const pickingParcel = parcels.find((p) => p.id === pickingId) ?? null;
@@ -211,6 +216,24 @@ export default function Workspace() {
   // 순서를 바꿔 구간 수가 줄면 마지막 구간을 본다
   const stepIndex = viewPlan && stepAt !== null && viewPlan.legs.length > 0 ? Math.min(stepAt, viewPlan.legs.length - 1) : null;
   const legStep = result && viewPlan && stepIndex !== null ? stepInfo(result.settings, viewPlan, result.parcels, stepIndex) : null;
+  // 지형 보기: 결과에 나오는 지점의 해발을 받아 둔다. 저장하지 않고 화면에만 들고 있다. 못 받은 지점은 지점이 달라질 때 다시 묻는다
+  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(new Map());
+  const askingHeights = useRef(new Set<string>());
+  const heightTargets = result ? heightPoints(result.settings, result.days ?? [result.plan], result.parcels) : [];
+  const heightTargetKey = heightTargets.map(heightKey).sort().join(";");
+  const askHeights = useEffectEvent(() => {
+    const missing = heightTargets.filter((p) => !heights.has(heightKey(p)) && !askingHeights.current.has(heightKey(p)));
+    if (missing.length === 0) return;
+    missing.forEach((p) => askingHeights.current.add(heightKey(p)));
+    requestHeights(missing).then((values) => {
+      missing.forEach((p) => askingHeights.current.delete(heightKey(p)));
+      const got = missing.flatMap((p, i) => (values[i] === null ? [] : [[heightKey(p), values[i]] as const]));
+      if (got.length > 0) setHeights((current) => new Map([...current, ...got]));
+    });
+  });
+  useEffect(() => {
+    if (heightTargetKey) askHeights();
+  }, [heightTargetKey]);
   const drawing = useMemo(
     // 지도에는 켠 날을 모두 그리고, 고른 날의 선을 맨 위에 둔다. 구간 보기에서는 보고 있는 날의 지금 구간을 보여 준다
     () =>
@@ -220,9 +243,10 @@ export default function Workspace() {
             topDay: result.dayIndex,
             hiddenDays: result.hiddenDays,
             step: stepIndex === null ? null : { day: result.days ? result.dayIndex : 0, index: stepIndex },
+            heights,
           })
         : null,
-    [result, stepIndex],
+    [result, stepIndex, heights],
   );
   const pickingOrigin = pickingId === ORIGIN_PICK;
 
@@ -300,6 +324,7 @@ export default function Workspace() {
     setSettingsChanged(false);
     setResult(null);
     setStepAt(null);
+    setFocusId(null);
     goToStep(3);
     setWantedTab("map");
     window.scrollTo(0, 0); // 휴대폰 폭에서는 위의 지도가 보이게
@@ -503,6 +528,7 @@ export default function Workspace() {
   function handleSelectDay(index: number) {
     // 고른 날은 지도에서도 보이게 한다. 구간 보기는 날을 바꾸면 끝낸다
     setStepAt(null);
+    setFocusId(null); // 그래프가 고른 날을 보게
     setResult((current) => (current && current.days && index >= 0 && index < current.days.length ? { ...current, dayIndex: index, hiddenDays: current.hiddenDays.filter((d) => d !== index) } : current));
   }
 
@@ -726,7 +752,7 @@ export default function Workspace() {
   const canNavSend = result?.settings.mode === "car" && parcelCount > 0;
   function openNavSend() {
     if (!result || !viewPlan || !viewSettings) return;
-    const day = navDayFromPlan(viewSettings, viewPlan, result.parcels, result.days ? { index: result.dayIndex, count: result.days.length } : null);
+    const day = navDayFromPlan(viewSettings, viewPlan, result.parcels, result.days ? { index: result.dayIndex, count: result.days.length } : null, heights);
     const link = navLinkUrl(window.location.origin, day);
     // 휴대폰에서 만든 동선이면 같은 목록을 새 탭으로 바로 연다 (결과 화면은 그대로 남는다)
     if (phonePlatform(navigator.userAgent, navigator.maxTouchPoints)) {
@@ -749,6 +775,7 @@ export default function Workspace() {
           day={result.days ? { index: result.dayIndex, count: result.days.length } : null}
           records={records}
           excludedCount={result.excluded.length}
+          heights={heights}
           onClose={() => setPrinting(false)}
         />
       )}
@@ -889,6 +916,10 @@ export default function Workspace() {
                   legend={legendItems(result.settings.mode, drawing?.lines ?? [])}
                   zonesShown={views.zones && !!drawing?.zones.length}
                   parkingShown={views.parking && !!drawing?.parking.length}
+                  heightsShown={Object.values(drawing?.labels ?? {}).some((l) => l.elevation !== undefined)}
+                  heights={heights}
+                  focusId={focusId}
+                  onFocus={setFocusId}
                   showArrows={showArrows}
                   onShowArrows={setShowArrows}
                   onSplit={handleSplit}
@@ -959,6 +990,8 @@ export default function Workspace() {
                 onPick={handleMapPick}
                 onSwap={handleSwap}
                 renderMenu={renderLabelMenu}
+                focusId={focusId}
+                onFocus={setFocusId}
                 views={views}
                 toggles={
                   result && (

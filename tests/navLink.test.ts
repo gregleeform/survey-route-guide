@@ -9,6 +9,7 @@ import {
   navDayFromPlan,
   navLinkUrl,
   naverNavigationUrl,
+  paperNavLink,
   navTarget,
   naverAndroidIntentUrl,
   phonePlatform,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/core/navLink";
 import { offsetCoord } from "@/lib/core/roadEnd";
 import { planRoute } from "@/lib/core/route";
+import { heightKey } from "@/lib/core/terrain";
 import type { Coord, Parcel, RouteSettings } from "@/lib/core/types";
 
 const O = { lat: 35.16312, lng: 129.16357 };
@@ -225,5 +227,56 @@ describe("목록 화면의 작은 계산", () => {
     expect(isPastDay("2026-12-05", "2026-12-06")).toBe(true);
     expect(isPastDay("2026-12-06", "2026-12-06")).toBe(false);
     expect(isPastDay("2026-12-08", "2026-12-06")).toBe(false);
+  });
+});
+
+describe("오르막 — 차 세우는 곳에서 필지까지 걸어 오르는 높이 (플랜 18-4)", () => {
+  /** 2번 필지(P를 앎)에 오르는 높이를 주는 해발. 걷기 칸: 위도차_경도차_거리_높이 */
+  const climbing = (rise: number) => {
+    const ps = parcels(3);
+    const { plan, road } = walkPlan(ps);
+    const second = ps.find((p) => p.id === plan.orderIds[1]) as Parcel & { coord: Coord };
+    const heights = new Map([[heightKey(road), 40], [heightKey(second.coord), 40 + rise]]);
+    return { ps, plan, day: navDayFromPlan(settings, plan, ps, null, heights) };
+  };
+  const walkOf = (link: string, i: number) => link.split(".")[5 + 4 * i + 3].split("_");
+
+  it("10m 이상 오르는 필지에만 담고, 담고 풀면 같다", () => {
+    const { day } = climbing(60);
+    expect(day.stops.map((s) => s.rise)).toEqual([undefined, 60, undefined]);
+    expect(decodeNavDay(encodeNavDay(day))).toEqual({ ok: true, day });
+  });
+
+  it.each([9, -30, 0])("%im는 담지 않는다", (rise) => {
+    expect(climbing(rise).day.stops[1].rise).toBeUndefined();
+  });
+
+  it("해발을 모르면 옛 링크와 같은 글자다 (옛 링크도 그대로 읽힌다)", () => {
+    const { ps, plan } = climbing(60);
+    const old = encodeNavDay(navDayFromPlan(settings, plan, ps, null));
+    expect(walkOf(old, 1)).toHaveLength(3);
+    const r = decodeNavDay(old);
+    expect(r.ok && r.day.stops.some((s) => s.rise !== undefined)).toBe(false);
+  });
+
+  it("걷는 거리를 몰라도 높이는 담는다", () => {
+    const { day } = climbing(25);
+    delete day.stops[1].walkMeters;
+    expect(walkOf(encodeNavDay(day), 1)).toHaveLength(4);
+    expect(decodeNavDay(encodeNavDay(day))).toEqual({ ok: true, day });
+  });
+
+  it.each(["-12", "5", "x y", "zzzzzzzzzzzz"])("손댄 높이 %s → broken", (bad) => {
+    const fields = encodeNavDay(climbing(60).day).split(".");
+    const walk = fields[5 + 4 + 3].split("_");
+    walk[3] = bad;
+    fields[5 + 4 + 3] = walk.join("_");
+    expect(decodeNavDay(fields.join("."))).toEqual({ ok: false, reason: "broken" });
+  });
+
+  it("종이 링크에도 주소 없이 높이를 담는다", () => {
+    const link = paperNavLink("https://gil-jabi.vercel.app", climbing(60).day);
+    const r = decodeNavDay(new URL(link).hash);
+    expect(r.ok && r.day.stops[1]).toMatchObject({ name: "", rise: 60 });
   });
 });

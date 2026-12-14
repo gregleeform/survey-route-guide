@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import ElevationStrip from "@/components/print/ElevationStrip";
 import QrCode from "@/components/QrCode";
 import { legendItems, type DaysDrawing, type LegendItem } from "@/lib/core/mapDrawing";
 import { commonPrefix, fitAddress, PAPER, PRINT_QR_MM, scaleBar, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
@@ -6,6 +7,7 @@ import { formatClock, formatDuration, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { planEndMinutes, planKm } from "@/lib/core/summary";
 import { getRecord, type SurveyRecords } from "@/lib/core/survey";
+import type { GraphPoint } from "@/lib/core/terrain";
 import { legRideTexts } from "@/lib/core/transitText";
 import type { Leg, Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -26,6 +28,7 @@ export default function PrintSheet({
   records,
   excludedCount,
   qrLink,
+  elevation,
   mpp,
   map,
 }: {
@@ -41,6 +44,8 @@ export default function PrintSheet({
   excludedCount: number;
   /** 머리 오른쪽에 넣을 내비 목록 링크(주소 뺌). 자차만, 아니면 null */
   qrLink: string | null;
+  /** 아래의 고도 띠에 그릴 점. 해발을 모르면 null (layout.stripMm과 함께 정해진다) */
+  elevation: GraphPoint[] | null;
   /** 지도의 확대 수준 (축척 막대). 지도를 다 받기 전에는 null */
   mpp: number | null;
   map: ReactNode;
@@ -181,6 +186,8 @@ export default function PrintSheet({
           </tbody>
         </table>
       </div>
+
+      {elevation && <ElevationStrip points={elevation} widthMm={paper.width} color={color} />}
 
       <footer className="shrink-0 overflow-hidden whitespace-nowrap" style={{ height: mm(layout.footerMm), fontSize: "7.5pt" }}>
         <p className="truncate">

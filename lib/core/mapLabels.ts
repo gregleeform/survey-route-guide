@@ -18,9 +18,17 @@ export type Rect = { left: number; top: number; right: number; bottom: number };
 export type LabelBox = { id: string; x: number; y: number; width: number; height: number };
 type Point = { x: number; y: number };
 
-/** 번호 라벨의 크기. text는 "3" 또는 "1-3", scale은 확대 단계에 맞춘 비율 */
-export function labelSize(text: string, scale: number): { width: number; height: number } {
-  const [width, height] = text.includes("-") ? [text.length > 3 ? 46 : 38, 22] : [text.length > 1 ? 28 : 24, 24];
+/** 번호 아래에 붙는 해발 칸의 높이와 너비 (px, 비율 1) */
+export const ELEVATION_TAG_HEIGHT = 15;
+export const elevationTagWidth = (elevation: number) => 10 + 7 * `${elevation}m`.length;
+
+/** 번호 라벨의 크기. text는 "3" 또는 "1-3", scale은 확대 단계에 맞춘 비율, elevation을 주면 해발 칸까지 */
+export function labelSize(text: string, scale: number, elevation?: number): { width: number; height: number } {
+  let [width, height] = text.includes("-") ? [text.length > 3 ? 46 : 38, 22] : [text.length > 1 ? 28 : 24, 24];
+  if (elevation !== undefined) {
+    width = Math.max(width, elevationTagWidth(elevation));
+    height += ELEVATION_TAG_HEIGHT;
+  }
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 

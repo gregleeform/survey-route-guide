@@ -1,7 +1,7 @@
 // 플랜 11-3: 링크 → QR 경로 (uqr), 종이 QR 크기
 
 import { describe, expect, it } from "vitest";
-import { navLinkUrl, withoutNames, type NavDay, type NavStop } from "@/lib/core/navLink";
+import { decodeNavDay, navLinkUrl, paperNavLink, withoutNames, type NavDay, type NavStop } from "@/lib/core/navLink";
 import { moduleMm, QR_BORDER, qrPath } from "@/lib/core/qr";
 
 /** 가상의 하루 동선. 읍 · 면 · 리 주소가 가장 길다 */
@@ -34,6 +34,20 @@ describe("qrPath", () => {
       const qr = qrPath(navLinkUrl(SITE, withoutNames(day(n))));
       expect(moduleMm(qr, 22), `${n}곳 ${qr.version}형`).toBeGreaterThanOrEqual(0.3);
     }
+  });
+
+  it("종이 QR은 높이를 담아도 한 칸이 0.3mm 이상일 때만 담는다", () => {
+    const climbing = (d: NavDay): NavDay => ({ ...d, stops: d.stops.map((s) => (s.walk ? { ...s, rise: 80 } : s)) });
+    const few = paperNavLink(SITE, climbing(day(30)));
+    expect(moduleMm(qrPath(few), 22)).toBeGreaterThanOrEqual(0.3);
+    expect(few).toBe(navLinkUrl(SITE, withoutNames(climbing(day(30)))));
+
+    // 30곳이 모두 걸어 들어가는 필지면 높이를 빼고 담는다 (높이 때문에 더 촘촘해지지 않게)
+    const all: NavDay = { ...day(30), stops: day(30).stops.map((s) => ({ ...s, walk: true, park: { lat: s.coord.lat + 0.0013, lng: s.coord.lng - 0.0009 }, walkMeters: 200 })) };
+    const many = paperNavLink(SITE, climbing(all));
+    expect(many).toBe(navLinkUrl(SITE, withoutNames(all)));
+    const r = decodeNavDay(new URL(many).hash);
+    expect(r.ok && r.day.stops.every((s) => s.rise === undefined)).toBe(true);
   });
 
   it("화면 QR(주소 담음): 가장 긴 30곳도 QR 한 장에 들어간다", () => {

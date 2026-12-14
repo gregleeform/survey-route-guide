@@ -181,6 +181,10 @@ async function checkView(browser, view, folder) {
       const height = await map.evaluate((el) => el.clientHeight);
       check(Math.abs(height - view.mapHeight) <= 2, "지도 높이가 화면의 절반", `${height}px (기대 ${view.mapHeight}px)`);
     }
+    // 실제 해발: 번호 아래 높이와 출처 (해발은 동선 뒤에 따로 온다)
+    await id("legend-heights").waitFor();
+    const elevations = await map.evaluate((el) => [...el.querySelectorAll("img")].map((i) => (i.src.startsWith("data:image/svg+xml") ? /(\d+m)<\/text>/.exec(decodeURIComponent(i.src))?.[1] : null)).filter(Boolean));
+    check(elevations.length === count, "번호 아래에 실제 해발", elevations.join(" "));
     await page.screenshot({ path: join(folder, `result-${view.id}.png`) });
 
     // 순서표 탭: 조사 기록을 적고 탭과 단계를 오가도 그대로인지
@@ -327,7 +331,7 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false } = {}) {
+async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false } = {}) {
   const id = (name) => page.getByTestId(name);
   const legs = { delay: 0, calls: 0, fail: false };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -341,6 +345,8 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     const roadEnds = roadEndAt ? [{ index: roadEndAt, lat: spot(roadEndAt).lat - 0.002, lng: spot(roadEndAt).lng - 0.002, meters: 300 }] : [];
     return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds, noRoad: [] }));
   });
+  // 해발: 북동쪽일수록 높아지게 해서(출발지 100m) 걸어 오르는 구간이 생기게 한다
+  await page.route("**/api/elevation", (r) => r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) })));
   // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
   await page.route("**/api/route-legs", async (r) => {
     const { points } = r.request().postDataJSON();
@@ -508,6 +514,106 @@ async function checkCompare(browser, view, folder) {
     check(bad <= 1, "화면이 옆으로 밀리지 않음", `${bad}px`);
   } finally {
     await context.close();
+  }
+}
+
+/** 지형 보기 (플랜 18): 가짜 길찾기 · 해발 응답으로 — 3번 필지는 차 세우는 곳에서 12m 걸어 오른다. 도보로 바꾸면 모든 구간이 걷는 구간이다 */
+async function checkTerrain(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 지형: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const id = (name) => page.getByTestId(name);
+  const tags = () => id("map-box").evaluate((el) => [...el.querySelectorAll("img")].map((i) => (i.src.startsWith("data:image/svg+xml") ? /(\d+m)<\/text>/.exec(decodeURIComponent(i.src))?.[1] : null)).filter(Boolean));
+  try {
+    await makeDays(page, { roadEndAt: 3, count: 8, split: false });
+    await id("parking").filter({ hasText: "▲" }).waitFor();
+    const spot = await id("parking").innerText();
+    check(spot.includes("▲12m") && (await id("climb-chip").count()) === 0, "자차의 오르막은 P의 글에 적음 (칩이 P를 덮지 않게)", spot.replace(/\s+/g, " "));
+    await id("view-parking").click();
+    await id("climb-chip").first().waitFor();
+    const chips = await id("climb-chip").allInnerTexts();
+    check(chips.join() === "▲12m", "P를 끄면 차 세우는 곳 → 필지의 선에 칩 (차로 오르는 길에는 없음)", chips.join());
+    await id("view-parking").click();
+    const heights = await tags();
+    check(heights.length === 8, "번호 여덟 곳 아래에 해발이 보임", heights.join(" "));
+    check((await id("legend-heights").innerText()).includes("SRTM"), "범례에 해발 · 오르막 설명과 높이 자료의 출처");
+    const car = await id("elevation-card").innerText();
+    check((await id("climb-total").innerText()) === "걸어서 ↑12m ↓0m" && car.includes("▲") && car.includes("SRTM") && (await id("elevation-card").locator("line[data-climb]").count()) === 0, "자차의 그래프: 걸어 오른 합계와 ▲, 차로 온 선은 굵게 긋지 않음", await id("climb-total").innerText());
+    await page.screenshot({ path: join(folder, `terrain-car-${view.id}.png`) });
+
+    // 내비 목록: [내비로 보내기]의 링크에 오른 높이가 담겨, 그 필지에 배지가 뜬다
+    await id("nav-send").click();
+    const link = await id("nav-send-link").inputValue();
+    await id("nav-send-close").click();
+    const list = await context.newPage();
+    await list.goto(link);
+    await list.getByTestId("go-title").waitFor();
+    const badges = await list.getByTestId("go-climb").allInnerTexts();
+    check(badges.join() === "▲ 오르막 12m · 걸어서 약 300m", "내비 목록: 걸어 오르는 필지에 오르막 배지", badges.join(" | "));
+    await list.screenshot({ path: join(folder, `terrain-go-${view.id}.png`), fullPage: true });
+    await list.close();
+
+    await id("tab-compare").click();
+    await id("compare-calc-walk").click();
+    await id("compare-total-walk").waitFor();
+    await id("compare-use-walk").click();
+    await id("compare-note").waitFor();
+    await id("tab-map").click();
+    await id("climb-chip").first().waitFor();
+    await page.waitForTimeout(800); // 지도를 다시 맞춘 뒤의 화살표
+    const walkChips = await id("climb-chip").count();
+    const climbArrows = await page.locator('[data-testid="route-arrow"][data-climb]').count();
+    const flatArrows = await page.locator('[data-testid="route-arrow"]:not([data-climb])').count();
+    check(walkChips >= 1 && climbArrows > 0 && flatArrows > 0, "도보는 걸어 오르는 구간마다 칩, 그 선의 화살표만 겹 꺾쇠", `칩 ${walkChips} · 겹 ${climbArrows} · 홑 ${flatArrows}`);
+    await page.screenshot({ path: join(folder, `terrain-walk-${view.id}.png`) });
+
+    // 고도 그래프: ③ 패널에 합계와 함께, 번호를 누르면 지도와 양쪽이 같이 진해진다
+    const total = await id("climb-total").innerText();
+    check(/^걸어서 ↑\d+m ↓\d+m$/.test(total) && (await id("elevation-card").locator("line[data-climb]").count()) === walkChips, "도보 합계와 그래프의 굵은 선(오르막 구간 수만큼)", `${total} · 굵은 선 ${await id("elevation-card").locator("line[data-climb]").count()} · 칩 ${walkChips}`);
+    const focused = () => id("map-box").evaluate((el) => [...el.querySelectorAll("img")].flatMap((i) => {
+      const svg = i.src.startsWith("data:image/svg+xml") ? decodeURIComponent(i.src) : "";
+      return svg.includes("stroke-width='3.5'") ? [/>([\d-]+)<\/text>/.exec(svg)?.[1]] : [];
+    }));
+    await id("graph-point-3").click();
+    check((await focused()).join() === "3" && (await id("graph-read").innerText()).startsWith("3번"), "그래프의 3번을 누르면 지도의 3번이 진해짐", `${(await focused()).join()} · ${await id("graph-read").innerText()}`);
+    await id("elevation-card").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `graph-${view.id}.png`) });
+    await id("graph-point-3").click();
+    check((await focused()).length === 0, "다시 누르면 풀림");
+    const five = await id("map-box").evaluate((el) => {
+      const img = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes(">5</text>"));
+      img.scrollIntoView({ block: "center" });
+      const r = img.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + 10 };
+    });
+    await page.mouse.click(five.x, five.y);
+    await id("label-menu").waitFor();
+    check((await focused()).join() === "5" && (await id("graph-read").innerText()).startsWith("5번") && (await id("graph-point-5").getAttribute("aria-pressed")) === "true", "지도의 5번을 누르면 그래프가 따라옴", `${(await focused()).join()} · ${await id("graph-read").innerText()}`);
+    await id("menu-close").click();
+    check((await focused()).length === 0, "작은 창을 닫으면 풀림");
+    await id("graph-point-2").click();
+    const blank = await id("map-box").boundingBox();
+    await page.mouse.click(blank.x + 30, blank.y + blank.height - 60);
+    await page.waitForTimeout(500);
+    check((await focused()).length === 0, "지도의 빈 곳을 누르면 풀림", (await focused()).join());
+
+  } finally {
+    await context.close();
+  }
+
+  // 해발을 못 받아도 동선은 그대로다
+  const plain = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  try {
+    const bare = await plain.newPage();
+    bare.setDefaultTimeout(WAIT_MS);
+    await makeDays(bare, { roadEndAt: 3, count: 8, split: false, noHeights: true });
+    await bare.getByTestId("parking").first().waitFor();
+    await bare.waitForTimeout(800);
+    const shown = (await bare.getByTestId("climb-chip").count()) + (await bare.getByTestId("legend-heights").count()) + (await bare.getByTestId("elevation-card").count());
+    check(shown === 0 && (await bare.getByTestId("route-total").count()) === 1, "해발을 못 받으면 높이 표시만 빠지고 동선은 그대로");
+  } finally {
+    await plain.close();
   }
 }
 
@@ -750,7 +856,7 @@ async function checkDays(browser, view, folder) {
     const legend = id("legend");
     const inPanel = (await legend.count()) === 1 && (await legend.evaluate((el) => !!el.closest("aside")));
     check(inPanel, "범례는 왼쪽 패널에 있어 지도를 가리지 않음");
-    const legendText = (await legend.innerText().catch(() => "")).replace(/\s+/g, " ");
+    const legendText = (await legend.evaluate((el) => [...el.children].filter((c) => c.dataset.testid !== "legend-heights").map((c) => c.textContent).join(" ")).catch(() => "")).replace(/\s+/g, " ");
     check(legendText.includes("도로를 따라간 길") && !legendText.includes("추정값") && !legendText.includes("걸어서"), "범례에는 그린 선 모양만", legendText);
     const size = () => map.evaluate((el) => `${el.clientWidth}×${el.clientHeight}`);
     const before = await size();
@@ -767,7 +873,7 @@ async function checkDays(browser, view, folder) {
     await id("day-visible-2").uncheck();
     await settle();
     const offset = await map.evaluate((el) => {
-      const origin = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes("fill='#111827'"));
+      const origin = [...el.querySelectorAll("img")].find((i) => i.src.startsWith("data:image/svg+xml") && decodeURIComponent(i.src).includes("fill='#111827'") && !decodeURIComponent(i.src).includes("</text>"));
       if (!origin) return null;
       const [o, box] = [origin.getBoundingClientRect(), el.getBoundingClientRect()];
       return Math.max(Math.abs(o.left + o.width / 2 - (box.left + box.width / 2)) / box.width, Math.abs(o.top + o.height / 2 - (box.top + box.height / 2)) / box.height);
@@ -934,7 +1040,7 @@ async function dragSteps({ page, context, check, touch, legs }) {
       if (!img.src.startsWith("data:image/svg+xml")) continue;
       const svg = decodeURIComponent(img.src);
       const r = img.getBoundingClientRect();
-      if (svg.includes("fill='#111827'")) origin = `${Math.round(r.left)},${Math.round(r.top)}`;
+      if (svg.includes("fill='#111827'") && !svg.includes("</text>")) origin = `${Math.round(r.left)},${Math.round(r.top)}`;
       const text = svg.match(/>(\d-\d+)<\/text>/)?.[1];
       if (text && r.width) labels[text] = { address: img.title, x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }
@@ -1011,6 +1117,7 @@ async function dragSteps({ page, context, check, touch, legs }) {
 
   // 짧게 누르면 작은 창이 열리고, 누르기만으로는 바뀌지 않는다
   const press = async (p) => {
+    await id("undo-toast").waitFor({ state: "detached" }); // 되돌리기 알림(5초)이 지도 아래쪽 번호를 가릴 수 있다
     if (touch) await page.touchscreen.tap(p.x, p.y);
     else await page.mouse.click(p.x, p.y);
     await page.waitForTimeout(500);
@@ -1267,6 +1374,9 @@ async function checkPrint(browser, folder) {
       const rows = [...root.querySelectorAll('[data-testid="print-row"]')];
       const table = root.querySelector("table").getBoundingClientRect();
       const box = root.getBoundingClientRect();
+      // 아래의 고도 띠: 순서표와 같은 번호, 꼬리를 밀어내지 않음
+      const strip = root.querySelector('[data-testid="print-elevation"]');
+      const footer = root.querySelector("footer").getBoundingClientRect();
       // 머리의 내비 목록 QR(자차만): 종이 위 크기(mm)와 칸 수로 한 칸의 크기를 잰다
       const qr = root.querySelector('[data-testid="print-qr"]');
       const qrMm = qr ? parseFloat(qr.style.width) : 0;
@@ -1278,7 +1388,14 @@ async function checkPrint(browser, folder) {
         numbers: images.filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d+)<\/text>/)?.[1]).filter(Boolean).length,
         tiles: images.filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).length,
         lines: [...map.querySelectorAll("svg path")].filter((p) => parseFloat(p.style.strokeWidth) >= 3).length,
-        fits: table.bottom <= box.bottom + 1 && table.right <= box.right + 1,
+        fits: table.bottom <= box.bottom + 1 && table.right <= box.right + 1 && footer.bottom <= box.bottom + 1,
+        strip: strip
+          ? {
+              orders: [...strip.querySelectorAll("[data-order]")].map((t) => t.textContent),
+              heights: strip.querySelectorAll("[data-height]").length,
+              inside: strip.getBoundingClientRect().bottom <= footer.top + 1 && strip.getBoundingClientRect().top >= table.bottom - 1,
+            }
+          : null,
         rowHeights: Math.max(...rows.map((r) => r.getBoundingClientRect().height)) - Math.min(...rows.map((r) => r.getBoundingClientRect().height)),
       };
     });
@@ -1299,6 +1416,9 @@ async function checkPrint(browser, folder) {
       // 주소가 하나뿐이면 머리로 올릴 공통 앞부분이 없다
       if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
       run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
+      // 왕복이라 출발 · 필지 · 복귀
+      const orders = ["출발", ...Array.from({ length: count }, (_, i) => String(i + 1)), "복귀"].join();
+      run.check(r.strip && r.strip.inside && r.strip.orders.join() === orders && r.strip.heights === count + 2, `${label}: 아래의 고도 띠(표와 같은 번호, 점마다 해발)`, r.strip ? `번호 ${r.strip.orders.length} · 해발 ${r.strip.heights}${r.strip.inside ? "" : " · 띠가 표나 꼬리와 겹침"}` : "띠 없음");
       run.check(r.qr && r.qr.inHeader && r.qr.mm === 22 && r.qr.module >= 0.3, `${label}: 머리에 내비 목록 QR(22mm, 한 칸 0.3mm 이상)`, r.qr ? `${r.qr.mm}mm · ${r.qr.cells}칸 · 한 칸 ${r.qr.module.toFixed(2)}mm` : "QR 없음");
     }
     const named = await session.page.title(); // 브라우저는 PDF 파일 이름을 화면 제목에서 가져온다
@@ -1711,6 +1831,7 @@ await run.main(async () => {
       await checkView(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 실행`, e instanceof Error ? e.message : String(e)));
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
+      await checkTerrain(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지형`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));

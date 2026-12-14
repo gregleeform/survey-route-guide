@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
-import { anchorDot, arrowElement, orderLabel, originMarker, parcelPin, parkingElement, type MarkerArt } from "@/components/map/markers";
+import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, orderLabel, originMarker, parcelPin, parkingElement, type MarkerArt } from "@/components/map/markers";
 import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
+import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels } from "@/lib/core/mapLabels";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
@@ -108,8 +109,11 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
   ];
 }
 
-/** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px) */
+/** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px). 오르는 높이까지 적으면 더 넓다 */
 const PARKING_TAG_PX = 104;
+const PARKING_TAG_RISE_PX = 150;
+/** 따로 칩으로 그릴 오르막: 자차의 것은 P가 보이면 P의 글에 적는다 */
+const chipsOf = (route: DaysDrawing | null, parking: boolean) => (route?.climbs ?? []).filter((c) => !(c.atParking && parking));
 /** 인쇄용 지도: 타일을 받고 이만큼 잠잠하면 준비됨, 알림이 없어도 이만큼 뒤에는 준비됨 (ms) */
 const PAPER_QUIET_MS = 900;
 const PAPER_WAIT_MS = 6000;
@@ -150,6 +154,8 @@ export default function KakaoMap({
   onPick,
   onSwap,
   renderMenu,
+  focusId = null,
+  onFocus,
   views,
   toggles,
   paper,
@@ -171,6 +177,10 @@ export default function KakaoMap({
   onSwap: (a: string, b: string) => void;
   /** 번호를 짧게 눌렀을 때 그 옆에 띄울 작은 창 */
   renderMenu: (id: string, close: () => void) => ReactNode;
+  /** 고도 그래프와 함께 진하게 그릴 번호 (필지 id) */
+  focusId?: string | null;
+  /** 번호를 누르면 그 필지 id, 작은 창을 닫거나 지도의 빈 곳을 누르면 null */
+  onFocus?: (id: string | null) => void;
   /** 지도 보기(흐리게 등)의 켜고 끈 상태 */
   views: MapViews;
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
@@ -224,11 +234,13 @@ export default function KakaoMap({
   // 최신 값을 이벤트 처리 함수에서 쓰기 위한 보관함
   const onPickRef = useRef(onPick);
   const onToggleRef = useRef(onToggle);
+  const onFocusRef = useRef(onFocus);
   useEffect(() => {
+    onFocusRef.current = onFocus;
     onPickRef.current = onPick;
     onToggleRef.current = onToggle;
     routeRef.current = route;
-  }, [onPick, onToggle, route]);
+  }, [onPick, onToggle, onFocus, route]);
 
   // 번호 라벨 끌어 교환하기 (결과가 있고 위치를 찍는 중이 아닐 때)
   useLabelDrag({
@@ -245,7 +257,10 @@ export default function KakaoMap({
       hiddenRef.current = next;
     },
     onSwap,
-    onTap: (label) => setMenu(label ? { id: label.id, shape: labelShape, view, at: label.center } : null),
+    onTap: (label) => {
+      if (label) onFocus?.(label.id);
+      setMenu(label ? { id: label.id, shape: labelShape, view, at: label.center } : null);
+    },
   });
 
   // 지도 만들기. 움직임이 멈출 때마다 확대 수준과 보이는 범위를 기억한다
@@ -265,6 +280,11 @@ export default function KakaoMap({
         setView({ mpp: metersPerPixel(map.getLevel()), bounds: { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() } });
       };
       kakao.maps.event.addListener(map, "idle", remember);
+      // 빈 곳을 누르면 진하게 그린 번호를 푼다. 마커를 눌러도 지도 클릭이 오므로 번호 위인지 가려 본다 (끌어서 옮길 때는 오지 않는다)
+      kakao.maps.event.addListener(map, "click", (e: { latLng: KakaoPoint }) => {
+        const at = map.getProjection().containerPointFromCoords(e.latLng);
+        if (!labelUnder(at, placedRef.current, true)) onFocusRef.current?.(null);
+      });
       fitTo(map, DEFAULT_AREA);
       remember();
       setMapReady(true);
@@ -393,12 +413,25 @@ export default function KakaoMap({
     const map = mapRef.current;
     if (!mapReady || !kakao || !map || !views.parking || !route) return;
     const overlays = route.parking.map((spot) => {
-      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content: parkingElement(spot.meters), xAnchor: 0.5, yAnchor: 13 / 48, zIndex: 3 });
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content: parkingElement(spot.meters, spot.rise), xAnchor: 0.5, yAnchor: 13 / 48, zIndex: 3 });
       overlay.setMap(map);
       return overlay;
     });
     return () => overlays.forEach((o) => o.setMap(null));
   }, [mapReady, views.parking, route]);
+
+  // 걸어서 오르는 구간의 높이 칩
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !route) return;
+    const overlays = chipsOf(route, views.parking).map((chip) => {
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(chip.point.lat, chip.point.lng), content: climbElement(chip.rise, chip.color), xAnchor: 0.5, yAnchor: 0.5, zIndex: 4 });
+      overlay.setMap(map);
+      return overlay;
+    });
+    return () => overlays.forEach((o) => o.setMap(null));
+  }, [mapReady, route, views.parking]);
 
   // 방향 화살표: 화면 안의 것만, 확대 단계에 맞춘 크기로
   useEffect(() => {
@@ -411,7 +444,7 @@ export default function KakaoMap({
     for (const arrow of routeArrows(route.lines.filter((l) => !l.fade), view.mpp, view.bounds)) {
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(arrow.point.lat, arrow.point.lng),
-        content: arrowElement(scale.arrow, arrow.angle, arrow.color),
+        content: arrowElement(scale.arrow, arrow.angle, arrow.color, arrow.climb),
         xAnchor: 0.5,
         yAnchor: 0.5,
         zIndex: 1,
@@ -452,12 +485,12 @@ export default function KakaoMap({
     originMarkerRef.current?.setImage(markerImage(`origin@${size}`, () => originMarker(size)));
     originMarkerRef.current?.setZIndex(20);
 
-    const items = parcels.flatMap((p) => (p.coord && route?.labels[p.id] ? [{ id: p.id, point: p.coord, text: route.labels[p.id].text }] : []));
+    const items = parcels.flatMap((p) => (p.coord && route?.labels[p.id] ? [{ id: p.id, point: p.coord, text: route.labels[p.id].text, elevation: route.labels[p.id].elevation }] : []));
     // 라벨 자리는 지도의 화면 좌표(px)로 정한다. 카카오 지도는 위경도에 대해 조금 기울어 있어 위경도로 어림하면 가장자리가 어긋난다
     const projection = map.getProjection();
     const box = ref.current!;
     const screen = (c: Coord) => projection.containerPointFromCoords(latLng(c));
-    const boxes = items.map((item) => ({ id: item.id, ...screen(item.point), ...labelSize(item.text, size) }));
+    const boxes = items.map((item) => ({ id: item.id, ...screen(item.point), ...labelSize(item.text, size, item.elevation) }));
     const fixed = [];
     if (origin) {
       const { x, y } = screen(origin);
@@ -470,7 +503,13 @@ export default function KakaoMap({
     // 차 세우는 곳 표시도 라벨이 덮지 않게 비워 둔다
     for (const spot of views.parking ? (route?.parking ?? []) : []) {
       const { x, y } = screen(spot.coord);
-      fixed.push({ left: x - 13, top: y - 13, right: x + 13, bottom: y + 13 }, { left: x - PARKING_TAG_PX / 2, top: y + 13, right: x + PARKING_TAG_PX / 2, bottom: y + 35 });
+      const tag = spot.rise === undefined ? PARKING_TAG_PX : PARKING_TAG_RISE_PX;
+      fixed.push({ left: x - 13, top: y - 13, right: x + 13, bottom: y + 13 }, { left: x - tag / 2, top: y + 13, right: x + tag / 2, bottom: y + 35 });
+    }
+    // 오르막 칩도 라벨이 덮지 않게 비워 둔다
+    for (const chip of chipsOf(route, views.parking)) {
+      const { x, y } = screen(chip.point);
+      fixed.push({ left: x - CLIMB_CHIP.width / 2, top: y - CLIMB_CHIP.height / 2, right: x + CLIMB_CHIP.width / 2, bottom: y + CLIMB_CHIP.height / 2 });
     }
     const centers = spreadLabels(boxes, { fixed, view: { left: 0, top: 0, right: box.clientWidth, bottom: box.clientHeight } });
     const placed = new Map(
@@ -488,6 +527,7 @@ export default function KakaoMap({
       height: b.height,
       text: route!.labels[b.id].text,
       color: route!.labels[b.id].color,
+      elevation: route!.labels[b.id].elevation,
       scale: size,
     }));
     const coords = new Map(parcels.flatMap((p) => (p.coord ? [[p.id, p.coord] as const] : [])));
@@ -499,12 +539,12 @@ export default function KakaoMap({
       marker.setPosition(latLng(spot?.at ?? coords.get(id)!));
       marker.setImage(
         label
-          ? markerImage(`${label.text}:${label.color}@${size}`, () => orderLabel(label.text, label.color, size))
+          ? markerImage(`${label.text}:${label.color}:${label.elevation}:${id === focusId}@${size}`, () => orderLabel(label.text, label.color, size, label.elevation, id === focusId))
           : selected.has(id)
             ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
             : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
       );
-      marker.setZIndex(label ? (label.faded ? 6 : 10) : 0);
+      marker.setZIndex(label ? (id === focusId ? 30 : label.faded ? 6 : 10) : 0);
       marker.setOpacity(label?.faded ? FADED_LABEL : 1);
       marker.setMap(hidden.has(id) || hiddenRef.current.has(id) ? null : map);
       if (!label || !spot) return;
@@ -519,7 +559,7 @@ export default function KakaoMap({
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale, focusId]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
@@ -589,7 +629,10 @@ export default function KakaoMap({
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           {menu && menuShown && (
             <div className="no-print absolute z-30 flex overflow-y-auto" ref={(el) => placeMenu(el, ref.current, menu.at)}>
-              {renderMenu(menu.id, () => setMenu(null))}
+              {renderMenu(menu.id, () => {
+                setMenu(null);
+                onFocus?.(null);
+              })}
             </div>
           )}
           {route && (
