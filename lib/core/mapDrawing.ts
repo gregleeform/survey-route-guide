@@ -83,7 +83,7 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
 // ── 색 ────────────────────────────────────────────────────────────────
 
 /** 나누지 않은 동선의 경로선 · 마커 색: 이동 수단마다 다르게 */
-export const MODE_COLORS = { car: "#2563eb", transit: "#16a34a" } as const;
+export const MODE_COLORS = { car: "#2563eb", transit: "#16a34a", walk: "#7e22ce" } as const;
 /** 여러 날로 나눈 동선의 날짜별 색: 밝기도 다른 짝 (파랑 · 주황). app/globals.css의 --day-1 · --day-2와 같다 */
 export const DAY_COLORS = ["#1d4ed8", "#c2410c"] as const;
 
@@ -191,7 +191,7 @@ export function daysDrawing(
 
 export type LegendItem = { kind: DrawnLine["kind"]; label: string };
 
-const ROAD_LABELS: Record<TravelMode, string> = { car: "도로를 따라간 길", transit: "대중교통 이동 (지점끼리 직선)" };
+const ROAD_LABELS: Record<TravelMode, string> = { car: "도로를 따라간 길", transit: "대중교통 이동 (지점끼리 직선)", walk: "걸어서 이동 (지점끼리 직선)" };
 
 /** 범례에 적을 선 모양: 그린 선에 실제로 있는 종류만, 늘 같은 차례로. 화면 범례와 종이 범례(플랜 10)가 함께 쓴다 */
 export function legendItems(mode: TravelMode, lines: readonly DrawnLine[]): LegendItem[] {

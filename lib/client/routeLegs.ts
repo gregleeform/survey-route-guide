@@ -1,7 +1,7 @@
 // Design Ref: §8.1 ⑦ — 순서가 정해진 지점들의 구간별 실제 값을 서버(/api/route-legs)에서 받는다. 좌표만 보낸다.
 
 import type { LegActual } from "@/lib/core/route";
-import type { Coord, Ride } from "@/lib/core/types";
+import type { Coord, Ride, TravelMode } from "@/lib/core/types";
 
 export class RouteLegsError extends Error {
   /** 접속 코드가 만료되어 다시 입장해야 하는 경우 */
@@ -59,7 +59,7 @@ function toActual(value: unknown): LegActual | null {
   return null;
 }
 
-async function fetchLegs(points: readonly Coord[], mode: "transit" | "car", fetchImpl: typeof fetch): Promise<LegActual[]> {
+async function fetchLegs(points: readonly Coord[], mode: TravelMode, fetchImpl: typeof fetch): Promise<LegActual[]> {
   let res: Response;
   try {
     res = await fetchImpl("/api/route-legs", {
@@ -89,3 +89,9 @@ export const fetchCarLegs = (points: readonly Coord[], fetchImpl: typeof fetch =
 
 /** points[i] → points[i+1] 구간마다 대중교통 시간·거리·환승 횟수를 받아 온다. 경로가 없는 구간은 도보 구간(walkFallback)으로 온다. */
 export const fetchTransitLegs = (points: readonly Coord[], fetchImpl: typeof fetch = fetch) => fetchLegs(points, "transit", fetchImpl);
+
+/** points[i] → points[i+1] 구간마다 걷는 시간·거리를 받아 온다 (이동 수단 도보). 실패하면 RouteLegsError. */
+export const fetchWalkLegs = (points: readonly Coord[], fetchImpl: typeof fetch = fetch) => fetchLegs(points, "walk", fetchImpl);
+
+/** 수단에 맞는 구간 조회 함수 */
+export const LEG_FETCHERS: Record<TravelMode, typeof fetchCarLegs> = { car: fetchCarLegs, transit: fetchTransitLegs, walk: fetchWalkLegs };

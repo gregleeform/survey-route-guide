@@ -38,8 +38,11 @@ describe("buildFallbackMatrix — 직선거리 시간표", () => {
     expect(minutes[0][1]).toBeCloseTo((km[0][1] / SPEED_KMH.car) * 60, 6);
   });
 
-  it("이동 수단은 자차와 대중교통 둘뿐이다 (도보 속도표가 없다)", () => {
-    expect(Object.keys(SPEED_KMH).sort()).toEqual(["car", "transit"]);
+  it("도보는 직선거리 × 1.3을 시속 4km로 걷는 것으로 어림하고 대기 시간이 없다 (DESIGN 8.3)", () => {
+    expect(SPEED_KMH.walk).toBe(4);
+    const { minutes, km } = buildFallbackMatrix(pts, "walk");
+    expect(km[0][1]).toBeCloseTo(buildFallbackMatrix(pts, "car").km[0][1], 6);
+    expect(minutes[0][1]).toBeCloseTo((km[0][1] / 4) * 60, 6);
   });
 
   it("같은 거리면 자차 < 대중교통 순으로 오래 걸리고, 대중교통에는 대기 시간이 더해진다", () => {

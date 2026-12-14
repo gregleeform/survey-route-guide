@@ -30,7 +30,7 @@ import { MODE_LABELS } from "@/lib/core/settings";
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
-import { fetchCarLegs, fetchTransitLegs, RouteLegsError } from "@/lib/client/routeLegs";
+import { fetchCarLegs, LEG_FETCHERS, RouteLegsError } from "@/lib/client/routeLegs";
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
@@ -249,7 +249,7 @@ export default function Workspace() {
    * 한 묶음의 필지로 한 이동 수단의 동선을 계산한다 (길찾기 호출 포함). 길찾기 값을 받지 못한 구간은 직선거리로 대신하고 "추정값"으로 표시한다.
    * 접속 시간이 지난 오류(unauthorized)는 그대로 던진다.
    * - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
-   * - 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
+   * - 대중교통 · 도보: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 대중교통은 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
    */
   async function calcPlan(settings: RouteSettings, chosen: Parcel[]): Promise<{ plan: RoutePlan; notice: string; roadEnds: Map<string, Coord> }> {
     let plan: RoutePlan;
@@ -276,13 +276,13 @@ export default function Workspace() {
         }
       }
     } else {
-      // 대중교통: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간·환승 횟수를 받는다 (경로가 없는 구간은 도보 구간)
+      // 대중교통 · 도보: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 값을 받는다 (대중교통은 환승 횟수와 도보 구간도)
       plan = planRoute(settings, chosen);
       try {
-        plan = repricePlan(settings, plan, await fetchTransitLegs(legPoints(settings, plan, chosen)));
+        plan = repricePlan(settings, plan, await LEG_FETCHERS[settings.mode](legPoints(settings, plan, chosen)));
       } catch (e) {
         if (e instanceof RouteLegsError && e.unauthorized) throw e;
-        notice = "길찾기 서비스에서 대중교통 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
+        notice = `길찾기 서비스에서 ${settings.mode === "walk" ? "걷는" : "대중교통"} 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.`;
       }
     }
     return { plan, notice, roadEnds };
@@ -410,7 +410,7 @@ export default function Workspace() {
   const askPending = useEffectEvent(() => {
     if (!result) return;
     const { calc, settings } = result;
-    const fetchLegs = settings.mode === "car" ? fetchCarLegs : fetchTransitLegs;
+    const fetchLegs = LEG_FETCHERS[settings.mode];
     const receive = (request: LegRequest, actual: LegActual) => setResult((current) => (current ? applyAnswers(current, calc, [{ request, actual }]) : current));
     for (const request of pendingRequests(result)) {
       const id = `${calc}|${request.key}`;

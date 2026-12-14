@@ -28,13 +28,13 @@ export function sameGroups(a: Pick<CheckingResult, "plan" | "days">, b: Pick<Che
 
 /**
  * 그 수단으로 계산할 때 쓸 길찾기 횟수의 어림 (DESIGN 8.3 표). 날마다 더한다.
- * 대중교통은 정해진 순서의 구간 수, 자차는 시간표(지점 수만큼) + 구간 수다. 반경 밖 보완과 도로 끝 찾기는 세지 않는다("약").
+ * 대중교통 · 도보는 정해진 순서의 구간 수, 자차는 시간표(지점 수만큼) + 구간 수다. 반경 밖 보완과 도로 끝 찾기는 세지 않는다("약").
  */
 export function estimateCalls(mode: TravelMode, parcelsPerDay: readonly number[], endMode: RouteSettings["endMode"]): number {
   return parcelsPerDay.reduce((sum, n) => {
     if (n <= 0) return sum;
     const legs = n + (endMode === "return" ? 1 : 0);
-    return sum + (mode === "transit" ? legs : n + 1 + legs);
+    return sum + (mode === "car" ? n + 1 + legs : legs);
   }, 0);
 }
 
