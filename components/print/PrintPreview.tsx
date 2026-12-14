@@ -11,8 +11,9 @@ import { exportBaseName } from "@/lib/core/exportRows";
 import { daysDrawing } from "@/lib/core/mapDrawing";
 import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
 import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
-import { navDayFromPlan, navLinkUrl, withoutNames } from "@/lib/core/navLink";
+import { navDayFromPlan, paperNavLink } from "@/lib/core/navLink";
 import type { RoutePlan } from "@/lib/core/route";
+import type { Heights } from "@/lib/core/terrain";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -28,6 +29,7 @@ export default function PrintPreview({
   day,
   records,
   excludedCount,
+  heights,
   onClose,
 }: {
   /** 인쇄하는 날의 설정(그날의 조사 날짜)과 계획 */
@@ -40,6 +42,8 @@ export default function PrintPreview({
   day: { index: number; count: number } | null;
   records: SurveyRecords;
   excludedCount: number;
+  /** 받아 둔 해발 (좌표 → m): 종이 QR의 오르막 높이에 쓴다 */
+  heights: Heights;
   onClose: () => void;
 }) {
   // 처음은 가로. 고른 방향은 기억하지 않는다
@@ -87,8 +91,8 @@ export default function PrintPreview({
 
   // 자차는 머리에 내비 목록 QR. 종이 QR은 주소를 빼고 담는다(촘촘하면 휴대폰 카메라로 읽기 어렵다, DESIGN 3.4)
   const qrLink = useMemo(
-    () => (settings.mode === "car" && plan.orderIds.length > 0 ? navLinkUrl(window.location.origin, withoutNames(navDayFromPlan(settings, plan, parcels, day))) : null),
-    [settings, plan, parcels, day],
+    () => (settings.mode === "car" && plan.orderIds.length > 0 ? paperNavLink(window.location.origin, navDayFromPlan(settings, plan, parcels, day, heights)) : null),
+    [settings, plan, parcels, day, heights],
   );
   const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null);
   const paper = A4[orientation];

@@ -3,18 +3,23 @@
 // 링크 모양: https://(사이트)/go#v1.(날짜).(일차).(날 수).(주소 앞부분).(필지)…
 // - 쓰는 글자는 영문 · 숫자 · '-' · '_' · '.'뿐이다. QR · 메신저의 자동 링크가 중간에서 끊지 않게.
 // - 필지 하나 = 짧은 주소 . 위도 . 경도 . 걷기. 주소는 base64url(UTF-8), 좌표는 1e-5도 단위 정수를 앞 필지와의 차이로 36진수.
-// - 걷기: 비어 있으면 차로 가는 필지, 'w'면 걸어 들어가지만 차 세우는 곳을 모름, '(위도차)_(경도차)[_(m)]'면 차 세우는 곳(필지와의 차이).
+// - 걷기: 비어 있으면 차로 가는 필지, 'w'면 걸어 들어가지만 차 세우는 곳을 모름, '(위도차)_(경도차)[_(m)[_(오른 높이)]]'면 차 세우는 곳(필지와의 차이).
+//   오른 높이는 차 세우는 곳 → 필지를 걸어 10m 이상 오를 때만 담는다(그때 거리를 모르면 거리 칸은 빈다). 없는 옛 링크도 그대로 읽는다.
 // - 출발지는 담지 않는다(집일 수 있다). `#` 뒤라 서버로 가지 않는다(5장).
 // - A4 종이 QR은 주소를 비워서 담는다(withoutNames). 주소까지 담으면 QR이 너무 촘촘해진다(플랜 11-3).
 
-import { commonPrefix } from "./printLayout";
+import { commonPrefix, PRINT_QR_MM } from "./printLayout";
+import { moduleMm, qrPath } from "./qr";
 import type { RoutePlan } from "./route";
+import { CLIMB_MIN_M, legClimbs, type Heights } from "./terrain";
 import type { Coord, Parcel, RouteSettings } from "./types";
 
 export const NAV_LINK_VERSION = "v1";
 const SCALE = 1e5;
 /** 링크 하나에 담는 필지 수의 상한 (동선 상한과 같다) */
 const MAX_STOPS = 30;
+/** 종이 QR의 한 칸이 이보다 작아지면 휴대폰 카메라로 읽기 어렵다(mm, DESIGN 3.4) */
+const PAPER_MODULE_MM = 0.3;
 
 export type NavStop = {
   /** 방문 번호 (그날 1부터) */
@@ -29,6 +34,8 @@ export type NavStop = {
   park?: Coord;
   /** 차 세우는 곳에서 필지까지 걷는 거리(m). 차 세우는 곳을 알고 거리를 알 때만 */
   walkMeters?: number;
+  /** 차 세우는 곳에서 필지까지 걸어 오르는 높이(m). 10m 이상일 때만 */
+  rise?: number;
 };
 
 export type NavDay = {
@@ -42,8 +49,15 @@ export type NavDay = {
   stops: NavStop[];
 };
 
-/** 하루 계획 → 링크에 담을 내용. day는 나눈 동선일 때 { index(0부터), count } */
-export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels: readonly Parcel[], day: { index: number; count: number } | null): NavDay {
+/** 하루 계획 → 링크에 담을 내용. day는 나눈 동선일 때 { index(0부터), count }, heights를 주면 걸어 오르는 높이도 담는다 */
+export function navDayFromPlan(
+  settings: RouteSettings,
+  plan: RoutePlan,
+  parcels: readonly Parcel[],
+  day: { index: number; count: number } | null,
+  heights: Heights = new Map(),
+): NavDay {
+  const climbs = legClimbs(settings, plan, parcels, heights);
   const byId = new Map(parcels.map((p) => [p.id, p]));
   const addresses = plan.orderIds.map((id) => byId.get(id)?.address ?? "");
   const prefix = commonPrefix(addresses);
@@ -53,6 +67,8 @@ export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels
     const leg = plan.legs[i];
     const walk = !!leg?.roadEndWalk;
     const park = walk ? leg?.roadEndCoord : undefined;
+    const climb = climbs[i];
+    const rise = park && climb?.walked && climb.rise !== null && climb.rise >= CLIMB_MIN_M ? Math.round(climb.rise) : undefined;
     return {
       order: i + 1,
       name: addresses[i].slice(prefix.length).trim() || addresses[i],
@@ -60,6 +76,7 @@ export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels
       walk,
       ...(park ? { park: roundCoord(park) } : {}),
       ...(park && leg?.roadEndMeters !== undefined ? { walkMeters: Math.round(leg.roadEndMeters) } : {}),
+      ...(rise !== undefined ? { rise } : {}),
     };
   });
   return { date: settings.date, day: day ? day.index + 1 : 1, dayCount: day ? day.count : 1, prefix, stops };
@@ -68,6 +85,14 @@ export function navDayFromPlan(settings: RouteSettings, plan: RoutePlan, parcels
 /** A4 종이 QR용: 주소(앞부분 포함)를 비운다. 목록은 '○번'으로, 내비에는 '○번 필지'로 보인다 (DESIGN 3.4) */
 export function withoutNames(d: NavDay): NavDay {
   return { ...d, prefix: "", stops: d.stops.map((s) => ({ ...s, name: "" })) };
+}
+
+/** A4 종이 QR에 담는 링크: 주소를 뺀다. 오른 높이는 한 칸이 0.3mm 이상일 때만 담는다(걸어 들어가는 필지가 많으면 뺀다) */
+export function paperNavLink(siteOrigin: string, d: NavDay): string {
+  const bare = withoutNames(d);
+  const full = navLinkUrl(siteOrigin, bare);
+  if (moduleMm(qrPath(full), PRINT_QR_MM) >= PAPER_MODULE_MM) return full;
+  return navLinkUrl(siteOrigin, { ...bare, stops: bare.stops.map((s) => ({ ...s, rise: undefined })) });
 }
 
 /** 링크의 # 뒤에 들어갈 글자 */
@@ -210,22 +235,30 @@ function walkField(s: NavStop, lat: number, lng: number): string {
   if (!s.walk) return "";
   if (!s.park) return "w";
   const parts = [int36(toUnits(s.park.lat) - lat), int36(toUnits(s.park.lng) - lng)];
-  if (s.walkMeters !== undefined) parts.push(int36(Math.round(s.walkMeters)));
+  if (s.walkMeters !== undefined || s.rise !== undefined) parts.push(s.walkMeters !== undefined ? int36(Math.round(s.walkMeters)) : "");
+  if (s.rise !== undefined) parts.push(int36(s.rise));
   return parts.join("_");
 }
 
-function parseWalk(text: string, lat: number, lng: number): Pick<NavStop, "walk" | "park" | "walkMeters"> {
+function parseWalk(text: string, lat: number, lng: number): Pick<NavStop, "walk" | "park" | "walkMeters" | "rise"> {
   if (text === "") return { walk: false };
   if (text === "w") return { walk: true };
   const parts = text.split("_");
-  if (parts.length < 2 || parts.length > 3) throw new Error("걷기 칸이 깨졌어요");
+  if (parts.length < 2 || parts.length > 4) throw new Error("걷기 칸이 깨졌어요");
   const park = { lat: (lat + parseInt36(parts[0])) / SCALE, lng: (lng + parseInt36(parts[1])) / SCALE };
   if (!inKorea(park)) throw new Error("차 세우는 곳이 범위 밖이에요");
-  if (parts[2] === undefined) return { walk: true, park };
-  // 걷는 거리는 0 이상의 안전한 정수만 (손댄 링크가 "걸어서 약 -1m"로 보이지 않게, PR #28 리뷰)
-  const walkMeters = parseInt36(parts[2]);
-  if (!Number.isSafeInteger(walkMeters) || walkMeters < 0) throw new Error("걷는 거리가 깨졌어요");
-  return { walk: true, park, walkMeters };
+  const [, , metersText, riseText] = parts;
+  // 높이가 붙은 링크에서는 거리 칸이 비어 있을 수 있다
+  const walkMeters = metersText === undefined || (metersText === "" && riseText !== undefined) ? undefined : wholeNumber(metersText, 0, "걷는 거리가 깨졌어요");
+  const rise = riseText === undefined ? undefined : wholeNumber(riseText, CLIMB_MIN_M, "오른 높이가 깨졌어요");
+  return { walk: true, park, ...(walkMeters !== undefined ? { walkMeters } : {}), ...(rise !== undefined ? { rise } : {}) };
+}
+
+/** min 이상의 안전한 정수만 (손댄 링크가 "걸어서 약 -1m"처럼 보이지 않게, PR #28 리뷰) */
+function wholeNumber(text: string, min: number, message: string): number {
+  const value = parseInt36(text);
+  if (!Number.isSafeInteger(value) || value < min) throw new Error(message);
+  return value;
 }
 
 /** 네이버 문서의 좌표 범위(위도 31.43~44.35, 경도 122.37~132.00)를 넘으면 깨진 링크로 본다 */

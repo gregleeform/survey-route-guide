@@ -249,7 +249,12 @@ export default function NavList() {
                 {s.walk && (
                   <span className="text-xs leading-5 text-orange-800">
                     <strong className="mr-1 rounded-sm border border-orange-700 px-1">P</strong>
-                    {s.park ? `차 세우는 곳${s.walkMeters !== undefined ? ` · 걸어서 약 ${s.walkMeters}m` : ""}` : "차 세우는 곳을 못 찾았어요"}
+                    {s.park ? `차 세우는 곳${s.walkMeters !== undefined && s.rise === undefined ? ` · 걸어서 약 ${s.walkMeters}m` : ""}` : "차 세우는 곳을 못 찾았어요"}
+                  </span>
+                )}
+                {s.rise !== undefined && (
+                  <span data-testid="go-climb" className="mt-0.5 self-start rounded-md border border-orange-700 bg-orange-50 px-1.5 text-xs font-bold leading-5 text-orange-900">
+                    ▲ 오르막 {s.rise}m{s.walkMeters !== undefined && ` · 걸어서 약 ${s.walkMeters}m`}
                   </span>
                 )}
                 {isSent && <span className="text-xs leading-5 text-[var(--muted)]">보냄 ✓</span>}

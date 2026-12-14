@@ -752,7 +752,7 @@ export default function Workspace() {
   const canNavSend = result?.settings.mode === "car" && parcelCount > 0;
   function openNavSend() {
     if (!result || !viewPlan || !viewSettings) return;
-    const day = navDayFromPlan(viewSettings, viewPlan, result.parcels, result.days ? { index: result.dayIndex, count: result.days.length } : null);
+    const day = navDayFromPlan(viewSettings, viewPlan, result.parcels, result.days ? { index: result.dayIndex, count: result.days.length } : null, heights);
     const link = navLinkUrl(window.location.origin, day);
     // 휴대폰에서 만든 동선이면 같은 목록을 새 탭으로 바로 연다 (결과 화면은 그대로 남는다)
     if (phonePlatform(navigator.userAgent, navigator.maxTouchPoints)) {
@@ -775,6 +775,7 @@ export default function Workspace() {
           day={result.days ? { index: result.dayIndex, count: result.days.length } : null}
           records={records}
           excludedCount={result.excluded.length}
+          heights={heights}
           onClose={() => setPrinting(false)}
         />
       )}

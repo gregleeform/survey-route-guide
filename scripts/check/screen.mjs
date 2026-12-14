@@ -542,6 +542,18 @@ async function checkTerrain(browser, view, folder) {
     check((await id("climb-total").innerText()) === "걸어서 ↑12m ↓0m" && car.includes("▲") && car.includes("SRTM") && (await id("elevation-card").locator("line[data-climb]").count()) === 0, "자차의 그래프: 걸어 오른 합계와 ▲, 차로 온 선은 굵게 긋지 않음", await id("climb-total").innerText());
     await page.screenshot({ path: join(folder, `terrain-car-${view.id}.png`) });
 
+    // 내비 목록: [내비로 보내기]의 링크에 오른 높이가 담겨, 그 필지에 배지가 뜬다
+    await id("nav-send").click();
+    const link = await id("nav-send-link").inputValue();
+    await id("nav-send-close").click();
+    const list = await context.newPage();
+    await list.goto(link);
+    await list.getByTestId("go-title").waitFor();
+    const badges = await list.getByTestId("go-climb").allInnerTexts();
+    check(badges.join() === "▲ 오르막 12m · 걸어서 약 300m", "내비 목록: 걸어 오르는 필지에 오르막 배지", badges.join(" | "));
+    await list.screenshot({ path: join(folder, `terrain-go-${view.id}.png`), fullPage: true });
+    await list.close();
+
     await id("tab-compare").click();
     await id("compare-calc-walk").click();
     await id("compare-total-walk").waitFor();
