@@ -18,8 +18,10 @@ export const PAPER: Record<Orientation, { width: number; height: number }> = {
 export type PrintLayout = {
   headerMm: number;
   footerMm: number;
-  /** 머리와 꼬리를 뺀 몸통 높이 */
+  /** 머리 · 고도 띠 · 꼬리를 뺀 몸통 높이 */
   bodyMm: number;
+  /** 몸통 아래의 고도 띠 높이 (해발을 모르면 0) */
+  stripMm: number;
   map: { width: number; height: number };
   /** 지도와 표 사이, 세로형의 범례 줄 높이 */
   gapMm: number;
@@ -33,20 +35,23 @@ export type PrintLayout = {
 
 /** 자차 인쇄물 머리 오른쪽의 내비 목록 QR 한 변 (둘레 흰 칸 포함). 주소를 뺀 30곳 링크도 한 칸이 0.3mm 이상이다 (플랜 11-3 · 11-6) */
 export const PRINT_QR_MM = 22;
+/** 종이 아래의 고도 띠 높이 (플랜 18-5) */
+export const PRINT_STRIP_MM = 14;
 
 const HEAD_ROW = 6;
 const MAX_ROW = 8;
 const MAX_PORTRAIT_MAP = 150;
 const floor1 = (v: number) => Math.floor(v * 10) / 10;
 
-/** count: 필지 수. 표는 머리글 · 출발지 · 필지 줄이다. qr: 머리에 내비 목록 QR을 넣는다(자차) — 머리가 높아진 만큼 몸통이 줄어든다 */
-export function printLayout(count: number, orientation: Orientation, qr = false): PrintLayout {
+/** count: 필지 수. 표는 머리글 · 출발지 · 필지 줄이다. qr: 머리에 내비 목록 QR을 넣는다(자차), strip: 아래에 고도 띠를 넣는다 — 그만큼 몸통이 줄어든다 */
+export function printLayout(count: number, orientation: Orientation, qr = false, strip = false): PrintLayout {
   const page = PAPER[orientation];
   const headerMm = qr ? PRINT_QR_MM + 2 : 15;
   const footerMm = 8;
-  const bodyMm = page.height - headerMm - footerMm;
+  const stripMm = strip ? PRINT_STRIP_MM : 0;
+  const bodyMm = page.height - headerMm - footerMm - stripMm;
   const rows = count + 1;
-  const base = { headerMm, footerMm, bodyMm, headRowMm: HEAD_ROW, fontPt: 9 };
+  const base = { headerMm, footerMm, bodyMm, stripMm, headRowMm: HEAD_ROW, fontPt: 9 };
   if (orientation === "landscape") {
     // 지도는 왼쪽 정사각형(범례는 지도 아래 한 줄), 표는 오른쪽
     const legendMm = 6;
@@ -55,10 +60,10 @@ export function printLayout(count: number, orientation: Orientation, qr = false)
     const rowMm = floor1(Math.min(MAX_ROW, (bodyMm - HEAD_ROW) / rows));
     return { ...base, map: { width: side, height: side }, gapMm, legendMm, tableWidthMm: page.width - side - gapMm, rowMm };
   }
-  // 지도는 위, 표는 아래. 필지가 많으면 줄을 낮추고 지도 칸을 줄인다
+  // 지도는 위, 표는 아래. 필지가 많으면 줄을 낮추고 지도 칸을 줄인다. 고도 띠까지 있으면 조금 더 낮춘다(지도 70mm를 지키게)
   const legendMm = 6;
   const gapMm = 3;
-  const rowMm = rows > 20 ? 5 : 6.5;
+  const rowMm = rows > 20 ? (strip ? 4.6 : 5) : 6.5;
   const mapHeight = floor1(Math.min(MAX_PORTRAIT_MAP, bodyMm - gapMm - legendMm - HEAD_ROW - rows * rowMm));
   return { ...base, map: { width: page.width, height: mapHeight }, gapMm, legendMm, tableWidthMm: page.width, rowMm };
 }

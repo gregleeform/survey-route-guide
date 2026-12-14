@@ -13,7 +13,7 @@ import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
 import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
 import { navDayFromPlan, paperNavLink } from "@/lib/core/navLink";
 import type { RoutePlan } from "@/lib/core/route";
-import type { Heights } from "@/lib/core/terrain";
+import { graphPoints, type Heights } from "@/lib/core/terrain";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -42,7 +42,7 @@ export default function PrintPreview({
   day: { index: number; count: number } | null;
   records: SurveyRecords;
   excludedCount: number;
-  /** 받아 둔 해발 (좌표 → m): 종이 QR의 오르막 높이에 쓴다 */
+  /** 받아 둔 해발 (좌표 → m): 아래의 고도 띠와 종이 QR의 오르막 높이에 쓴다 */
   heights: Heights;
   onClose: () => void;
 }) {
@@ -94,7 +94,12 @@ export default function PrintPreview({
     () => (settings.mode === "car" && plan.orderIds.length > 0 ? paperNavLink(window.location.origin, navDayFromPlan(settings, plan, parcels, day, heights)) : null),
     [settings, plan, parcels, day, heights],
   );
-  const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null);
+  // 필지 해발을 하나라도 알면 종이 아래에 고도 띠를 넣는다
+  const elevation = useMemo(() => {
+    const points = graphPoints(settings, plan, parcels, heights);
+    return points.some((p) => p.id !== "origin" && p.height !== null) ? points : null;
+  }, [settings, plan, parcels, heights]);
+  const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null, elevation !== null);
   const paper = A4[orientation];
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
@@ -137,6 +142,7 @@ export default function PrintPreview({
               records={records}
               excludedCount={excludedCount}
               qrLink={qrLink}
+              elevation={elevation}
               mpp={mpp}
               map={
                 <KakaoMap

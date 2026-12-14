@@ -81,3 +81,32 @@ describe("scaleBar — 축척 막대", () => {
     expect(bar.px).toBeGreaterThan(40);
   });
 });
+
+// 플랜 18-5: 종이 아래의 고도 띠 (1~2cm)
+describe("printLayout — 고도 띠", () => {
+  const cases = (["landscape", "portrait"] as const).flatMap((o) => [false, true].flatMap((qr) => [1, 2, 18, 19, 20, 30].map((count) => [o, qr, count] as const)));
+
+  it.each(cases)("%s · QR %s · %d곳: 띠를 넣어도 한 장, 표 글자는 9pt", (orientation, qr, count) => {
+    const l = printLayout(count, orientation, qr, true);
+    const tableHeight = l.headRowMm + (count + 1) * l.rowMm;
+    expect(l.stripMm).toBeGreaterThanOrEqual(10);
+    expect(l.stripMm).toBeLessThanOrEqual(20);
+    expect(l.headerMm + l.bodyMm + l.stripMm + l.footerMm).toBeLessThanOrEqual(PAPER[orientation].height + 0.001);
+    if (orientation === "landscape") {
+      expect(tableHeight).toBeLessThanOrEqual(l.bodyMm);
+      expect(l.map.height + l.legendMm).toBeLessThanOrEqual(l.bodyMm + 0.001);
+    } else {
+      expect(l.map.height + l.gapMm + l.legendMm + tableHeight).toBeLessThanOrEqual(l.bodyMm + 0.001);
+      expect(l.map.height).toBeGreaterThanOrEqual(70);
+    }
+    expect(l.fontPt).toBe(9);
+    expect(l.rowMm).toBeGreaterThanOrEqual((l.fontPt * 25.4) / 72 + 1);
+  });
+
+  it("띠가 없으면 지금까지와 같다", () => {
+    for (const orientation of ["landscape", "portrait"] as const) {
+      expect(printLayout(30, orientation, true)).toEqual(printLayout(30, orientation, true, false));
+      expect(printLayout(30, orientation, true).stripMm).toBe(0);
+    }
+  });
+});

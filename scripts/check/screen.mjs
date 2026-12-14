@@ -1374,6 +1374,9 @@ async function checkPrint(browser, folder) {
       const rows = [...root.querySelectorAll('[data-testid="print-row"]')];
       const table = root.querySelector("table").getBoundingClientRect();
       const box = root.getBoundingClientRect();
+      // 아래의 고도 띠: 순서표와 같은 번호, 꼬리를 밀어내지 않음
+      const strip = root.querySelector('[data-testid="print-elevation"]');
+      const footer = root.querySelector("footer").getBoundingClientRect();
       // 머리의 내비 목록 QR(자차만): 종이 위 크기(mm)와 칸 수로 한 칸의 크기를 잰다
       const qr = root.querySelector('[data-testid="print-qr"]');
       const qrMm = qr ? parseFloat(qr.style.width) : 0;
@@ -1385,7 +1388,14 @@ async function checkPrint(browser, folder) {
         numbers: images.filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d+)<\/text>/)?.[1]).filter(Boolean).length,
         tiles: images.filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).length,
         lines: [...map.querySelectorAll("svg path")].filter((p) => parseFloat(p.style.strokeWidth) >= 3).length,
-        fits: table.bottom <= box.bottom + 1 && table.right <= box.right + 1,
+        fits: table.bottom <= box.bottom + 1 && table.right <= box.right + 1 && footer.bottom <= box.bottom + 1,
+        strip: strip
+          ? {
+              orders: [...strip.querySelectorAll("[data-order]")].map((t) => t.textContent),
+              heights: strip.querySelectorAll("[data-height]").length,
+              inside: strip.getBoundingClientRect().bottom <= footer.top + 1 && strip.getBoundingClientRect().top >= table.bottom - 1,
+            }
+          : null,
         rowHeights: Math.max(...rows.map((r) => r.getBoundingClientRect().height)) - Math.min(...rows.map((r) => r.getBoundingClientRect().height)),
       };
     });
@@ -1406,6 +1416,9 @@ async function checkPrint(browser, folder) {
       // 주소가 하나뿐이면 머리로 올릴 공통 앞부분이 없다
       if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
       run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
+      // 왕복이라 출발 · 필지 · 복귀
+      const orders = ["출발", ...Array.from({ length: count }, (_, i) => String(i + 1)), "복귀"].join();
+      run.check(r.strip && r.strip.inside && r.strip.orders.join() === orders && r.strip.heights === count + 2, `${label}: 아래의 고도 띠(표와 같은 번호, 점마다 해발)`, r.strip ? `번호 ${r.strip.orders.length} · 해발 ${r.strip.heights}${r.strip.inside ? "" : " · 띠가 표나 꼬리와 겹침"}` : "띠 없음");
       run.check(r.qr && r.qr.inHeader && r.qr.mm === 22 && r.qr.module >= 0.3, `${label}: 머리에 내비 목록 QR(22mm, 한 칸 0.3mm 이상)`, r.qr ? `${r.qr.mm}mm · ${r.qr.cells}칸 · 한 칸 ${r.qr.module.toFixed(2)}mm` : "QR 없음");
     }
     const named = await session.page.title(); // 브라우저는 PDF 파일 이름을 화면 제목에서 가져온다
