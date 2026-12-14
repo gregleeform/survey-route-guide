@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: [17](plans/17-walk-mode.md) 도보 되살리기.** 다음은 [18](plans/18-terrain-view.md) → [19](plans/19-high-first.md)(지형 보기 → 높은 곳 먼저, 2026-12-14 계획). 플랜 16까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16. 배포: https://gil-jabi.vercel.app
+> **다음 플랜: [18](plans/18-terrain-view.md) → [19](plans/19-high-first.md)**(지형 보기 → 높은 곳 먼저, 2026-12-14 계획). 플랜 17까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -66,7 +66,7 @@
 | [14](plans/done/14-sample-file.md) | 예시 파일 받기와 사용법 보강 — 공개 장소 5곳 xlsx · csv(작고 연한 경고 문구), 사용법에 차 세우는 곳을 정하는 법, `/go`에 네이버 [안내 시작] 안내 | 기능 | 완료 (PR #42 · #43, 배포 확인) | `public/sample/`(새) `lib/core/publicPaths.ts` `components/SampleFiles.tsx`(새) `components/guide/` `components/upload/` `components/go/` `README.md` |
 | [15](plans/done/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 ① 패널에 엑셀 칸 그림 · 예시 파일 · 사용법 링크, 지도 위에 pilji식 소개 카드 | 기능 | 완료 (PR #45, 배포 확인) | `components/upload/UploadGuide.tsx`(새) `components/map/MapIntro.tsx`(새) `lib/core/sampleRows.ts`(새) `components/Workspace.tsx` |
 | [16](plans/done/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 완료 (PR #48, 배포 확인 · 카톡 실제 확인은 사용자가 나중에) | `lib/core/ogMeta.ts`(새) `public/og.png`(새) `docs/images/og.svg`(새) `app/layout.tsx` `lib/core/publicPaths.ts` |
-| [17](plans/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 대기 (스코프 확정) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
+| [17](plans/done/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 완료 (2026-12-14) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
 | [18](plans/18-terrain-view.md) | 지형 보기 — 필지 해발(고도 서비스 18-0에서 고름), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 대기 (스코프 확정) | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
 | [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 견주기 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
 
