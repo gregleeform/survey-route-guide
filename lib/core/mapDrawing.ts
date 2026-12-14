@@ -1,8 +1,10 @@
 // Design Ref: §8.7 지도 그리기 — 동선 계획을 지도에 그릴 모양으로 바꾼다.
 // 지도 SDK를 모르는 순수 계산이다(위경도와 숫자만 주고받는다). 카카오 지도 코드는 이 결과를 그리기만 한다.
 
+import { straightDistanceKm } from "./distance";
 import { legPoints, type RoutePlan } from "./route";
 import { stepInfo } from "./stepView";
+import { CLIMB_MIN_M, heightKey, legClimbs, type Heights } from "./terrain";
 import type { Coord, Parcel, RouteSettings, TravelMode } from "./types";
 
 export type DrawnLine = {
@@ -115,16 +117,22 @@ export function mapScale(metersPerPixel: number): MapScale {
 // ── 날짜별 그리기 ──────────────────────────────────────────────────────
 
 /** fade: 구간 하나씩 보기에서 지난(done) · 남은(next) 구간 */
-export type MapLine = DrawnLine & { color: string; fade?: "done" | "next" };
+/** climb: 걸어서 오르는 선 (화살표 모양을 다르게 한다) */
+export type MapLine = DrawnLine & { color: string; fade?: "done" | "next"; climb?: true };
 
-/** 차 세우는 곳: 필지 id, 도로 끝 좌표, 필지까지의 거리(m, 알 때만) */
-export type Parking = { id: string; coord: Coord; meters?: number };
+/** 걸어서 오르는 구간의 "▲60m" 칩: 선의 가운데에 놓는다 */
+export type ClimbChip = { point: Coord; rise: number; color: string; atParking?: true };
+
+/** 차 세우는 곳: 필지 id, 도로 끝 좌표, 필지까지의 거리(m, 알 때만)와 걸어서 오르는 높이(10m 이상일 때만) */
+export type Parking = { id: string; coord: Coord; meters?: number; rise?: number };
 
 export type DaysDrawing = {
   /** 그리는 순서대로: 뒤의 선이 위에 온다 */
   lines: MapLine[];
-  /** 필지 id → 마커에 적을 글(순번, 나눴으면 일차-순번)과 색 */
-  labels: Record<string, { text: string; color: string; faded?: boolean }>;
+  /** 필지 id → 마커에 적을 글(순번, 나눴으면 일차-순번)과 색. elevation = 해발(m, 알 때만) */
+  labels: Record<string, { text: string; color: string; faded?: boolean; elevation?: number }>;
+  /** 보이는 날의 오르막 칩 (10m 이상 걸어 오르는 구간) */
+  climbs: ClimbChip[];
   /** 보이는 날의 차 세우는 곳 */
   parking: Parking[];
   /** 날짜별 필지 위치 (나눴을 때 구역을 그린다) */
@@ -137,15 +145,29 @@ export type DaysDrawing = {
   fitKey: string;
 };
 
+/** 선의 길이를 반으로 가르는 점 */
+function halfway(points: readonly Coord[]): Coord {
+  const lengths = points.slice(1).map((to, i) => straightDistanceKm(points[i], to));
+  let rest = lengths.reduce((sum, l) => sum + l, 0) / 2;
+  for (const [i, length] of lengths.entries()) {
+    if (rest <= length && length > 0) {
+      const t = rest / length;
+      return { lat: points[i].lat + (points[i + 1].lat - points[i].lat) * t, lng: points[i].lng + (points[i + 1].lng - points[i].lng) * t };
+    }
+    rest -= length;
+  }
+  return points[0];
+}
+
 /**
  * 하루 또는 여러 날의 계획을 한 지도에 그릴 모양으로 만든다. 나누지 않았으면 계획 하나짜리 배열을 넘긴다.
- * color는 나누지 않았을 때의 색, topDay(0부터)는 선을 맨 위에 그릴 날, hiddenDays는 꺼 둔 날이다.
+ * color는 나누지 않았을 때의 색, topDay(0부터)는 선을 맨 위에 그릴 날, hiddenDays는 꺼 둔 날이다. heights를 주면 해발과 오르막을 함께 담는다.
  */
 export function daysDrawing(
   settings: RouteSettings,
   plans: readonly RoutePlan[],
   parcels: readonly Parcel[],
-  options: { color: string; topDay: number; hiddenDays: readonly number[]; step?: { day: number; index: number } | null },
+  options: { color: string; topDay: number; hiddenDays: readonly number[]; step?: { day: number; index: number } | null; heights?: Heights },
 ): DaysDrawing {
   const split = plans.length > 1;
   const { step } = options;
@@ -161,30 +183,45 @@ export function daysDrawing(
   }));
   const shown = days.filter((d) => !d.hidden);
   const ordered = [...shown].sort((a, b) => Number(a.day === options.topDay) - Number(b.day === options.topDay));
-  const lines = ordered.flatMap((d) =>
-    d.drawing.segments.map((s): MapLine => {
+  const heights: Heights = options.heights ?? new Map();
+  const climbs: ClimbChip[] = [];
+  /** 필지 id → P에서 걸어 오르는 높이 */
+  const riseAtParking = new Map<string, number>();
+  const lines = ordered.flatMap((d) => {
+    const rises = legClimbs(settings, d.plan, parcels, heights);
+    return d.drawing.segments.map((s): MapLine => {
       const fade = info && s.leg !== step!.index ? (s.leg < step!.index ? "done" : "next") : undefined;
-      return { kind: s.kind, points: s.points, color: d.color, ...(fade ? { fade } : {}) };
-    }),
-  );
+      // 자차는 차 세우는 곳 → 필지의 걷는 선, 그 밖에는 그 구간의 선이 걷는 구간이다
+      const walking = settings.mode === "car" ? s.kind === "walk" : s.kind !== "walk";
+      const climb = rises[s.leg];
+      const up = walking && climb.walked && climb.rise !== null && climb.rise >= CLIMB_MIN_M ? climb.rise : null;
+      if (up !== null && settings.mode === "car") riseAtParking.set(d.plan.legs[s.leg].to, up);
+      if (up !== null && !fade) climbs.push({ point: halfway(s.points), rise: up, color: d.color, ...(settings.mode === "car" ? { atParking: true as const } : {}) });
+      return { kind: s.kind, points: s.points, color: d.color, ...(fade ? { fade } : {}), ...(up !== null ? { climb: true as const } : {}) };
+    });
+  });
   // 지금 구간을 맨 위에 그린다
   if (info) lines.sort((a, b) => Number(!a.fade) - Number(!b.fade));
   const labels: DaysDrawing["labels"] = {};
   shown.forEach((d) =>
     d.plan.orderIds.forEach((id, i) => {
       const faded = info ? i + 1 !== info.toOrder && i + 1 !== info.fromOrder : undefined;
-      labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color, ...(faded === undefined ? {} : { faded }) };
+      const coord = coordOf.get(id);
+      const elevation = coord ? heights.get(heightKey(coord)) : undefined;
+      labels[id] = { text: split ? `${d.day + 1}-${i + 1}` : `${i + 1}`, color: d.color, ...(faded === undefined ? {} : { faded }), ...(typeof elevation === "number" ? { elevation } : {}) };
     }),
   );
   const parking = shown.flatMap((d) =>
-    d.plan.legs.flatMap((l): Parking[] => (l.roadEndWalk && l.to !== "origin" && l.roadEndCoord ? [{ id: l.to, coord: l.roadEndCoord, ...(l.roadEndMeters !== undefined ? { meters: l.roadEndMeters } : {}) }] : [])),
+    d.plan.legs.flatMap((l): Parking[] => (l.roadEndWalk && l.to !== "origin" && l.roadEndCoord
+      ? [{ id: l.to, coord: l.roadEndCoord, ...(l.roadEndMeters !== undefined ? { meters: l.roadEndMeters } : {}), ...(riseAtParking.has(l.to) ? { rise: riseAtParking.get(l.to) } : {}) }]
+      : [])),
   );
   const zones = split ? shown.map((d) => ({ color: d.color, points: d.plan.orderIds.flatMap((id) => coordOf.get(id) ?? []) })) : [];
   const points = info ? info.focus : shown.length > 0 ? shown.flatMap((d) => d.drawing.points) : [settings.origin.coord];
   // 보이는 필지와 출발지가 같으면 같은 값: 순서를 바꿔 경로 모양이 달라져도 보던 위치를 지킨다. 구간 보기에서는 구간마다 다르다
   const { lat, lng } = settings.origin.coord;
   const fitKey = info ? `step:${step!.day}:${step!.index}:${info.from.name}>${info.to.name}` : `${lat},${lng}:${shown.flatMap((d) => d.plan.orderIds).sort().join()}`;
-  return { lines, labels, parking, zones, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
+  return { lines, labels, climbs, parking, zones, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, fitKey };
 }
 
 // ── 범례 ────────────────────────────────────────────────────────────────
@@ -246,10 +283,10 @@ export function arrowsAlong(points: readonly Coord[], metersPerPixel: number): A
   return arrows;
 }
 
-/** 지도에 놓을 화살표: 길찾기 구간에만, 선의 색과 함께. bounds를 주면 그 안의 것만(가까이 확대했을 때 화면 밖까지 만들지 않는다) */
-export function routeArrows(lines: readonly MapLine[], metersPerPixel: number, bounds?: Bounds): (Arrow & { color: string })[] {
+/** 지도에 놓을 화살표: 길찾기 구간과 걸어 오르는 선에, 선의 색과 함께. bounds를 주면 그 안의 것만(가까이 확대했을 때 화면 밖까지 만들지 않는다) */
+export function routeArrows(lines: readonly MapLine[], metersPerPixel: number, bounds?: Bounds): (Arrow & { color: string; climb?: true })[] {
   const inside = (p: Coord) => !bounds || (p.lat >= bounds.south && p.lat <= bounds.north && p.lng >= bounds.west && p.lng <= bounds.east);
   return lines
-    .filter((l) => l.kind === "road")
-    .flatMap((l) => arrowsAlong(l.points, metersPerPixel).filter((a) => inside(a.point)).map((a) => ({ ...a, color: l.color })));
+    .filter((l) => l.kind === "road" || l.climb)
+    .flatMap((l) => arrowsAlong(l.points, metersPerPixel).filter((a) => inside(a.point)).map((a) => ({ ...a, color: l.color, ...(l.climb ? { climb: true as const } : {}) })));
 }

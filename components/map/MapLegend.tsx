@@ -9,6 +9,7 @@ export default function MapLegend({
   split,
   zones,
   parking,
+  heights,
 }: {
   /** 지도에 실제로 그린 선 모양 */
   items: LegendItem[];
@@ -18,6 +19,8 @@ export default function MapLegend({
   split: boolean;
   zones: boolean;
   parking: boolean;
+  /** 번호 아래에 해발이 보이는지 */
+  heights: boolean;
 }) {
   return (
     <div data-testid="legend" className="space-y-1 text-[13px]">
@@ -42,6 +45,11 @@ export default function MapLegend({
         </p>
       )}
       <p className="text-xs text-muted">{split ? "마커의 1-3은 1일차 3번째 방문이에요." : "마커의 숫자는 방문 순서예요."} 검은 네모는 출발지예요.</p>
+      {heights && (
+        <p data-testid="legend-heights" className="text-xs text-muted">
+          번호 아래는 해발, <b>▲</b>는 걸어서 오르는 높이(10m 이상)예요. 높이 자료: SRTM (U.S. Geological Survey)
+        </p>
+      )}
     </div>
   );
 }

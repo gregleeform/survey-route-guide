@@ -31,6 +31,8 @@ import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
 import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
 import { fetchCarLegs, LEG_FETCHERS, RouteLegsError } from "@/lib/client/routeLegs";
+import { requestHeights } from "@/lib/client/elevation";
+import { heightKey, heightPoints } from "@/lib/core/terrain";
 import ResultPanel from "@/components/result/ResultPanel";
 import ResultOverview from "@/components/result/ResultOverview";
 import ExportButton from "@/components/result/ExportButton";
@@ -211,6 +213,24 @@ export default function Workspace() {
   // 순서를 바꿔 구간 수가 줄면 마지막 구간을 본다
   const stepIndex = viewPlan && stepAt !== null && viewPlan.legs.length > 0 ? Math.min(stepAt, viewPlan.legs.length - 1) : null;
   const legStep = result && viewPlan && stepIndex !== null ? stepInfo(result.settings, viewPlan, result.parcels, stepIndex) : null;
+  // 지형 보기: 결과에 나오는 지점의 해발을 받아 둔다. 저장하지 않고 화면에만 들고 있다. 못 받은 지점은 지점이 달라질 때 다시 묻는다
+  const [heights, setHeights] = useState<ReadonlyMap<string, number>>(new Map());
+  const askingHeights = useRef(new Set<string>());
+  const heightTargets = result ? heightPoints(result.settings, result.days ?? [result.plan], result.parcels) : [];
+  const heightTargetKey = heightTargets.map(heightKey).sort().join(";");
+  const askHeights = useEffectEvent(() => {
+    const missing = heightTargets.filter((p) => !heights.has(heightKey(p)) && !askingHeights.current.has(heightKey(p)));
+    if (missing.length === 0) return;
+    missing.forEach((p) => askingHeights.current.add(heightKey(p)));
+    requestHeights(missing).then((values) => {
+      missing.forEach((p) => askingHeights.current.delete(heightKey(p)));
+      const got = missing.flatMap((p, i) => (values[i] === null ? [] : [[heightKey(p), values[i]] as const]));
+      if (got.length > 0) setHeights((current) => new Map([...current, ...got]));
+    });
+  });
+  useEffect(() => {
+    if (heightTargetKey) askHeights();
+  }, [heightTargetKey]);
   const drawing = useMemo(
     // 지도에는 켠 날을 모두 그리고, 고른 날의 선을 맨 위에 둔다. 구간 보기에서는 보고 있는 날의 지금 구간을 보여 준다
     () =>
@@ -220,9 +240,10 @@ export default function Workspace() {
             topDay: result.dayIndex,
             hiddenDays: result.hiddenDays,
             step: stepIndex === null ? null : { day: result.days ? result.dayIndex : 0, index: stepIndex },
+            heights,
           })
         : null,
-    [result, stepIndex],
+    [result, stepIndex, heights],
   );
   const pickingOrigin = pickingId === ORIGIN_PICK;
 
@@ -889,6 +910,7 @@ export default function Workspace() {
                   legend={legendItems(result.settings.mode, drawing?.lines ?? [])}
                   zonesShown={views.zones && !!drawing?.zones.length}
                   parkingShown={views.parking && !!drawing?.parking.length}
+                  heightsShown={Object.values(drawing?.labels ?? {}).some((l) => l.elevation !== undefined)}
                   showArrows={showArrows}
                   onShowArrows={setShowArrows}
                   onSplit={handleSplit}

@@ -6,7 +6,7 @@ import { orderLabel, type MarkerArt } from "@/components/map/markers";
 import { DRAG, dropTarget, labelUnder, type LabelHit } from "@/lib/core/mapDrag";
 
 /** 지도에 놓인 번호 라벨: 자리와 모양 */
-export type PlacedLabel = LabelHit & { text: string; color: string; scale: number };
+export type PlacedLabel = LabelHit & { text: string; color: string; scale: number; elevation?: number };
 
 type Point = { x: number; y: number };
 type Press = {
@@ -35,7 +35,7 @@ function sprite(layer: HTMLElement, art: MarkerArt, at: Point, style: Partial<CS
 function place(img: HTMLImageElement, at: Point, scale = 1) {
   img.style.transform = `translate(${at.x - parseFloat(img.style.width) / 2}px, ${at.y - parseFloat(img.style.height) / 2}px) scale(${scale})`;
 }
-const artOf = (l: PlacedLabel) => orderLabel(l.text, l.color, l.scale);
+const artOf = (l: PlacedLabel) => orderLabel(l.text, l.color, l.scale, l.elevation);
 
 export function useLabelDrag({
   boxRef,

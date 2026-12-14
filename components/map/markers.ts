@@ -1,6 +1,6 @@
 // 지도 마커 그림: 그림 파일 없이 SVG로 직접 만든다. scale은 지도 확대 단계에 맞춘 크기 비율이다(lib/core/mapDrawing의 mapScale).
 
-import { labelSize } from "@/lib/core/mapLabels";
+import { ELEVATION_TAG_HEIGHT, elevationTagWidth, labelSize } from "@/lib/core/mapLabels";
 
 export type MarkerArt = {
   src: string;
@@ -27,13 +27,20 @@ export function parcelPin(color: string, checked: boolean, scale: number): Marke
   return art(32, 40, 16, 40, scale, drop(color) + mark);
 }
 
-/** 방문 순번 라벨: 둥근 말풍선의 글 부분. 실제 위치까지 잇는 선과 점은 따로 그린다(라벨이 겹치면 라벨만 옮기기 때문). 크기는 labelSize와 같다 */
-export function orderLabel(text: string, color: string, scale: number): MarkerArt {
-  const { width, height } = labelSize(text, 1);
+/** 방문 순번 라벨: 둥근 말풍선의 글 부분. 실제 위치까지 잇는 선과 점은 따로 그린다(라벨이 겹치면 라벨만 옮기기 때문). 해발을 알면 아래에 작은 칸을 붙인다. 크기는 labelSize와 같다 */
+export function orderLabel(text: string, color: string, scale: number, elevation?: number): MarkerArt {
+  const { width, height } = labelSize(text, 1, elevation);
+  const pill = labelSize(text, 1);
   const size = text.includes("-") || text.length > 1 ? 13 : 14;
-  const body =
-    `<rect x='1' y='1' width='${width - 2}' height='${height - 2}' rx='${(height - 2) / 2}' fill='${color}' stroke='white' stroke-width='1.5'/>` +
-    `<text x='${width / 2}' y='${height / 2 + size * 0.36}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${text}</text>`;
+  let body =
+    `<rect x='${(width - pill.width) / 2 + 1}' y='1' width='${pill.width - 2}' height='${pill.height - 2}' rx='${(pill.height - 2) / 2}' fill='${color}' stroke='white' stroke-width='1.5'/>` +
+    `<text x='${width / 2}' y='${pill.height / 2 + size * 0.36}' font-size='${size}' font-weight='700' text-anchor='middle' fill='white' font-family='Arial, sans-serif'>${text}</text>`;
+  if (elevation !== undefined) {
+    const tag = elevationTagWidth(elevation);
+    body +=
+      `<rect x='${(width - tag) / 2 + 0.5}' y='${pill.height}' width='${tag - 1}' height='${ELEVATION_TAG_HEIGHT - 1}' rx='4' fill='white' stroke='${color}' stroke-width='1'/>` +
+      `<text x='${width / 2}' y='${pill.height + 10.5}' font-size='10.5' font-weight='700' text-anchor='middle' fill='#111827' font-family='Arial, sans-serif'>${elevation}m</text>`;
+  }
   return art(width, height, width / 2, height / 2, scale, body);
 }
 
@@ -47,17 +54,20 @@ export function originMarker(scale: number): MarkerArt {
   return art(28, 28, 14, 14, scale, `<rect x='2' y='2' width='24' height='24' rx='6' fill='#111827' stroke='white' stroke-width='2.5'/><rect x='9' y='9' width='10' height='10' rx='1' fill='white'/>`);
 }
 
-/** 가는 방향 화살표(흰 꺾쇠): 지도 위에 겹쳐 놓는 HTML. angle은 동쪽 0도, 시계 방향. 선 색의 어두운 테두리로 밝은 곳에서도 보이게 한다 */
-export function arrowElement(size: number, angle: number, color: string): HTMLElement {
+/** 가는 방향 화살표(흰 꺾쇠): 지도 위에 겹쳐 놓는 HTML. angle은 동쪽 0도, 시계 방향. 선 색의 어두운 테두리로 밝은 곳에서도 보이게 한다.
+ * 걸어서 오르는 선(climb)은 겹 꺾쇠로 그려 평지와 가른다 */
+export function arrowElement(size: number, angle: number, color: string, climb = false): HTMLElement {
   const el = document.createElement("div");
   el.dataset.testid = "route-arrow";
   el.style.cssText = `width:${size}px;height:${size}px;transform:rotate(${angle}deg);pointer-events:none`;
-  el.innerHTML = `<svg width='${size}' height='${size}' viewBox='0 0 12 12' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M4 2.5L8.5 6 4 9.5' stroke='${color}' stroke-width='4'/><path d='M4 2.5L8.5 6 4 9.5' stroke='white' stroke-width='2'/></svg>`;
+  if (climb) el.dataset.climb = "";
+  const d = climb ? "M2 2.5L6 6 2 9.5M6.5 2.5L10.5 6 6.5 9.5" : "M4 2.5L8.5 6 4 9.5";
+  el.innerHTML = `<svg width='${size}' height='${size}' viewBox='0 0 12 12' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='${d}' stroke='${color}' stroke-width='4'/><path d='${d}' stroke='white' stroke-width='2'/></svg>`;
   return el;
 }
 
-/** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리. P의 가운데가 도로 끝에 오게 놓는다 (높이 48px, 가운데 13px) */
-export function parkingElement(meters: number | undefined): HTMLElement {
+/** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리(10m 이상 오르면 높이도). P의 가운데가 도로 끝에 오게 놓는다 (높이 48px, 가운데 13px) */
+export function parkingElement(meters: number | undefined, rise?: number): HTMLElement {
   const root = document.createElement("div");
   root.dataset.testid = "parking";
   root.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;height:48px;pointer-events:none";
@@ -65,8 +75,20 @@ export function parkingElement(meters: number | undefined): HTMLElement {
   box.textContent = "P";
   box.style.cssText = "width:26px;height:26px;box-sizing:border-box;border:2.5px solid #111827;border-radius:7px;background:#fff;color:#111827;font:700 15px/21px sans-serif;text-align:center";
   const tag = document.createElement("span");
-  tag.textContent = meters === undefined ? "걸어서" : `걸어서 약 ${meters}m`;
+  tag.textContent = `${meters === undefined ? "걸어서" : `걸어서 약 ${meters}m`}${rise === undefined ? "" : ` · ▲${rise}m`}`;
   tag.style.cssText = "border-radius:6px;background:#111827;color:#fff;padding:2px 6px;font:700 11px/16px sans-serif;white-space:nowrap";
   root.append(box, tag);
   return root;
+}
+
+/** 오르막 칩의 크기 (번호 라벨이 덮지 않게 비워 둘 때 쓴다) */
+export const CLIMB_CHIP = { width: 52, height: 20 };
+
+/** 걸어서 오르는 구간의 "▲60m" 칩 */
+export function climbElement(rise: number, color: string): HTMLElement {
+  const el = document.createElement("div");
+  el.dataset.testid = "climb-chip";
+  el.textContent = `▲${rise}m`;
+  el.style.cssText = `border:2px solid ${color};border-radius:10px;background:#fff;color:#111827;padding:0 5px;font:700 11px/16px sans-serif;white-space:nowrap;pointer-events:none`;
+  return el;
 }
