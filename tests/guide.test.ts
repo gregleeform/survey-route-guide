@@ -70,7 +70,20 @@ describe("플랜 18: 높낮이 설명이 사용법과 README에 같이 있다", 
   it("소제목 · 규칙 · 한계 · 출처", () => {
     expect(GUIDE_CHAPTERS.find((c) => c.id === "read")?.subs?.some((s) => s.id === "read-height")).toBe(true);
     expect(readme.includes("### 높낮이")).toBe(true);
-    for (const word of ["10m 이상", "오르막 모름", "길 중간의 오르내림", "방문 순서에는 높이를 넣지 않아요", "2000년", "SRTM (U.S. Geological Survey)"]) {
+    for (const word of ["10m 이상", "오르막 모름", "길 중간의 오르내림", "처음에는 방문 순서에 높이를 넣지 않아요", "2000년", "SRTM (U.S. Geological Survey)"]) {
+      expect(count(sources, word), `사용법: ${word}`).toBeGreaterThan(0);
+      expect(readme.includes(word), `README: ${word}`).toBe(true);
+    }
+  });
+});
+
+describe("플랜 19: 높은 곳 먼저 설명이 사용법과 README에 같이 있다", () => {
+  const readme = readFileSync(join(__dirname, "..", "README.md"), "utf8");
+
+  it("소제목 · 켜는 곳 · 규칙 · 알림", () => {
+    expect(GUIDE_CHAPTERS.find((c) => c.id === "read")?.subs?.some((s) => s.id === "read-highfirst")).toBe(true);
+    expect(readme.includes("### 높은 곳 먼저")).toBe(true);
+    for (const word of ["걸어서 오르막 줄이기", "10m마다 1분", "700m 이하", "오르막을 따지지 않은 순서보다", "회색 점선", "처음에는 꺼져 있어요"]) {
       expect(count(sources, word), `사용법: ${word}`).toBeGreaterThan(0);
       expect(readme.includes(word), `README: ${word}`).toBe(true);
     }
