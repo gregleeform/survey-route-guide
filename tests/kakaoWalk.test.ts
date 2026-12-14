@@ -93,6 +93,22 @@ describe("fetchWalkLegs — 지점을 이은 구간들 (이동 수단 도보, �
     expect(r).toEqual([{ ok: false, status: null }, { ok: false, status: null }]);
   });
 
+  it("예산 끝에 시작한 요청은 남은 시간만큼만 기다린다 (하한 0.8초)", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    for (const [elapsed, expected] of [[7000, 1000], [7900, 800]] as const) {
+      timeout.mockClear();
+      let t = 0;
+      const f = vi.fn(async () => {
+        await Promise.resolve();
+        t = elapsed; // 먼저 보낸 요청들이 돌아왔을 때의 시각
+        return walkOk(100, 100);
+      });
+      await fetchWalkLegs([A, B, C, A, B, C, A], "K", { fetchImpl: asFetch(f), now: () => t });
+      expect(timeout.mock.calls.map((c) => c[0])).toEqual([4000, 4000, 4000, 4000, 4000, expected]);
+    }
+    timeout.mockRestore();
+  });
+
   it("일부 구간만 실패해도 나머지는 그대로 돌려준다", async () => {
     let n = 0;
     const f = vi.fn(async () => (++n === 2 ? json({ status: "TOO_FAR_AWAY" }) : walkOk(500, 480)));

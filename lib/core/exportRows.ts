@@ -149,6 +149,8 @@ export function buildExportContent(
     if (transit) {
       notes.push("방문 순서는 직선거리로 정했고, 구간별 시간(걷는 시간·환승 포함)과 환승 횟수는 카카오 대중교통 길찾기로 확인했습니다. 지금 운행 중인 노선 기준이며, 조사 날짜·출발 시각의 운행 시간표는 반영하지 않았습니다.");
     }
+  } else if (plan.legs.length > 0 && settings.mode !== "car") {
+    notes.push("방문 순서는 직선거리로 어림해 정했습니다.");
   }
   if (plan.legs.some((l) => l.roadEndWalk)) {
     notes.push("'도로 끝에서 도보 이동 필요'로 표시한 필지는 차가 들어갈 수 있는 도로 끝까지의 시간만 계산했고, 도로 끝에서 필지까지 걷는 시간은 포함하지 않았습니다.");

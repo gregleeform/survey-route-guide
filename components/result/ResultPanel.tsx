@@ -192,6 +192,9 @@ export default function ResultPanel({
           방문 순서는 직선거리로 어림해 정했고, 구간별 걷는 시간과 거리는 카카오 도보 길찾기로 확인했어요.
         </p>
       )}
+      {plan.legs.length > 0 && plan.estimatedLegCount === plan.legs.length && settings.mode !== "car" && (
+        <p className="text-xs text-zinc-600">방문 순서는 직선거리로 어림해 정했어요.</p>
+      )}
       {plan.manual ? (
         <p className="text-xs text-zinc-600 dark:text-zinc-600">
           방문 순서를 직접 바꿨어요. 최단 순서가 아닐 수 있고, 시각과 총 소요 시간은 바꾼 순서로 다시 계산했어요.

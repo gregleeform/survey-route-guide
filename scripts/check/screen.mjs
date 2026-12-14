@@ -329,7 +329,7 @@ const overlaps = (map) => map.evaluate((el) => {
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
 async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false } = {}) {
   const id = (name) => page.getByTestId(name);
-  const legs = { delay: 0, calls: 0 };
+  const legs = { delay: 0, calls: 0, fail: false };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
   const spot = (n) => spread ? spread(n) : (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
@@ -346,6 +346,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     const { points } = r.request().postDataJSON();
     legs.calls += 1;
     if (legs.delay) await new Promise((resolve) => setTimeout(resolve, legs.delay));
+    if (legs.fail) return r.fulfill(json({ legs: points.slice(1).map(() => ({ ok: false })) }));
     const ride = transit ? { transfers: 3, lines: ["2호선", "동해선", "급행 1003번", "기장군 마을버스 8-1"] } : {};
     return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to], ...ride })) }));
   });
@@ -489,6 +490,19 @@ async function checkCompare(browser, view, folder) {
     legs.delay = 0;
     await id("table-checking-legs").waitFor({ state: "detached" });
     check(await id("compare-calc-transit").isEnabled(), "확인이 끝나면 다시 눌림");
+
+    // 도보 길찾기가 모두 실패해도 순서를 직선거리로 정했다고 알리고, 실제 길로 쟀다고 말하지 않는다
+    legs.fail = true;
+    await id("compare-calc-walk").click();
+    await id("compare-total-walk").waitFor();
+    const failedCard = await id("compare-card-walk").innerText();
+    check(failedCard.includes("길찾기로 잰 구간이 없어") && !failedCard.includes("실제 길로 쟀"), "도보가 모두 실패하면 카드가 모두 추정값이라고 말함", failedCard.replace(/\s+/g, " ").slice(0, 120));
+    await id("compare-use-walk").click();
+    await id("compare-note").waitFor();
+    await id("tab-table").click();
+    const failedPanel = await id("result").innerText();
+    check(failedPanel.includes("방문 순서는 직선거리로 어림해 정했어요") && !failedPanel.includes("길찾기로 확인했어요"), "모두 추정값인 도보 결과에도 순서를 어떻게 정했는지 안내", failedPanel.replace(/\s+/g, " ").slice(0, 160));
+    legs.fail = false;
 
     const bad = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(bad <= 1, "화면이 옆으로 밀리지 않음", `${bad}px`);

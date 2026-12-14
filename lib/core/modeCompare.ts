@@ -45,6 +45,8 @@ export type CardSummary = {
   endMinutes: number[];
   km: number;
   estimatedLegs: number;
+  /** 전체 구간 수 */
+  legs: number;
   /** 대중교통: 환승 횟수의 합과 도보 구간 수 */
   transfers: number;
   walkLegs: number;
@@ -60,10 +62,19 @@ export function cardSummary(plans: readonly RoutePlan[], settings: Pick<RouteSet
     endMinutes: plans.map((p) => planEndMinutes(p, settings.inspectMinutes)),
     km: Math.round(plans.reduce((sum, p) => sum + planKm(p), 0) * 10) / 10,
     estimatedLegs: plans.reduce((sum, p) => sum + p.estimatedLegCount, 0),
+    legs: legs.length,
     transfers: legs.reduce((sum, l) => sum + (l.transfers ?? 0), 0),
     walkLegs: legs.filter((l) => l.walkFallback).length,
     roadEndParcels: legs.filter((l) => l.roadEndWalk).length,
   };
+}
+
+/** 대중교통 · 도보 카드의 안내 — 순서를 정한 방식은 늘 알리고, 길찾기로 못 잰 구간이 있으면 그만큼 낮춰 말한다 */
+export function straightOrderNote({ estimatedLegs, legs }: Pick<CardSummary, "estimatedLegs" | "legs">): string {
+  const order = "순서는 직선거리로 어림했어요.";
+  if (estimatedLegs === 0) return `${order} 정해진 구간만 실제 길로 쟀어요.`;
+  if (estimatedLegs < legs) return `${order} 정해진 구간을 실제 길로 쟀고, 못 잰 ${estimatedLegs}구간은 추정값이에요.`;
+  return `${order} 길찾기로 잰 구간이 없어 시간 · 거리도 모두 추정값이에요.`;
 }
 
 /** 막대 길이(%): 계산한 수단 가운데 가장 긴 것을 100%로 잡는다. 계산하지 않은 수단(null)은 0 */

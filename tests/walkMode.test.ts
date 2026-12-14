@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { straightDistanceKm } from "@/lib/core/distance";
 import { buildExportContent, exportFileName, legMarks } from "@/lib/core/exportRows";
+import { straightOrderNote } from "@/lib/core/modeCompare";
 import { planRoute, reorderPlan, repricePlan, FAR_WALK_KM } from "@/lib/core/route";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -60,5 +61,22 @@ describe("도보 결과의 엑셀", () => {
     expect(content.header).not.toContain("환승 횟수");
     const marks = content.rows.map((r) => String(r[content.header.indexOf("표시")]));
     expect(marks.filter((m) => m.includes("걷기엔 멀어요"))).toHaveLength(1);
+  });
+
+  it("모든 구간이 추정값이어도 순서를 직선거리로 정했다고 알린다. 길찾기로 확인했다는 말은 없다", () => {
+    for (const mode of ["walk", "transit"] as const) {
+      const s = settings(mode);
+      const notes = buildExportContent(s, planRoute(s, parcels), parcels).notes.join("\n");
+      expect(notes, mode).toContain("방문 순서는 직선거리로 어림해 정했습니다.");
+      expect(notes, mode).not.toContain("길찾기로 확인했습니다");
+    }
+  });
+});
+
+describe("straightOrderNote — 비교 카드의 안내 (대중교통 · 도보)", () => {
+  it("모두 잰 결과, 일부만 잰 결과, 하나도 못 잰 결과를 다르게 말한다", () => {
+    expect(straightOrderNote({ estimatedLegs: 0, legs: 3 })).toBe("순서는 직선거리로 어림했어요. 정해진 구간만 실제 길로 쟀어요.");
+    expect(straightOrderNote({ estimatedLegs: 1, legs: 3 })).toBe("순서는 직선거리로 어림했어요. 정해진 구간을 실제 길로 쟀고, 못 잰 1구간은 추정값이에요.");
+    expect(straightOrderNote({ estimatedLegs: 3, legs: 3 })).toBe("순서는 직선거리로 어림했어요. 길찾기로 잰 구간이 없어 시간 · 거리도 모두 추정값이에요.");
   });
 });

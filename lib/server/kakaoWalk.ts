@@ -10,6 +10,8 @@ import { KakaoAuthError } from "./kakao";
 
 const WALK_URL = "https://dapi.kakao.com/v2/routing/walk";
 const CALL_TIMEOUT_MS = 4000;
+/** 예산이 거의 다 된 때에 시작한 요청에도 주는 최소 시간(밀리초) */
+const MIN_CALL_TIMEOUT_MS = 800;
 /** 한 번에 조회할 수 있는 최대 구간 수: 출발지 → 필지 30개 → 출발지 */
 export const MAX_WALK_LEGS = 31;
 export const WALK_CONCURRENCY = 5;
@@ -32,6 +34,7 @@ export async function fetchWalkLeg(
   to: Coord,
   restKey: string,
   fetchImpl: typeof fetch = fetch,
+  timeoutMs: number = CALL_TIMEOUT_MS,
 ): Promise<WalkLegResult> {
   const url = `${WALK_URL}?${new URLSearchParams({
     start_x: String(from.lng),
@@ -44,7 +47,7 @@ export async function fetchWalkLeg(
   try {
     res = await fetchImpl(url, {
       headers: { Authorization: `KakaoAK ${restKey}` },
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
@@ -88,8 +91,11 @@ export async function fetchWalkLegs(
   async function worker() {
     while (next < results.length) {
       const i = next++;
-      if (now() >= deadline) continue;
-      results[i] = await fetchWalkLeg(points[i], points[i + 1], restKey, fetchImpl);
+      const left = deadline - now();
+      if (left <= 0) continue;
+      // 이미 보낸 요청이 예산을 넘겨 오래 붙잡지 않게, 남은 시간만큼만 기다린다
+      const timeoutMs = Math.min(CALL_TIMEOUT_MS, Math.max(MIN_CALL_TIMEOUT_MS, left));
+      results[i] = await fetchWalkLeg(points[i], points[i + 1], restKey, fetchImpl, timeoutMs);
     }
   }
   await Promise.all(Array.from({ length: Math.min(WALK_CONCURRENCY, results.length) }, worker));
