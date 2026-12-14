@@ -4,7 +4,8 @@
 import { buildFallbackMatrix } from "./fallback";
 import { straightDistanceKm } from "./distance";
 import { distanceMeters, needsRoadEndWalk } from "./roadEnd";
-import { solveOrder } from "./tsp";
+import { climbPenalty, type Heights } from "./terrain";
+import { pathCost, solveOrder } from "./tsp";
 import type { Coord, Leg, Parcel, Ride, RouteSettings } from "./types";
 
 /** 지점 사이의 구간 시간표 (0번 = 출발지, 1..n = 필지). 길찾기 서비스 결과이거나 직선거리 추정값이다. */
@@ -48,6 +49,11 @@ export type RoutePlan = {
   exact: boolean;
   /** true면 사용자가 순서를 직접 바꾼 계획 (최단 순서가 아닐 수 있다) */
   manual?: boolean;
+  /**
+   * 높은 곳 먼저로 정한 순서 (DESIGN 3.3). extraMinutes = 직선거리로 어림해 최단 순서보다 더 걸리는 이동 시간(분).
+   * 여러 날로 끊은 하루에는 값이 없다. skipped = 해발을 받지 못해 옵션 없이 만들었다.
+   */
+  highFirst?: { extraMinutes?: number; skipped?: true };
 };
 
 /** "09:30" → 570 */
@@ -79,7 +85,7 @@ export function formatDuration(minutes: number): string {
  * timetable(길찾기 서비스 결과 등)을 주면 그 시간표로, 주지 않으면 직선거리 기반 추정 시간표로 계산한다.
  * 시간표의 지점 번호는 routePoints(settings, parcels)와 같아야 하며, 크기가 다르면 추정 시간표를 쓴다.
  */
-export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], timetable?: Timetable): RoutePlan {
+export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], timetable?: Timetable, heights?: Heights): RoutePlan {
   const located = parcels.filter((p): p is Parcel & { coord: NonNullable<Parcel["coord"]> } => !!p.coord);
   const points = routePoints(settings, parcels);
 
@@ -92,7 +98,16 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
   const roadEndCoordOf = new Map((given?.roadEnds ?? []).map((r) => [r.index, r.coord]));
   const noRoad = new Set(given?.noRoad ?? []);
 
-  const { order, exact } = solveOrder(minutesMatrix, settings.endMode);
+  // 높은 곳 먼저: 순서를 정하는 시간표에만 오르막 시간을 더한다. 구간 시간은 더하기 전 값이다
+  const wantsHighFirst = !!settings.highFirst && settings.mode !== "car";
+  const penalty = wantsHighFirst ? climbPenalty(points, settings.mode, heights ?? new Map()) : null;
+  const ordering = penalty ? minutesMatrix.map((row, a) => row.map((m, b) => m + penalty[a][b])) : minutesMatrix;
+  const { order, exact } = solveOrder(ordering, settings.endMode);
+  const highFirst: RoutePlan["highFirst"] = !wantsHighFirst
+    ? undefined
+    : penalty
+      ? { extraMinutes: Math.max(0, Math.round(pathCost(order, minutesMatrix, settings.endMode) - solveOrder(minutesMatrix, settings.endMode).travelCost)) }
+      : { skipped: true };
 
   // 방문 순서대로 지점 번호를 늘어놓고 구간(Leg)을 만든다
   const nodes = [0, ...order, ...(settings.endMode === "return" && order.length > 0 ? [0] : [])];
@@ -114,12 +129,27 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
     });
   }
 
-  return assemblePlan(
+  const plan = assemblePlan(
     settings,
     order.map((node) => located[node - 1].id),
     legs,
     exact,
   );
+  return highFirst ? { ...plan, highFirst } : plan;
+}
+
+/**
+ * 결과에 알릴 '높은 곳 먼저'. 순서를 직접 바꾼 날이 있으면 알리지 않는다.
+ * 나눈 동선은 날마다 새로 계산한 값이 있으면 더하고, 전체 순서를 끊은 것이면 전체의 값을 쓴다.
+ */
+export function highFirstNotice(plan: RoutePlan, days: readonly RoutePlan[] | null): { extraMinutes: number } | { skipped: true } | null {
+  const plans = days ?? [plan];
+  if (plans.some((p) => p.manual)) return null;
+  if (plans.some((p) => p.highFirst?.skipped)) return { skipped: true };
+  if (plans.some((p) => !p.highFirst)) return null;
+  const own = plans.map((p) => p.highFirst?.extraMinutes);
+  if (own.every((m) => m !== undefined)) return { extraMinutes: own.reduce((sum: number, m) => sum + (m as number), 0) };
+  return plan.highFirst?.extraMinutes !== undefined ? { extraMinutes: plan.highFirst.extraMinutes } : null;
 }
 
 /** 도보에서 두 지점의 직선거리가 이보다 멀면 "걷기엔 멀어요"라고 알린다(km). 순서와 시간 계산은 바꾸지 않는다 */
@@ -241,7 +271,8 @@ export function priceLeg(leg: Leg, actual: LegActual): Leg {
 
 /** 순서는 그대로 두고 구간만 바꾼 계획 (시각 · 합계를 다시 계산한다) */
 export function withLegs(settings: RouteSettings, plan: RoutePlan, legs: Leg[]): RoutePlan {
-  return assemblePlan(settings, plan.orderIds, legs, plan.exact, plan.manual);
+  const next = assemblePlan(settings, plan.orderIds, legs, plan.exact, plan.manual);
+  return plan.highFirst ? { ...next, highFirst: plan.highFirst } : next;
 }
 
 /**
@@ -310,7 +341,10 @@ function planFromOrder(
     });
     freshLegIndexes.push(i);
   }
-  return { plan: assemblePlan(settings, [...orderIds], legs, false, manual), freshLegIndexes };
+  const plan = assemblePlan(settings, [...orderIds], legs, false, manual);
+  // 여러 날로 끊기만 한 하루는 '높은 곳 먼저' 순서 그대로다(더 걸리는 시간은 전체에만 있다). 직접 바꾼 순서는 아니다
+  if (manual || !base.highFirst) return { plan, freshLegIndexes };
+  return { plan: { ...plan, highFirst: base.highFirst.skipped ? { skipped: true } : {} }, freshLegIndexes };
 }
 
 /**

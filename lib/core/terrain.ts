@@ -1,7 +1,8 @@
 // Design Ref: §3.3 지형 보기 (플랜 18) — 걷는 구간 판정 · 오르막 합계 · 고도 그래프의 점. 해발은 좌표를 열쇠로 받는다(순서를 바꿔도 다시 묻지 않게).
 
+import { straightDistanceKm } from "./distance";
 import type { RoutePlan } from "./route";
-import type { Coord, Leg, Parcel, RouteSettings } from "./types";
+import type { Coord, Leg, Parcel, RouteSettings, TravelMode } from "./types";
 
 /** 오르막 · 내리막은 이만큼(m) 이상만 표시하고 합계에도 그것만 더한다. 자료가 몇 m씩 어긋날 수 있다 */
 export const CLIMB_MIN_M = 10;
@@ -83,6 +84,30 @@ export function climbText({ walked, up, down, noParking, missing }: ClimbTotals)
   const measured = walked - noParking - missing;
   const parts = [measured > 0 ? `걸어서 ↑${up}m ↓${down}m${missing > 0 ? " (일부 빠짐)" : ""}` : "", noParking > 0 ? `오르막 모름 ${noParking}곳` : ""];
   return parts.filter(Boolean).join(" · ");
+}
+
+/** 높은 곳 먼저: 이만큼(m) 오를 때마다 순서를 정하는 시간표에 1분을 더한다 (나이스미스 규칙) */
+export const CLIMB_METERS_PER_MINUTE = 10;
+/** 높은 곳 먼저: 대중교통은 순서를 정할 때 직선거리가 이 값(km) 이하인 구간만 걷는다고 어림한다 */
+export const TRANSIT_WALK_MAX_KM = 0.7;
+
+/**
+ * 높은 곳 먼저: 순서를 정할 때만 지점 a → b에 더하는 시간(분). points는 시간표의 지점(0 = 출발지).
+ * 자차이거나 해발을 모르는 지점이 하나라도 있으면 null (모르는 곳을 평지로 치면 순서가 쏠린다).
+ */
+export function climbPenalty(points: readonly Coord[], mode: TravelMode, heights: Heights): number[][] | null {
+  if (mode === "car") return null;
+  const known = points.map((p) => heights.get(heightKey(p)) ?? null);
+  if (known.some((h) => h === null)) return null;
+  const h = known as number[];
+  return points.map((from, a) =>
+    points.map((to, b) => {
+      const rise = h[b] - h[a];
+      if (rise < CLIMB_MIN_M) return 0;
+      if (mode === "transit" && straightDistanceKm(from, to) > TRANSIT_WALK_MAX_KM) return 0;
+      return rise / CLIMB_METERS_PER_MINUTE;
+    }),
+  );
 }
 
 export type GraphPoint = {
