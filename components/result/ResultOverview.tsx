@@ -1,6 +1,7 @@
 import MapLegend from "@/components/map/MapLegend";
 import ElevationCard from "@/components/result/ElevationCard";
 import { pendingLegCount } from "@/lib/core/legMemory";
+import { compareOrders } from "@/lib/core/orderCompare";
 import { addDaysToDate, formatClock, formatDuration, highFirstNotice, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { climbText, climbTotals, graphPoints, legClimbs, type Heights } from "@/lib/core/terrain";
@@ -87,6 +88,8 @@ export default function ResultOverview({
   const focusDay = focusId === null ? -1 : plans.findIndex((p) => p.orderIds.includes(focusId));
   const graphDay = focusDay >= 0 ? focusDay : days ? dayIndex : 0;
   const points = graphPoints(settings, plans[graphDay], parcels, heights);
+  // 나눈 동선은 비교 탭에서 날마다 새로 계산한 날만 비교할 것이 있다
+  const compare = compareOrders(settings, plans[graphDay], parcels, heights);
   const graphShown = points.filter((p) => p.id !== "origin" && p.height !== null).length > 0;
 
   return (
@@ -211,7 +214,8 @@ export default function ResultOverview({
 
           {graphShown && (
             <ElevationCard
-              title={days ? `높낮이 · ${graphDay + 1}일차` : "높낮이"}
+              title={`${days ? `높낮이 · ${graphDay + 1}일차` : "높낮이"}${compare?.plainHeights ? " · 순서 비교" : ""}`}
+              compare={compare}
               climb={climbOf(plans[graphDay])}
               points={points}
               color={days ? DAY_COLORS[graphDay % DAY_COLORS.length] : MODE_COLORS[settings.mode]}

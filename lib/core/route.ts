@@ -51,9 +51,10 @@ export type RoutePlan = {
   manual?: boolean;
   /**
    * 높은 곳 먼저로 정한 순서 (DESIGN 3.3). extraMinutes = 직선거리로 어림해 최단 순서보다 더 걸리는 이동 시간(분).
-   * 여러 날로 끊은 하루에는 값이 없다. skipped = 해발을 받지 못해 옵션 없이 만들었다.
+   * plainIds = 오르막을 따지지 않았을 때의 순서(그래프에서 비교한다).
+   * 여러 날로 끊은 하루에는 두 값이 없다. skipped = 해발을 받지 못해 옵션 없이 만들었다.
    */
-  highFirst?: { extraMinutes?: number; skipped?: true };
+  highFirst?: { extraMinutes?: number; plainIds?: string[]; skipped?: true };
 };
 
 /** "09:30" → 570 */
@@ -103,11 +104,15 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
   const penalty = wantsHighFirst ? climbPenalty(points, settings.mode, heights ?? new Map()) : null;
   const ordering = penalty ? minutesMatrix.map((row, a) => row.map((m, b) => m + penalty[a][b])) : minutesMatrix;
   const { order, exact } = solveOrder(ordering, settings.endMode);
-  const highFirst: RoutePlan["highFirst"] = !wantsHighFirst
-    ? undefined
-    : penalty
-      ? { extraMinutes: Math.max(0, Math.round(pathCost(order, minutesMatrix, settings.endMode) - solveOrder(minutesMatrix, settings.endMode).travelCost)) }
-      : { skipped: true };
+  let highFirst: RoutePlan["highFirst"];
+  if (wantsHighFirst && !penalty) highFirst = { skipped: true };
+  if (penalty) {
+    const plain = solveOrder(minutesMatrix, settings.endMode);
+    highFirst = {
+      extraMinutes: Math.max(0, Math.round(pathCost(order, minutesMatrix, settings.endMode) - plain.travelCost)),
+      plainIds: plain.order.map((node) => located[node - 1].id),
+    };
+  }
 
   // 방문 순서대로 지점 번호를 늘어놓고 구간(Leg)을 만든다
   const nodes = [0, ...order, ...(settings.endMode === "return" && order.length > 0 ? [0] : [])];

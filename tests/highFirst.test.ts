@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildExportContent } from "@/lib/core/exportRows";
 import { assembleOtherResult, type CompareResult } from "@/lib/core/modeCompare";
 import { initialMemory } from "@/lib/core/legMemory";
+import { compareOrders } from "@/lib/core/orderCompare";
 import { highFirstNotice, planRoute, reorderPlan, repricePlan, splitPlanByDay } from "@/lib/core/route";
 import { validateSettings } from "@/lib/core/settings";
 import { CLIMB_MIN_M, climbPenalty, climbTotals, heightKey, legClimbs } from "@/lib/core/terrain";
@@ -168,5 +169,40 @@ describe("설정과 엑셀 안내", () => {
     const notes = buildExportContent(s, planRoute(s, zigzag, undefined, Z), zigzag, {}, []).notes.join("\n");
     expect(notes).toContain("높은 곳 먼저");
     expect(notes).not.toContain("최단에 가까운");
+  });
+});
+
+describe("compareOrders — 그래프에 겹쳐 비교할 두 순서 (19-3)", () => {
+  const s = settings("walk");
+  const plan = planRoute(s, two, undefined, H);
+
+  it("두 순서의 걸어 오르는 높이와 직선거리 어림 시간, 점선의 높이를 준다", () => {
+    const c = compareOrders(s, plan, two, H)!;
+    expect(c.high.up).toBe(0); // 위(100m)부터 가서 내려온다
+    expect(c.plain.up).toBe(100);
+    expect(c.high.minutes - c.plain.minutes).toBe(plan.highFirst!.extraMinutes);
+    expect(c.plainHeights).toEqual([100, 0, 100]); // 출발 → 아래 → 위
+  });
+
+  it("출발지로 돌아오는 동선은 점선도 출발지에서 끝난다", () => {
+    const back = settings("walk", { endMode: "return" });
+    const c = compareOrders(back, planRoute(back, zigzag, undefined, Z), zigzag, Z)!;
+    expect(c.plainHeights).toHaveLength(zigzag.length + 2);
+    expect(c.plainHeights?.at(-1)).toBe(0);
+  });
+
+  it("오르막을 따지지 않아도 같은 순서면 점선은 없다", () => {
+    const flat = heights([[origin, 0], [at(-2), 0], [at(3), 0]]);
+    const same = planRoute(s, two, undefined, flat);
+    expect(compareOrders(s, same, two, flat)?.plainHeights).toBeNull();
+  });
+
+  it("옵션을 안 켰거나, 순서를 직접 바꿨거나, 여러 날로 끊은 하루이거나, 해발이 없으면 없다", () => {
+    const off = settings("walk", { highFirst: false });
+    expect(compareOrders(off, planRoute(off, two, undefined, H), two, H)).toBeNull();
+    expect(compareOrders(s, reorderPlan(s, plan, two, ["low", "high"]).plan, two, H)).toBeNull();
+    const day = splitPlanByDay(s, planRoute(s, zigzag, undefined, Z), zigzag, 7)[0].plan;
+    expect(compareOrders(s, day, zigzag, Z)).toBeNull();
+    expect(compareOrders(s, plan, two, new Map())).toBeNull();
   });
 });
