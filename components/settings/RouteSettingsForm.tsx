@@ -91,6 +91,7 @@ export default function RouteSettingsForm({
     if (followMode) setMode(followMode);
   }
   const [inspectMinutes, setInspectMinutes] = useState<string>(DEFAULT_DRAFT_VALUES.inspectMinutes);
+  const [highFirst, setHighFirst] = useState(false);
   const [errors, setErrors] = useState<SettingsErrors>({});
 
   const searching = origin.status === "searching";
@@ -103,7 +104,7 @@ export default function RouteSettingsForm({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const result = validateSettings(
-      { originAddress: origin.address, originCoord: origin.coord, date, departTime, endMode, mode, inspectMinutes },
+      { originAddress: origin.address, originCoord: origin.coord, date, departTime, endMode, mode, inspectMinutes, highFirst },
       todayString(),
     );
     if (result.ok) {
@@ -217,6 +218,20 @@ export default function RouteSettingsForm({
           ))}
         </div>
       </fieldset>
+
+      {/* 높은 곳 먼저: 걷는 구간이 있는 수단에만 보인다. 자차는 순서로 얻을 것이 없다 */}
+      {mode !== "car" && (
+        <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+            <input type="checkbox" data-testid="high-first" checked={highFirst} onChange={(e) => {
+              setHighFirst(e.target.checked);
+              onChange?.();
+            }} />
+            높은 곳 먼저 (걸어서 오르막 줄이기)
+          </label>
+          <p className="text-xs text-zinc-600">걸어서 오르는 일이 적은 순서를 골라요. 평지로 치면 이동이 더 길어질 수 있어요.</p>
+        </div>
+      )}
 
       {/* 필지당 조사 시간 */}
       <div>

@@ -617,6 +617,64 @@ async function checkTerrain(browser, view, folder) {
   }
 }
 
+/** 높은 곳 먼저 (플랜 19): 도보 · 대중교통에만 있는 옵션, 켜면 알림, 해발이 없으면 옵션 없이 만들고 알림. 길찾기 · 해발은 가짜 응답 */
+async function checkHighFirst(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 높은 곳 먼저: ${label}`, detail);
+  const open = async (options) => {
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await makeDays(page, { count: 8, split: false, ...options });
+    await page.getByTestId("edit-settings").click();
+    return { context, page, id: (name) => page.getByTestId(name) };
+  };
+  const pick = (page, mode) => page.locator('label:has(input[name="travel-mode"])', { hasText: mode }).click();
+  const up = async (id) => Number((await id("climb-total").innerText()).match(/↑(\d+)m/)?.[1]);
+
+  const first = await open();
+  try {
+    const { page, id } = first;
+    check((await id("high-first").count()) === 0, "자차에는 옵션이 없음");
+    await pick(page, "대중교통");
+    check((await id("high-first").count()) === 1 && !(await id("high-first").isChecked()), "대중교통에 있고 처음에는 꺼져 있음");
+    await pick(page, "도보");
+    await id("route-submit").click();
+    await id("climb-total").waitFor();
+    const without = await up(id);
+    check((await id("high-first-note").count()) === 0, "끄고 만들면 알림이 없음");
+    await id("edit-settings").click();
+    await id("high-first").check();
+    await page.screenshot({ path: join(folder, `high-first-form-${view.id}.png`) });
+    await id("route-submit").click();
+    await id("high-first-note").waitFor();
+    await id("climb-total").waitFor();
+    const note = await id("high-first-note").innerText();
+    check(note.includes("높은 곳 먼저로 정한 순서예요") && /(약 .+ 더|이동 시간이 같아요)/.test(note) && (await up(id)) <= without, "켜면 알림이 뜨고 걸어 오르는 높이가 늘지 않음", `${note} · ↑${without}m → ↑${await up(id)}m`);
+    await id("high-first-note").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `high-first-result-${view.id}.png`) });
+    await id("edit-settings").click();
+    await pick(page, "자차");
+    check((await id("high-first").count()) === 0, "자차로 바꾸면 옵션이 사라짐");
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    check((await id("high-first-note").count()) === 0 && (await id("high-first-skipped").count()) === 0, "자차 결과에는 알림이 없음");
+  } finally {
+    await first.context.close();
+  }
+
+  const second = await open({ noHeights: true });
+  try {
+    const { page, id } = second;
+    await pick(page, "도보");
+    await id("high-first").check();
+    await id("route-submit").click();
+    await id("high-first-skipped").waitFor();
+    check((await id("route-total").count()) === 1 && (await id("high-first-note").count()) === 0, "해발을 못 받으면 옵션 없이 만들고 그렇게 알림");
+  } finally {
+    await second.context.close();
+  }
+}
+
 /** 사용법 /guide: 접속 코드 없이 열림 · 목차 → 장 하나씩 · 이전/다음 · 뒤로 가기 · 소제목 주소 · 그림 · 옆으로 안 밀림. 길찾기를 쓰지 않는다 */
 async function checkGuide(browser, view) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] 사용법: ${label}`, detail);
@@ -1832,6 +1890,7 @@ await run.main(async () => {
       await checkDays(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 두 날 보기`, e instanceof Error ? e.message : String(e)));
       await checkCompare(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 비교 탭`, e instanceof Error ? e.message : String(e)));
       await checkTerrain(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지형`, e instanceof Error ? e.message : String(e)));
+      await checkHighFirst(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 높은 곳 먼저`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));

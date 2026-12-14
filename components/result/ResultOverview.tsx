@@ -1,7 +1,7 @@
 import MapLegend from "@/components/map/MapLegend";
 import ElevationCard from "@/components/result/ElevationCard";
 import { pendingLegCount } from "@/lib/core/legMemory";
-import { addDaysToDate, formatClock, formatDuration, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
+import { addDaysToDate, formatClock, formatDuration, highFirstNotice, PARCELS_PER_DAY, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { climbText, climbTotals, graphPoints, legClimbs, type Heights } from "@/lib/core/terrain";
 import { DAY_COLORS, MODE_COLORS, type LegendItem } from "@/lib/core/mapDrawing";
@@ -80,6 +80,8 @@ export default function ResultOverview({
   const estimatedByDay = plans.map((_, day) => checks.flatMap((c) => (c.kind === "estimated" && c.day === day ? [c.order === null ? "돌아오는 길" : `${c.order}번`] : [])));
   const roadEnds = checks.flatMap((c) => (c.kind === "roadEnd" ? [c] : []));
   const checkCount = checks.length;
+  const highFirst = highFirstNotice(plan, days);
+  const extraMinutes = highFirst && "extraMinutes" in highFirst ? highFirst.extraMinutes : null;
   const climbOf = (p: RoutePlan) => climbText(climbTotals(legClimbs(settings, p, parcels, heights)));
   // 그래프는 고른 일차. 지도에서 다른 날의 번호를 누르면 그날을 따라간다
   const focusDay = focusId === null ? -1 : plans.findIndex((p) => p.orderIds.includes(focusId));
@@ -136,7 +138,20 @@ export default function ResultOverview({
                 {plan.returnMinutes !== undefined ? "출발지 복귀" : "조사 끝"} 예정 {formatClock(planEndMinutes(plan, settings.inspectMinutes))}
               </p>
             )}
+            {extraMinutes !== null && (
+              <p data-testid="high-first-note" className="text-[13px] font-medium">
+                높은 곳 먼저로 정한 순서예요 ·{" "}
+                {extraMinutes > 0 ? `오르막을 따지지 않은 순서보다 이동 약 ${formatDuration(extraMinutes)} 더` : "오르막을 따지지 않은 순서와 이동 시간이 같아요"}
+                <span className="font-normal text-muted"> (직선거리 어림)</span>
+              </p>
+            )}
           </section>
+
+          {highFirst && "skipped" in highFirst && (
+            <p data-testid="high-first-skipped" role="status" className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+              ⚠ 높이 자료를 받지 못해 &apos;높은 곳 먼저&apos; 없이 만들었어요. 잠시 뒤 &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
+            </p>
+          )}
 
           {days ? (
             <section className="card space-y-2">
@@ -174,7 +189,7 @@ export default function ResultOverview({
                 ))}
               </div>
               <p className="text-xs text-muted">
-                전체 최단 순서를 하루 {PARCELS_PER_DAY}곳씩 끊었어요. 하루마다 출발지에서 시작하고, 조사 날짜부터 하루씩 이어서 잡았어요(주말도 건너뛰지 않아요).
+                전체 {extraMinutes === null ? "최단 " : ""}순서를 하루 {PARCELS_PER_DAY}곳씩 끊었어요. 하루마다 출발지에서 시작하고, 조사 날짜부터 하루씩 이어서 잡았어요(주말도 건너뛰지 않아요).
                 지도에는 체크한 날을 모두 보여 주고, 순서표 · 엑셀 · 인쇄는 지금 고른 일차 기준이에요.
               </p>
               <button type="button" onClick={onMerge} disabled={refreshing} className="btn">

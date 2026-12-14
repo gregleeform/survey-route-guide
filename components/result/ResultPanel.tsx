@@ -200,7 +200,7 @@ export default function ResultPanel({
           방문 순서를 직접 바꿨어요. 최단 순서가 아닐 수 있고, 시각과 총 소요 시간은 바꾼 순서로 다시 계산했어요.
         </p>
       ) : (
-        !plan.exact && <p className="text-xs text-zinc-600">필지가 13곳 이상이라 최단에 가까운 순서로 계산했어요. (최단이 아닐 수 있어요)</p>
+        !plan.exact && !(plan.highFirst && !plan.highFirst.skipped) && <p className="text-xs text-zinc-600">필지가 13곳 이상이라 최단에 가까운 순서로 계산했어요. (최단이 아닐 수 있어요)</p>
       )}
 
       {plan.legs.some((l) => l.roadEndWalk) && (

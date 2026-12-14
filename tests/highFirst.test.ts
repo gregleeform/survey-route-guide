@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { buildExportContent } from "@/lib/core/exportRows";
+import { assembleOtherResult, type CompareResult } from "@/lib/core/modeCompare";
+import { initialMemory } from "@/lib/core/legMemory";
 import { highFirstNotice, planRoute, reorderPlan, repricePlan, splitPlanByDay } from "@/lib/core/route";
 import { validateSettings } from "@/lib/core/settings";
 import { CLIMB_MIN_M, climbPenalty, climbTotals, heightKey, legClimbs } from "@/lib/core/terrain";
@@ -134,6 +136,18 @@ describe("highFirstNotice — 결과에 알릴 '○분 더'", () => {
     const days = splitPlanByDay(s, plan, zigzag, 7).map((d) => d.plan);
     const moved = reorderPlan(s, days[0], zigzag, [...days[0].orderIds].reverse()).plan;
     expect(highFirstNotice(plan, [moved, days[1]])).toBeNull();
+  });
+});
+
+describe("이동 수단 비교", () => {
+  it("나눈 동선을 다른 수단으로 계산해도, 합치기용 바탕 계획에는 '높은 곳 먼저' 표시가 붙지 않는다", () => {
+    const car = settings("car");
+    const base = planRoute(car, zigzag);
+    const current: CompareResult = { calc: 1, settings: car, plan: base, days: splitPlanByDay(car, base, zigzag, 7).map((d) => d.plan), dayIndex: 0, parcels: zigzag, memory: initialMemory(base), excluded: [], notice: "", hiddenDays: [] };
+    const day = planRoute(settings("walk"), zigzag.slice(0, 7), undefined, Z);
+    const out = assembleOtherResult(current, "walk", [{ plan: day, roadEnds: new Map() }, { plan: day, roadEnds: new Map() }], "", 2);
+    expect(out.plan.highFirst).toBeUndefined();
+    expect(out.days?.[0].highFirst).toEqual(day.highFirst);
   });
 });
 

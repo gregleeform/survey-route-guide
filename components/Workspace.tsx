@@ -301,7 +301,16 @@ export default function Workspace() {
       }
     } else {
       // 대중교통 · 도보: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 값을 받는다 (대중교통은 환승 횟수와 도보 구간도)
-      plan = planRoute(settings, chosen);
+      // 높은 곳 먼저는 순서를 정하기 전에 해발이 있어야 한다. 받지 못하면 planRoute가 옵션 없이 만들고 그렇게 남긴다
+      let known: Map<string, number> | undefined;
+      if (settings.highFirst) {
+        const points = routePoints(settings, chosen);
+        const values = await requestHeights(points);
+        const got = points.flatMap((p, i) => (values[i] === null ? [] : [[heightKey(p), values[i]] as const]));
+        known = new Map(got);
+        if (got.length > 0) setHeights((current) => new Map([...current, ...got]));
+      }
+      plan = planRoute(settings, chosen, undefined, known);
       try {
         plan = repricePlan(settings, plan, await LEG_FETCHERS[settings.mode](legPoints(settings, plan, chosen)));
       } catch (e) {

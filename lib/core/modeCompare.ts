@@ -104,7 +104,8 @@ export function assembleOtherResult<R extends CompareResult>(
   const plans = planned.map((p) => p.plan);
   const split = current.days !== null;
   // 나눈 동선의 '합치기'가 쓰는 바탕 계획: 필지 전체를 한 번씩 방문하는 직선거리 계획
-  const plan = split ? planRoute(settings, current.parcels) : plans[0];
+  // 이 바탕은 해발 없이 만든 순서라 '높은 곳 먼저' 표시를 떼어 둔다
+  const plan = split ? { ...planRoute(settings, current.parcels), highFirst: undefined } : plans[0];
   const roadEnds = new Map<string, Coord>(planned.flatMap((p) => [...p.roadEnds]));
   return { ...current, undo: null, settings, calc, notice, plan, days: split ? plans : null, dayIndex: 0, hiddenDays: [], memory: freshMemory(plans, roadEnds) };
 }

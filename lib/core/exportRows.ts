@@ -158,7 +158,7 @@ export function buildExportContent(
   if (plan.manual) notes.push("방문 순서를 직접 바꿨습니다. 최단 순서가 아닐 수 있으며, 시각과 총 소요 시간은 바꾼 순서 기준으로 다시 계산했습니다.");
   else if (plan.highFirst && !plan.highFirst.skipped) {
     const extra = plan.highFirst.extraMinutes;
-    const compared = extra === undefined ? "" : extra > 0 ? ` 직선거리 어림으로 최단 순서보다 이동이 약 ${extra}분 더 걸립니다.` : " 직선거리 어림으로 최단 순서와 이동 시간이 같습니다.";
+    const compared = extra === undefined ? "" : extra > 0 ? ` 직선거리 어림으로, 오르막을 따지지 않은 순서보다 이동이 약 ${extra}분 더 걸립니다.` : " 직선거리 어림으로, 오르막을 따지지 않은 순서와 이동 시간이 같습니다.";
     notes.push(`'높은 곳 먼저'(걸어서 오르막 줄이기)로 정한 순서입니다.${compared}`);
   } else if (!plan.exact) notes.push("필지가 13곳 이상이라 최단에 가까운 순서로 계산했습니다(최단이 아닐 수 있습니다).");
 
