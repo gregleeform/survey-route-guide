@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: [18](plans/18-terrain-view.md) 지형 보기.** 다음은 [19](plans/19-high-first.md)(높은 곳 먼저, 2026-12-14 계획). 플랜 17까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17. 배포: https://gil-jabi.vercel.app
+> **다음 플랜: [19](plans/19-high-first.md) 높은 곳 먼저**(2026-12-14 계획). 플랜 18까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기, 18의 인쇄한 높낮이 띠 · 휴대폰의 오르막 표시 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17 · 18. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -67,7 +67,7 @@
 | [15](plans/done/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 ① 패널에 엑셀 칸 그림 · 예시 파일 · 사용법 링크, 지도 위에 pilji식 소개 카드 | 기능 | 완료 (PR #45, 배포 확인) | `components/upload/UploadGuide.tsx`(새) `components/map/MapIntro.tsx`(새) `lib/core/sampleRows.ts`(새) `components/Workspace.tsx` |
 | [16](plans/done/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 완료 (PR #48, 배포 확인 · 카톡 실제 확인은 사용자가 나중에) | `lib/core/ogMeta.ts`(새) `public/og.png`(새) `docs/images/og.svg`(새) `app/layout.tsx` `lib/core/publicPaths.ts` |
 | [17](plans/done/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 완료 (2026-12-14) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
-| [18](plans/18-terrain-view.md) | 지형 보기 — 필지 해발(AWS Terrain Tiles), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 진행 중 | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
+| [18](plans/done/18-terrain-view.md) | 지형 보기 — 필지 해발(AWS Terrain Tiles), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 완료 (PR #53, 배포 확인) | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
 | [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 견주기 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
@@ -78,6 +78,7 @@
 - **미래 출발 시각 길찾기:** 조사 날짜 · 출발 시각의 교통 상황을 반영할 수 있다(`/v1/future/directions`, 우리 키로 호출됨). 다만 확정된 순서의 구간 값(31번)에만 쓸 수 있고, 카카오 담당자 답변으로는 상업적 사용은 제휴가 필요하다. 쓸지 · 약관을 먼저 확인할지는 사용자가 정한다(2026-12-06, 플랜 03-3 D)
 - **날씨 확인:** 뺐다(2026-12-06 사용자 결정. 키 없이는 화면에 '가져오지 못했어요'만 남았다). 다시 넣을 때는 DESIGN 3장에 먼저 적고, 지운 커밋(PR #24의 '날씨 확인 빼기')을 되살려 쓴다. 공공데이터포털 키가 필요하다
 - **버전을 올리는 때:** 머리줄의 첫 꼬리표는 `베타 v0.1`(2026-12-07 사용자). 올리는 때(배포마다 · 플랜이 끝날 때마다 · 동료에게 알릴 변화가 있을 때)는 정하지 않았다. 올리려면 `package.json`의 `version`만 바꾸면 된다
+- **종이 QR의 칸 크기:** 30곳 가운데 절반이 걸어 들어가는 필지면 한 칸이 0.27mm, 모두면 0.25mm로 목표 0.3mm에 못 미친다(플랜 11부터, 18-4에서 발견). 현장에서 잘 안 찍히면 QR을 키우는 수정 플랜을 연다
 - **작은 창을 키보드로 열기:** 지도의 번호는 마우스 · 터치로만 눌린다. 앞 · 뒤 순서는 순서표의 ▲▼로 되지만 다른 날로 옮기기는 키보드로 할 길이 없다(PR #21 리뷰). 지금은 두고 동료 피드백이 있으면 다시 본다(2026-12-06 사용자 결정)
 
 남은 작은 결정:
