@@ -2,6 +2,7 @@
 // Plan SC: DESIGN 3.2 — 모든 필지 정확히 1번, 출발지 시작, 조사 시간 포함, 표에 순번·다음까지 거리·시간
 
 import { buildFallbackMatrix } from "./fallback";
+import { straightDistanceKm } from "./distance";
 import { distanceMeters, needsRoadEndWalk } from "./roadEnd";
 import { solveOrder } from "./tsp";
 import type { Coord, Leg, Parcel, Ride, RouteSettings } from "./types";
@@ -106,6 +107,7 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
       minutes: Math.round(minutesMatrix[a][b]),
       estimated: isEstimated(a, b),
       walkFallback: false,
+      ...farWalkFlag(settings.mode, points[a], points[b]),
       // 도착지가 도로에서 먼 필지면 "도로 끝에서 도보 이동 필요" (출발지로 돌아오는 구간은 해당 없음)
       roadEndWalk: b !== 0 && (roadEndMetersOf.has(b) || noRoad.has(b)),
       ...(b !== 0 && roadEndMetersOf.has(b) ? { roadEndMeters: roadEndMetersOf.get(b), roadEndCoord: roadEndCoordOf.get(b) } : {}),
@@ -119,6 +121,12 @@ export function planRoute(settings: RouteSettings, parcels: readonly Parcel[], t
     exact,
   );
 }
+
+/** 도보에서 두 지점의 직선거리가 이보다 멀면 "걷기엔 멀어요"라고 알린다(km). 순서와 시간 계산은 바꾸지 않는다 */
+export const FAR_WALK_KM = 2;
+
+const farWalkFlag = (mode: RouteSettings["mode"], a: Coord, b: Coord): { farWalk?: true } =>
+  mode === "walk" && straightDistanceKm(a, b) > FAR_WALK_KM ? { farWalk: true } : {};
 
 /** 방문 순서와 구간으로 시각·합계를 계산해 동선 계획을 완성한다. 출발 → (이동) → 도착 → (조사) → 출발 → … */
 function assemblePlan(settings: RouteSettings, orderIds: string[], legs: Leg[], exact: boolean, manual = false): RoutePlan {
@@ -295,6 +303,7 @@ function planFromOrder(
       minutes: Math.round(m.minutes[0][1]),
       estimated: true,
       walkFallback: false,
+      ...farWalkFlag(settings.mode, a, b),
       roadEndWalk: !!road,
       ...(road?.roadEndMeters !== undefined ? { roadEndMeters: road.roadEndMeters } : {}),
       ...(road?.roadEndCoord ? { roadEndCoord: road.roadEndCoord } : {}),

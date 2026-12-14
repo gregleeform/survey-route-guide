@@ -63,10 +63,11 @@ export default function PrintSheet({
   const bar = mpp === null ? null : scaleBar(mpp);
   const hasWalk = plan.legs.some((l) => l.roadEndWalk);
   const hasEstimate = plan.legs.some((l) => l.estimated && !l.pending);
+  const hasFarWalk = plan.legs.some((l) => l.farWalk);
 
   const legCells = (leg: Leg | undefined) => (
     <>
-      <td className="text-right">{leg ? `${leg.estimated && !leg.pending ? "*" : ""}${leg.distanceKm.toFixed(1)}` : "-"}</td>
+      <td className="text-right">{leg ? `${leg.farWalk ? "†" : ""}${leg.estimated && !leg.pending ? "*" : ""}${leg.distanceKm.toFixed(1)}` : "-"}</td>
       <td className="text-right">{leg ? (leg.pending ? "확인중" : leg.minutes) : "-"}</td>
       {transit && <td className="text-right">{leg?.transfers ?? "-"}</td>}
       {lines && <td className="text-ellipsis">{legRideTexts(leg).join(" → ") || "-"}</td>}
@@ -187,6 +188,7 @@ export default function PrintSheet({
           {hasWalk && " · '도보': 차는 도로 끝까지만, 걷는 시간은 총 시간에 없음"}
           {" · km · 분: 다음 지점까지"}
           {hasEstimate && " · *: 추정값(직선거리)"}
+          {hasFarWalk && " · †: 걷기엔 멀어요(직선 2km 넘음)"}
           {excludedCount > 0 && ` · 조사 완료로 뺀 필지 ${excludedCount}곳`}
         </p>
         <p className="truncate">
