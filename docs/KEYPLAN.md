@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **진행 중인 플랜: 없음. 다음은 사용자가 정한다.** 플랜 16까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16. 배포: https://gil-jabi.vercel.app
+> **진행 중인 플랜: 없음. 다음은 [17](plans/17-walk-mode.md) → [18](plans/18-terrain-view.md) → [19](plans/19-high-first.md)(도보 되살리기 → 지형 보기 → 높은 곳 먼저, 2026-12-14 계획) — 구현 세션에서 17-0부터.** 플랜 16까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -21,6 +21,7 @@
 - 현장에 가져가는 A4 한 장에 결과 지도와 순서표를 함께 인쇄한다 — 가로 · 세로를 그때그때 고른다 (10)
 - 자차 동선을 휴대폰의 내비 앱(카카오내비 · 네이버 지도)으로 한 곳씩 보낸다 — 회사차의 카플레이 · 안드로이드 오토에서 쓴다. PC에서 만든 동선은 QR · 링크로 휴대폰에 옮긴다 (11)
 - 결과 화면에서 이동 수단을 견준다 (08)
+- 이동 수단을 다시 자차 · 대중교통 · 도보 셋으로 하고, 걷는 구간의 높낮이를 보이며(지도 번호 옆 높이 · 오르막 합계 · 순서 축 고도 그래프 · 휴대폰 배지 · A4 고도 띠), 걸어서 오르는 일을 줄이는 '높은 곳 먼저' 순서를 고르게 한다 (17 · 18 · 19)
 - 동료가 혼자 읽고 쓸 수 있게 사용법 화면(`/guide`, 접속 코드 없이)과 사용자용 README를 pilji · plotscape와 같은 틀로 만든다. 실사용 점검표 · 버전 표시를 함께 둔다 (13)
 
 ### 하지 않을 것 (지금)
@@ -43,6 +44,7 @@
 | 6 | 필지앱은 지금 고려하지 않는다 | 필지앱의 '방문 순서는 계산 대신 눈으로'(2026-10-16) 결정도 지금은 건드리지 않는다 |
 | 7 | **지도는 카카오를 유지하고, 그리기 계산은 순수 함수로 뗀다.** 경로 솎기 · 화살표 위치와 각도 · 날짜별 색 · 범례 요약은 `lib/core/`에서 위경도만 주고받고, 카카오 지도 코드는 그 결과를 그리기만 한다 | 사용자 결정 (2026-12-05, 절충안). 나중에 Leaflet(필지앱)으로 옮길 때 그리는 부분만 바꾸면 된다 |
 | 8 | **진행 순서: 03-0 → 05(화면 틀 · 디자인) → 04 → 09(지도 단순화) → 10(지도와 함께 인쇄) → 03-1 · 03-3 → 11(내비 앱으로 보내기) → 08(이동 수단 비교).** 화면 틀과 디자인을 다른 기능보다 먼저 바꾼다. 지도 상자 크기는 창 크기로만 정해지게 한다 | 사용자 결정 (2026-12-05). 처음 순서(03-0 → 04 → 03-1 · 03-3 → 05)를 두 번 고쳤다. **① 05를 04 앞으로:** 03-0에서 결과가 나오면 지도가 줄어 경로가 잘리고(824 → 520px) 화면 검사를 쓰기 어려웠다. 틀을 먼저 고정해야 04의 지도 그리기를 같은 조건에서 되풀이해 확인할 수 있다. **② 09를 04 다음 · 03-1 앞에:** 09는 04의 경로 좌표 · 날짜 색 위에 그리고, 지도가 덜 복잡해야 다음 길찾기 작업(03-1 · 03-3)을 보기 쉽다. 04 · 09는 이미 받는 경로 좌표만 써서 03-1 측정과 서로 영향이 없다. **③ 10을 09 다음에:** 09에서 지도를 덜어 낸 뒤라 종이 지도도 깔끔하다(2026-12-05 사용자 결정). **④ 08을 나눠 11을 먼저:** 회사차에서 카플레이 · 안드로이드 오토로 날마다 쓰는 기능이라 필수로 정했다. 도보 · 대중교통 개선은 08 앞에 넣지 않았다(2026-12-06 사용자 결정) |
+| 9 | **이동 수단을 다시 셋으로(자차 · 대중교통 · 도보), 지형은 '걷는 구간'에 붙인다.** 걷는 구간은 자차의 P → 필지, 대중교통의 도보 구간, 도보의 모든 구간이다. 진행 순서는 17(도보) → 18(지형 보기) → 19(높은 곳 먼저). **아직 계획이다:** 지금 규칙은 DESIGN(이동 수단 둘 · 내리막 우선 미구현) 그대로이고, 17-0 · 18-0 · 19-0에서 DESIGN을 고칠 때 바뀐다 | 사용자 결정 (2026-12-14). 플랜 12(2026-12-07)에서 도보를 뺐지만, 원작자가 여름 실태조사에서는 걷는 곳 가까이를 출발지로 해 걷는 부분만 보고 싶다고 했다. 도보 순서는 대중교통처럼 직선거리로 어림한다('하지 않을 것'의 한도 그대로). 지형 표현은 등산 · MTB 앱 사례 조사의 '맞음' · '가능'만 넣는다([지형 표현 시안](https://claude.ai/artifact/Mk9aux7Qq6xfQjrUnTLYGQ)) |
 
 ## 플랜 목록
 
@@ -56,7 +58,7 @@
 | 06 | 필지앱 이식 | 기능 | 보류 | — |
 | [07](plans/done/07-docs-restructure.md) | 문서 구조 정리 — 원작자 PRD · PLAN · DESIGN을 보관하고, 지금 쓰는 규칙 · 설계를 `docs/DESIGN.md` 하나로 | 정리 | 완료 | `docs/archive/original/` `docs/DESIGN.md` `CLAUDE.md` |
 | [08](plans/done/08-mode-compare.md) | 이동 수단 비교 — 결과 탭, 누를 때만 계산 (옛 05에서 옮김. 지도 앱으로 보내기는 11로 나눔) | 기능 | 완료 (PR #33, 배포 확인 · 실제 키 두 방향 확인) | `components/result/` `lib/core/` |
-| [12](plans/done/12-remove-walk.md) | 이동 수단에서 도보 빼기 — 설정 · 길찾기 · 결과 문구 · 시험에서 도보를 지우고 자차 · 대중교통 둘로 (08 앞, 사용자 결정 2026-12-07) | 정리 | 완료 (PR #31) | `lib/core/types.ts` `lib/core/settings.ts` `app/api/route-legs/route.ts` `components/Workspace.tsx` |
+| [12](plans/done/12-remove-walk.md) | 이동 수단에서 도보 빼기 — 설정 · 길찾기 · 결과 문구 · 시험에서 도보를 지우고 자차 · 대중교통 둘로 (08 앞, 사용자 결정 2026-12-07) | 정리 | 완료 (PR #31) · **17에서 되살림** | `lib/core/types.ts` `lib/core/settings.ts` `app/api/route-legs/route.ts` `components/Workspace.tsx` |
 | [09](plans/done/09-map-focus.md) | 지도 단순화와 현장 보기 — 지도 흐리게 · 경로 주변만 밝게 · 날짜별 구역 면 · 구간 하나씩 보기 · 차 세우는 곳 (배차앱 화면 검토) | 기능 | 완료 | `lib/core/mapDrawing.ts` `components/map/KakaoMap.tsx` `components/map/MapLegend.tsx` |
 | [10](plans/done/10-print-map.md) | A4 한 장에 지도와 순서표 인쇄 — 가로 · 세로 고르기, 30곳까지 한 장 | 기능 | 완료 | `components/print/`(새) `components/Workspace.tsx` `app/globals.css` |
 | [11](plans/done/11-navi-handoff.md) | 내비 앱으로 보내기 — 카카오내비 · 네이버 지도에 한 곳씩, 휴대폰 목록 화면 `/go`, PC 창과 A4 인쇄물의 QR · 링크 복사 (옛 08-2) | 기능 | 끝 (PR #28 · #29, 실제 차 확인은 사용자가 나중에) | `lib/core/navLink.ts`(새) `app/go/`(새) `components/result/` `components/print/` `proxy.ts` |
@@ -64,6 +66,9 @@
 | [14](plans/done/14-sample-file.md) | 예시 파일 받기와 사용법 보강 — 공개 장소 5곳 xlsx · csv(작고 연한 경고 문구), 사용법에 차 세우는 곳을 정하는 법, `/go`에 네이버 [안내 시작] 안내 | 기능 | 완료 (PR #42 · #43, 배포 확인) | `public/sample/`(새) `lib/core/publicPaths.ts` `components/SampleFiles.tsx`(새) `components/guide/` `components/upload/` `components/go/` `README.md` |
 | [15](plans/done/15-first-screen-intro.md) | 첫 화면 안내 — 목록이 비었을 때 ① 패널에 엑셀 칸 그림 · 예시 파일 · 사용법 링크, 지도 위에 pilji식 소개 카드 | 기능 | 완료 (PR #45, 배포 확인) | `components/upload/UploadGuide.tsx`(새) `components/map/MapIntro.tsx`(새) `lib/core/sampleRows.ts`(새) `components/Workspace.tsx` |
 | [16](plans/done/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 완료 (PR #48, 배포 확인 · 카톡 실제 확인은 사용자가 나중에) | `lib/core/ogMeta.ts`(새) `public/og.png`(새) `docs/images/og.svg`(새) `app/layout.tsx` `lib/core/publicPaths.ts` |
+| [17](plans/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 대기 (스코프 확정) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
+| [18](plans/18-terrain-view.md) | 지형 보기 — 필지 해발(고도 서비스 18-0에서 고름), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 대기 (스코프 확정) | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
+| [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 견주기 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
