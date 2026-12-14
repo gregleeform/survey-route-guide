@@ -389,7 +389,7 @@ export default function Workspace() {
 
   /** 비교 탭의 카드: 자차 · 대중교통 순서로 고정한다 */
   const compareCards: CompareCard[] = result
-    ? (["car", "transit"] as const).map((mode) => {
+    ? (Object.keys(MODE_LABELS) as TravelMode[]).map((mode) => {
         const isCurrent = mode === result.settings.mode;
         // 계산해 둔 뒤 날마다의 필지가 바뀌었으면(나누기 · 합치기 · 다른 날로 옮기기) 맞지 않으니 보여 주지 않는다
         const stored = saved[mode];
