@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **다음 플랜: [19](plans/19-high-first.md) 높은 곳 먼저**(2026-12-14 계획). 플랜 18까지 모두 끝(04-6만 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기, 18의 인쇄한 높낮이 띠 · 휴대폰의 오르막 표시 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 [11 진행 로그](plans/done/11-navi-handoff.md)에 더한다. 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17 · 18. 배포: https://gil-jabi.vercel.app
+> **다음 플랜: 없음** — 플랜 19까지 모두 끝(06 필지앱 이식은 보류, 04-6은 뒤로 미룸). 다음 일은 계획 세션에서 정한다. **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기, 18의 인쇄한 높낮이 띠 · 휴대폰의 오르막 표시, 19의 '높은 곳 먼저' 순서가 현장에서 나은지 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 해당 플랜의 진행 로그에 더한다(어느 로그인지는 점검표 머리에). 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17 · 18 · 19. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -68,7 +68,7 @@
 | [16](plans/done/16-og-preview.md) | 카톡 미리보기 그림(og) — 대화방 카드에 이름 · 소개(직원용 · 접속 코드 필요) · 그림 | 기능 | 완료 (PR #48, 배포 확인 · 카톡 실제 확인은 사용자가 나중에) | `lib/core/ogMeta.ts`(새) `public/og.png`(새) `docs/images/og.svg`(새) `app/layout.tsx` `lib/core/publicPaths.ts` |
 | [17](plans/done/17-walk-mode.md) | 도보 되살리기 — 이동 수단 자차 · 대중교통 · 도보 셋, 도보 순서는 직선거리 어림 · 구간만 실제 도보 길찾기, 비교 탭 세 수단, 주소 → 카카오맵 도보 (원작자 의견, 12를 뒤집음) | 기능 | 완료 (2026-12-14) | `lib/core/` `lib/server/kakaoWalk.ts` `app/api/route-legs/` `components/settings/` `components/result/` |
 | [18](plans/done/18-terrain-view.md) | 지형 보기 — 필지 해발(AWS Terrain Tiles), 번호 옆 높이 · 오르막 칩, 오르막 · 내리막 합계, 순서 축 고도 그래프(지도와 연결), 오르막 화살표, /go 오르막 배지, A4 고도 띠 | 기능 | 완료 (PR #53, 배포 확인) | `app/api/elevation/`(새) `lib/core/terrain.ts`(새) `components/map/` `components/result/` `components/print/` `lib/core/navLink.ts` |
-| [19](plans/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 비교 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 대기 (스코프 확정) | `lib/core/terrain.ts` `lib/core/tsp.ts` `components/settings/` `components/result/` |
+| [19](plans/done/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 비교 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 완료 (PR #55, 배포 확인) | `lib/core/terrain.ts` `lib/core/orderCompare.ts`(새) `lib/core/tsp.ts` `components/settings/` `components/result/` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
