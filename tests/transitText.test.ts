@@ -33,5 +33,6 @@ describe("카카오맵 길찾기 링크", () => {
   });
   it("자차 주소", () => {
     expect(kakaoDirectionsUrl("car", A, B)).toContain("/link/by/car/");
+    expect(kakaoDirectionsUrl("walk", A, B)).toContain("/link/by/walk/");
   });
 });

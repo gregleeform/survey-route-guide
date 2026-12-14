@@ -122,9 +122,9 @@ async function checkView(browser, view, folder) {
     await id("origin-found").waitFor();
     check(true, "출발지 위치 찾기");
 
-    // 이동 수단은 자차와 대중교통 둘뿐이다 (플랜 12: 도보를 없앴다)
+    // 이동 수단은 자차 · 대중교통 · 도보 셋이다 (플랜 17)
     const modes = await page.locator('input[name="travel-mode"]').locator("xpath=..").allInnerTexts();
-    check(modes.map((m) => m.trim()).join(",") === "자차,대중교통", "설정의 이동 수단은 자차 · 대중교통 둘뿐", modes.join(","));
+    check(modes.map((m) => m.trim()).join(",") === "자차,대중교통,도보", "설정의 이동 수단은 자차 · 대중교통 · 도보 셋", modes.join(","));
 
     const started = performance.now();
     await id("route-submit").click();
@@ -329,7 +329,7 @@ const overlaps = (map) => map.evaluate((el) => {
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
 async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false } = {}) {
   const id = (name) => page.getByTestId(name);
-  const legs = { delay: 0, calls: 0 };
+  const legs = { delay: 0, calls: 0, fail: false };
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
   const spot = (n) => spread ? spread(n) : (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
@@ -346,6 +346,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     const { points } = r.request().postDataJSON();
     legs.calls += 1;
     if (legs.delay) await new Promise((resolve) => setTimeout(resolve, legs.delay));
+    if (legs.fail) return r.fulfill(json({ legs: points.slice(1).map(() => ({ ok: false })) }));
     const ride = transit ? { transfers: 3, lines: ["2호선", "동해선", "급행 1003번", "기장군 마을버스 8-1"] } : {};
     return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], { lat: to.lat, lng: points[i].lng }, to], ...ride })) }));
   });
@@ -370,7 +371,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
   return legs;
 }
 
-/** 이동 수단 비교 탭 (플랜 08): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통과 견준다 */
+/** 이동 수단 비교 탭 (플랜 08 · 17): 가짜 길찾기 응답으로 실제 호출 없이, 두 날로 나눈 20곳의 자차 결과를 대중교통 · 도보와 견준다 */
 async function checkCompare(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] 비교 탭: ${label}`, detail);
   const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
@@ -402,7 +403,8 @@ async function checkCompare(browser, view, folder) {
     check((await status("car")) === "current" && (await status("transit")) === "none", "처음에는 자차가 지금 보는 결과, 대중교통은 계산 안 함", `${await status("car")} · ${await status("transit")}`);
     const callsText = await id("compare-card-transit").innerText();
     check(/약 22회/.test(callsText) && callsText.includes("참고: 하루 한도 1,000회"), "누르기 전에 길찾기 횟수의 어림(약 22회: 19 + 3)과 작은 한도 안내", callsText.replace(/\s+/g, " ").slice(0, 80));
-    check(!modes.includes("transit"), "누르기 전에는 대중교통을 계산하지 않음", `호출 ${modes.length}번`);
+    check(!modes.includes("transit") && !modes.includes("walk"), "누르기 전에는 대중교통 · 도보를 계산하지 않음", `호출 ${modes.length}번`);
+    check((await status("walk")) === "none" && /약 22회/.test(await id("compare-card-walk").innerText()), "도보 카드도 처음에는 계산 안 함 · 횟수 어림(약 22회)");
 
     // 계산하는 동안 날마다의 필지가 바뀌면(하나로 합치기) 그 결과는 쓰지 않고 알려 준다
     legs.delay = 1500;
@@ -439,6 +441,25 @@ async function checkCompare(browser, view, folder) {
     await id("compare-use-car").click();
     check((await total()) === carTotal && modes.length === again, "자차로 돌아가면 처음 결과 그대로 · 다시 묻지 않음", `${await total()} · 새 호출 ${modes.length - again}번`);
 
+    // 도보도 따로 계산한다: 날마다 한 번씩 구간 값만 묻고, 그 수단으로 볼 수 있다. [내비로 보내기]는 없다
+    const beforeWalk = modes.length;
+    await id("compare-calc-walk").click();
+    await id("compare-total-walk").waitFor();
+    const askedWalk = modes.slice(beforeWalk);
+    check(askedWalk.length === 2 && askedWalk.every((m) => m === "walk"), "도보는 날마다 구간 값만 물음 (시간표 없음)", askedWalk.join());
+    check((await id("compare-card-walk").innerText()).includes("순서는 직선거리로 어림했어요"), "도보 카드: 직선거리 어림 안내");
+    check((await status("transit")) === "saved" && (await status("car")) === "current", "도보를 계산해도 대중교통 카드는 남음", `${await status("transit")} · ${await status("car")}`);
+    await id("compare-use-walk").click();
+    await id("compare-note").waitFor();
+    check((await status("walk")) === "current" && (await status("car")) === "saved", "누르면 도보가 지금 보는 결과, 자차는 카드로 남음", `${await status("walk")} · ${await status("car")}`);
+    check((await page.getByTestId("panel").innerText()).includes("도보") && (await id("nav-send").count()) === 0, "패널은 도보 · [내비로 보내기] 없음");
+    await id("tab-table").click();
+    const walkLink = await id("route-row").nth(1).locator("a").getAttribute("href");
+    check(walkLink?.includes("/link/by/walk/"), "도보 결과의 주소를 누르면 카카오맵 도보 길찾기", walkLink?.slice(0, 45));
+    await id("tab-compare").click();
+    await id("compare-use-car").click();
+    check((await total()) === carTotal, "자차로 돌아가면 처음 결과 그대로", await total());
+
     // 날마다의 필지가 바뀌면(하나로 합치기) 계산해 둔 결과는 맞지 않아 보이지 않고, 다시 같은 묶음이 되면 돌아온다
     const merge = page.getByRole("button", { name: "하나로 합치기" });
     await merge.click();
@@ -469,6 +490,19 @@ async function checkCompare(browser, view, folder) {
     legs.delay = 0;
     await id("table-checking-legs").waitFor({ state: "detached" });
     check(await id("compare-calc-transit").isEnabled(), "확인이 끝나면 다시 눌림");
+
+    // 도보 길찾기가 모두 실패해도 순서를 직선거리로 정했다고 알리고, 실제 길로 쟀다고 말하지 않는다
+    legs.fail = true;
+    await id("compare-calc-walk").click();
+    await id("compare-total-walk").waitFor();
+    const failedCard = await id("compare-card-walk").innerText();
+    check(failedCard.includes("길찾기로 잰 구간이 없어") && !failedCard.includes("실제 길로 쟀"), "도보가 모두 실패하면 카드가 모두 추정값이라고 말함", failedCard.replace(/\s+/g, " ").slice(0, 120));
+    await id("compare-use-walk").click();
+    await id("compare-note").waitFor();
+    await id("tab-table").click();
+    const failedPanel = await id("result").innerText();
+    check(failedPanel.includes("방문 순서는 직선거리로 어림해 정했어요") && !failedPanel.includes("길찾기로 확인했어요"), "모두 추정값인 도보 결과에도 순서를 어떻게 정했는지 안내", failedPanel.replace(/\s+/g, " ").slice(0, 160));
+    legs.fail = false;
 
     const bad = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(bad <= 1, "화면이 옆으로 밀리지 않음", `${bad}px`);

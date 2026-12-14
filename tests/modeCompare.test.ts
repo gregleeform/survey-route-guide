@@ -80,6 +80,9 @@ describe("estimateCalls — 누르기 전에 보이는 길찾기 횟수 어림",
 
   it("필지가 없으면 0이다", () => {
     expect(estimateCalls("transit", [], "return")).toBe(0);
+    // 도보도 정해진 순서의 구간 수만 묻는다 (플랜 17)
+    expect(estimateCalls("walk", [10], "return")).toBe(11);
+    expect(estimateCalls("walk", [18, 2], "lastParcel")).toBe(20);
   });
 });
 

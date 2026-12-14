@@ -26,7 +26,7 @@ export type GeocodeItem = {
   coord?: Coord;
 };
 
-export type TravelMode = "car" | "transit";
+export type TravelMode = "car" | "transit" | "walk";
 
 export type RouteSettings = {
   origin: { address: string; coord: Coord };
@@ -61,6 +61,7 @@ export type Leg = {
   /** 순서를 바꾼 뒤 길찾기로 확인하는 중인 구간 (그동안 값은 추정값) */
   pending?: boolean;
   walkFallback: boolean; // "도보 구간"
+  farWalk?: boolean; // "걷기엔 멀어요": 이동 수단 도보에서 두 지점의 직선거리가 2km를 넘는 구간 (DESIGN 3.2)
   roadEndWalk: boolean; // "도로 끝에서 도보 이동 필요" (이 구간의 도착지 필지에 해당)
   /** 도로 끝에서 필지까지의 거리(미터). 모르면 없음 */
   roadEndMeters?: number;

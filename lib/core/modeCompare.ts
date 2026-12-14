@@ -1,5 +1,5 @@
 // Design Ref: §3.3 이동 수단 비교 (플랜 08) — 카드 값 · 막대 길이 · 쓸 길찾기 횟수 어림 · 같은 조건 · 수단 바꾸기 (순수 계산).
-// 견주는 수단은 자차와 대중교통 둘이다. 다른 수단의 길찾기는 [계산해 보기]를 누를 때만 하고(Workspace), 여기서는 그 결과를 묶기만 한다.
+// 견주는 수단은 자차 · 대중교통 · 도보 셋이다(지금 수단 카드 + 나머지 둘). 다른 수단의 길찾기는 [계산해 보기]를 누를 때만 하고(Workspace), 여기서는 그 결과를 묶기만 한다.
 // 비교 결과는 화면 상태에만 둔다(저장하지 않음).
 
 import { initialMemory, type CheckingResult } from "./legMemory";
@@ -28,13 +28,13 @@ export function sameGroups(a: Pick<CheckingResult, "plan" | "days">, b: Pick<Che
 
 /**
  * 그 수단으로 계산할 때 쓸 길찾기 횟수의 어림 (DESIGN 8.3 표). 날마다 더한다.
- * 대중교통은 정해진 순서의 구간 수, 자차는 시간표(지점 수만큼) + 구간 수다. 반경 밖 보완과 도로 끝 찾기는 세지 않는다("약").
+ * 대중교통 · 도보는 정해진 순서의 구간 수, 자차는 시간표(지점 수만큼) + 구간 수다. 반경 밖 보완과 도로 끝 찾기는 세지 않는다("약").
  */
 export function estimateCalls(mode: TravelMode, parcelsPerDay: readonly number[], endMode: RouteSettings["endMode"]): number {
   return parcelsPerDay.reduce((sum, n) => {
     if (n <= 0) return sum;
     const legs = n + (endMode === "return" ? 1 : 0);
-    return sum + (mode === "transit" ? legs : n + 1 + legs);
+    return sum + (mode === "car" ? n + 1 + legs : legs);
   }, 0);
 }
 
@@ -45,6 +45,8 @@ export type CardSummary = {
   endMinutes: number[];
   km: number;
   estimatedLegs: number;
+  /** 전체 구간 수 */
+  legs: number;
   /** 대중교통: 환승 횟수의 합과 도보 구간 수 */
   transfers: number;
   walkLegs: number;
@@ -60,10 +62,19 @@ export function cardSummary(plans: readonly RoutePlan[], settings: Pick<RouteSet
     endMinutes: plans.map((p) => planEndMinutes(p, settings.inspectMinutes)),
     km: Math.round(plans.reduce((sum, p) => sum + planKm(p), 0) * 10) / 10,
     estimatedLegs: plans.reduce((sum, p) => sum + p.estimatedLegCount, 0),
+    legs: legs.length,
     transfers: legs.reduce((sum, l) => sum + (l.transfers ?? 0), 0),
     walkLegs: legs.filter((l) => l.walkFallback).length,
     roadEndParcels: legs.filter((l) => l.roadEndWalk).length,
   };
+}
+
+/** 대중교통 · 도보 카드의 안내 — 순서를 정한 방식은 늘 알리고, 길찾기로 못 잰 구간이 있으면 그만큼 낮춰 말한다 */
+export function straightOrderNote({ estimatedLegs, legs }: Pick<CardSummary, "estimatedLegs" | "legs">): string {
+  const order = "순서는 직선거리로 어림했어요.";
+  if (estimatedLegs === 0) return `${order} 정해진 구간만 실제 길로 쟀어요.`;
+  if (estimatedLegs < legs) return `${order} 정해진 구간을 실제 길로 쟀고, 못 잰 ${estimatedLegs}구간은 추정값이에요.`;
+  return `${order} 길찾기로 잰 구간이 없어 시간 · 거리도 모두 추정값이에요.`;
 }
 
 /** 막대 길이(%): 계산한 수단 가운데 가장 긴 것을 100%로 잡는다. 계산하지 않은 수단(null)은 0 */

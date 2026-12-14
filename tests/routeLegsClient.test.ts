@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchCarLegs, fetchTransitLegs, RouteLegsError } from "@/lib/client/routeLegs";
+import { fetchCarLegs, fetchTransitLegs, fetchWalkLegs, RouteLegsError } from "@/lib/client/routeLegs";
 
 const pts = [
   { lat: 37.5, lng: 127 },
@@ -7,6 +7,21 @@ const pts = [
   { lat: 37.52, lng: 127.02 },
 ];
 const ok = (legs: unknown) => new Response(JSON.stringify({ legs }), { status: 200 });
+
+describe("fetchWalkLegs — 서버에서 도보 구간 값 받기 (플랜 17)", () => {
+  it("좌표와 이동 수단(walk)만 보낸다", async () => {
+    const f = vi.fn().mockResolvedValue(ok([{ ok: false, status: null }, { ok: false, status: null }]));
+    await fetchWalkLegs(pts, f as unknown as typeof fetch);
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("/api/route-legs");
+    expect(JSON.parse(init.body)).toEqual({ points: pts, mode: "walk" });
+  });
+
+  it("성공 구간은 분·km로, 실패 구간은 ok false로 돌려준다 (상태 코드는 버린다)", async () => {
+    const f = vi.fn().mockResolvedValue(ok([{ ok: true, minutes: 12.5, km: 0.9 }, { ok: false, status: "TOO_FAR_AWAY" }]));
+    expect(await fetchWalkLegs(pts, f as unknown as typeof fetch)).toEqual([{ ok: true, minutes: 12.5, km: 0.9 }, { ok: false }]);
+  });
+});
 
 describe("fetchTransitLegs · fetchCarLegs — 서버에서 구간 값 받기", () => {
   it("대중교통: transit으로 요청하고, 환승 횟수와 도보 구간 표시를 함께 받는다", async () => {

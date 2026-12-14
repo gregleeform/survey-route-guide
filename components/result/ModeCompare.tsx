@@ -4,7 +4,7 @@
 // 계산과 상태는 Workspace가 들고 있고, 여기서는 받은 값을 그리기만 한다.
 
 import { MODE_LABELS } from "@/lib/core/settings";
-import { barPercents, type CardSummary } from "@/lib/core/modeCompare";
+import { barPercents, straightOrderNote, type CardSummary } from "@/lib/core/modeCompare";
 import { formatClock, formatDuration } from "@/lib/core/route";
 import type { TravelMode } from "@/lib/core/types";
 
@@ -96,7 +96,7 @@ export default function ModeCompare({
                   {formatDuration(c.summary.totalMinutes)}
                 </p>
                 <Rows mode={c.mode} summary={c.summary} />
-                {c.mode === "transit" && <p className="rounded-lg bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">순서는 직선거리로 어림했어요. 정해진 구간만 실제 길로 쟀어요.</p>}
+                {c.mode !== "car" && <p className="rounded-lg bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">{straightOrderNote(c.summary)}</p>}
                 {c.kept && c.status !== "current" && <p data-testid={`compare-kept-${c.mode}`} className="rounded-lg bg-zinc-100 px-2.5 py-2 text-xs text-zinc-700">바꾸기 전 결과 그대로예요. 손으로 바꾼 순서도 들어 있어요.</p>}
                 {c.status === "saved" && (
                   <button type="button" data-testid={`compare-use-${c.mode}`} aria-label={`이 수단으로 보기 — ${MODE_LABELS[c.mode]}`} disabled={checking} onClick={() => onUse(c.mode)} className="btn btn-primary mt-auto w-full">

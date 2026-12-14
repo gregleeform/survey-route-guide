@@ -98,8 +98,8 @@ describe("todayString", () => {
   });
 });
 
-describe("MODE_LABELS — 이동 수단은 자차와 대중교통 둘뿐 (플랜 12)", () => {
-  it("설정에서 고를 수 있는 수단에 도보가 없다", () => {
-    expect(MODE_LABELS).toEqual({ car: "자차", transit: "대중교통" });
+describe("MODE_LABELS — 이동 수단은 자차 · 대중교통 · 도보 셋 (플랜 17)", () => {
+  it("설정에서 고를 수 있는 수단과 그 차례", () => {
+    expect(Object.entries(MODE_LABELS)).toEqual([["car", "자차"], ["transit", "대중교통"], ["walk", "도보"]]);
   });
 });
