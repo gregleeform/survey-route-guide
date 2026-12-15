@@ -131,6 +131,7 @@ async function checkView(browser, view, folder) {
     await id("route-total").waitFor();
     const download = id("export-excel");
     check((await currentStep()) === "step-3", "동선을 만들면 ③", await currentStep());
+    check(!(await id("group-save").isVisible()) && !(await id("group-list").isVisible()) && !(await id("group-empty").isVisible()), "③에는 묶음 창이 없음");
     const total = (await id("route-total").innerText()).replace(/\s+/g, " ");
     check((await id("route-row").count()) === count + 1, "자차 동선", `${seconds(performance.now() - started)} · ${total}`);
     const estimated = await id("badge-estimated").count();
@@ -796,6 +797,85 @@ async function checkSamples(browser, view, folder) {
       const text = await id("upload-result").innerText();
       check(text.includes("주소 5곳을 읽었어요") && !text.includes("합쳤") && !text.includes("읽지 못했어요") && !text.includes("빈 줄"), `받은 ${label}을 올리면 5곳이 그대로 읽힘 (합침 · 읽지 못한 줄 없음)`, text.replace(/\s+/g, " "));
     }
+  } finally {
+    await context.close();
+  }
+}
+
+/** 필지 묶음의 자리 (플랜 21): ①은 불러오기 · 이름 바꾸기 · 삭제, ②는 고른 바로 아래에서 저장. 불러오면 ②로 간다. 길찾기를 쓰지 않는다 */
+async function checkGroups(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 필지 묶음: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = (name) => page.getByTestId(name);
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const currentStep = () => page.locator("[aria-current=step]").getAttribute("data-testid");
+  const shown = (name) => id(name).isVisible();
+  const text = async (name) => ((await shown(name)) ? (await id(name).innerText()).replace(/\s+/g, " ").trim() : "");
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address, i) => ({ address, status: "found", coord: { lat: 35.1 + i * 0.01, lng: 129 + i * 0.01 } })) })));
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("paste-input").waitFor();
+    check((await text("group-empty")).includes("저장한 묶음이 없어요") && !(await shown("group-list")) && !(await shown("group-save")), "저장한 묶음이 없으면 ①에는 한 줄만, 저장 칸 없음", await text("group-empty"));
+
+    await id("paste-input").fill(["확인용 지점 1", "확인용 지점 2", "확인용 지점 3"].join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).click();
+    const saveInPick = await page.locator('section[aria-labelledby="sec-pick"] [data-testid="group-save"]').count();
+    check(saveInPick === 1 && !(await shown("group-list")) && !(await shown("group-empty")), "②는 '필지 고르기' 카드 안에 저장 줄, 따로 있는 묶음 카드 없음", `저장 줄 ${saveInPick}`);
+    check((await id("group-save-button").isDisabled()) && (await text("group-save")).includes("필지를 고르면 저장할 수 있어요"), "고른 필지가 0곳이면 단추가 꺼지고 이유가 보임", await text("group-save"));
+
+    await id("select-all").click();
+    check((await text("group-save")).includes("고른 3곳을 묶음으로 저장") && (await id("group-save-button").isEnabled()), "고르면 곳 수가 보이고 단추가 켜짐", await text("group-save"));
+    await id("group-name").fill("확인용 묶음");
+    await id("group-save-button").click();
+    check((await text("group-save")).includes("'확인용 묶음' 묶음을 저장했어요") && (await id("group-name").inputValue()) === "", "저장 결과가 저장 줄에 보이고 이름 칸이 비워짐", await text("group-save"));
+    check((await sideways()) <= 1, "②: 옆으로 넘치지 않음");
+    await id("group-save").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `groups-${view.id}-2-save.png`) });
+    await id("select-all").click();
+    await page.getByRole("button", { name: "선택 해제" }).click();
+    check(!(await text("group-save")).includes("저장했어요"), "선택이 바뀌면 지난 저장 안내를 지움", await text("group-save"));
+
+    // ① 새로 열면 목록은 비고 묶음은 남는다. 불러오면 ②로 가고 그 필지가 골라져 있다
+    await page.reload();
+    await id("group-list").waitFor();
+    check((await currentStep()) === "step-1" && (await id("group-row").count()) === 1 && (await text("group-row")).includes("3곳"), "①의 목록에 저장한 묶음(이름 · 곳 수 · 날)", await text("group-row"));
+    check((await id("group-rename").count()) === 0 && (await id("group-delete").count()) === 0 && (await id("group-list").locator("input").count()) === 0, "①: 저장 칸이 없고 이름 바꾸기 · 삭제는 접혀 있음");
+    await id("group-list").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(folder, `groups-${view.id}-1-load.png`) });
+    await id("group-load").click();
+    await id("selected-count").filter({ hasText: "3/30" }).waitFor();
+    check((await currentStep()) === "step-2", "불러오면 바로 ②", await currentStep());
+    check((await text("group-loaded")).includes("'확인용 묶음' 묶음의 3곳을 골랐어요"), "불러온 결과를 ②에서 알림", await text("group-loaded"));
+    const seen = await id("group-loaded").evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: innerHeight, on: el.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)) };
+    });
+    check(seen.on && seen.top >= 0 && seen.bottom <= seen.height, "불러온 안내가 스크롤하지 않아도 화면에 보임", JSON.stringify(seen));
+    await page.screenshot({ path: join(folder, `groups-${view.id}-2-loaded.png`) });
+
+    // ① 이름 바꾸기 · 삭제
+    await id("step-1").click();
+    await id("group-manage").click();
+    check((await id("group-rename").count()) === 1 && (await id("group-delete").count()) === 1 && (await id("group-load").count()) === 0, "'이름 바꾸기 · 삭제'를 누르면 줄마다 두 단추");
+    await page.screenshot({ path: join(folder, `groups-${view.id}-1-manage.png`) });
+    check((await sideways()) <= 1, "①: 옆으로 넘치지 않음");
+    await id("group-rename").click();
+    await id("group-list").getByRole("textbox").fill("바꾼 이름");
+    await id("group-list").getByRole("button", { name: "확인" }).click();
+    check((await text("group-row")).includes("바꾼 이름"), "이름 바꾸기", await text("group-row"));
+    page.once("dialog", (d) => d.accept());
+    await id("group-delete").click();
+    await id("group-empty").waitFor();
+    check((await text("group-empty")).includes("저장한 묶음이 없어요") && (await text("group-notice")).includes("지웠어요"), "삭제하면 한 줄 안내로 돌아감", `${await text("group-empty")} · ${await text("group-notice")}`);
+    check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
   } finally {
     await context.close();
   }
@@ -1947,6 +2027,7 @@ await run.main(async () => {
       await checkTerrain(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지형`, e instanceof Error ? e.message : String(e)));
       await checkHighFirst(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 높은 곳 먼저`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
+      await checkGroups(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 필지 묶음`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
