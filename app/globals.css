@@ -254,3 +254,64 @@ body {
     print-color-adjust: exact;
   }
 }
+
+/* 동선 만드는 중 표시 'ㄹ로 두 번 풀기' (components/map/RouteLoading.tsx, DESIGN 7.3). 7초마다 되풀이:
+   엉킨 선이 그려진다 → 위쪽 엇갈림을 풀고(x0) → 아래쪽도 풀고(x1) → 굵은 파란 ㄹ이 된다 */
+.rl-s0 {
+  stroke-dasharray: 100;
+  animation: rl-s0 7s infinite;
+}
+@keyframes rl-s0 {
+  0% { stroke-dashoffset: 100; opacity: 1; }
+  26% { stroke-dashoffset: 0; opacity: 1; }
+  38% { opacity: 1; }
+  42%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+.rl-s1 {
+  animation: rl-s1 7s infinite;
+}
+@keyframes rl-s1 {
+  0%, 38% { opacity: 0; }
+  42%, 62% { opacity: 1; }
+  66%, 100% { opacity: 0; }
+}
+.rl-x0 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rl-x0 7s infinite;
+}
+@keyframes rl-x0 {
+  0%, 26% { opacity: 0; transform: scale(0.4); }
+  31% { opacity: 1; transform: scale(1); }
+  39% { opacity: 1; transform: scale(1.15); }
+  42%, 100% { opacity: 0; }
+}
+.rl-x1 {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rl-x1 7s infinite;
+}
+@keyframes rl-x1 {
+  0%, 48% { opacity: 0; transform: scale(0.4); }
+  53% { opacity: 1; transform: scale(1); }
+  61% { opacity: 1; transform: scale(1.15); }
+  64%, 100% { opacity: 0; }
+}
+.rl-ok {
+  animation: rl-ok 7s infinite;
+}
+@keyframes rl-ok {
+  0%, 62% { opacity: 0; }
+  70%, 94% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* 움직임 줄이기: 엉킨 선 · 동그라미는 감추고, 다 풀린 ㄹ만 가만히 보인다 */
+@media (prefers-reduced-motion: reduce) {
+  .rl-s0, .rl-s1, .rl-x0, .rl-x1 {
+    display: none;
+  }
+  .rl-ok {
+    animation: none;
+    opacity: 1;
+  }
+}

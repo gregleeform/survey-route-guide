@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import KakaoMap from "@/components/map/KakaoMap";
 import LabelMenu from "@/components/map/LabelMenu";
 import MapIntro from "@/components/map/MapIntro";
+import RouteLoading from "@/components/map/RouteLoading";
 import StepBand from "@/components/map/StepBand";
 import PrintPreview from "@/components/print/PrintPreview";
 import ViewToggles from "@/components/map/ViewToggles";
@@ -26,14 +27,16 @@ import RouteSettingsForm, { type OriginState } from "@/components/settings/Route
 import { geocodeAddresses, GeocodeRequestError } from "@/lib/client/geocode";
 import { applyRetryResults, buildParcels, isInKorea, removeParcels, setManualLocation } from "@/lib/core/parcels";
 import { BLOCKED_MESSAGES, selectFirst, toggleSelection } from "@/lib/core/selection";
-import { legPoints, planRoute, repricePlan, roadEndOverrides, routePoints, addDaysToDate, type LegActual, type RoutePlan, type Timetable } from "@/lib/core/route";
+import { planRoute, addDaysToDate, type LegActual, type RoutePlan } from "@/lib/core/route";
 import { applyAnswers, initialMemory, mergeResult, moveDayResult, pendingLegCount, pendingRequests, reorderResult, stepResult, splitResult, swapResult, undoResult, type LegRequest } from "@/lib/core/legMemory";
 import { assembleOtherResult, cardSummary, dayGroups, estimateCalls, sameGroups, switchResult, type CompareResult } from "@/lib/core/modeCompare";
 import { MODE_LABELS } from "@/lib/core/settings";
 import { DEFAULT_VIEWS, type MapViews } from "@/lib/core/mapFocus";
 import { DAY_COLORS, daysDrawing, legendItems, MODE_COLORS } from "@/lib/core/mapDrawing";
-import { fetchCarMatrix, MatrixRequestError } from "@/lib/client/matrix";
-import { fetchCarLegs, LEG_FETCHERS, RouteLegsError } from "@/lib/client/routeLegs";
+import { calcPlan as calcPlanCore } from "@/lib/client/calcPlan";
+import { MatrixRequestError } from "@/lib/client/matrix";
+import { LEG_FETCHERS, RouteLegsError } from "@/lib/client/routeLegs";
+import { routeStages, type Stage, type StageId } from "@/lib/core/routeStages";
 import { requestHeights } from "@/lib/client/elevation";
 import { heightKey, heightPoints } from "@/lib/core/terrain";
 import ResultPanel from "@/components/result/ResultPanel";
@@ -97,6 +100,8 @@ export default function Workspace() {
   const [navSend, setNavSend] = useState<{ day: NavDay; link: string } | null>(null);
   /** 길찾기 시간표를 받아 계산하는 중인지 */
   const [routing, setRouting] = useState(false);
+  /** [동선 만들기]의 단계 목록과 지금 단계 (지도 위 '만드는 중 표시'용, DESIGN 7.3). 시작 직후 첫 알림 전에는 current가 null */
+  const [routeProgress, setRouteProgress] = useState<{ stages: Stage[]; current: StageId | null } | null>(null);
   /** 결과를 만든 뒤에 설정(날짜·시각·끝내는 곳·이동 수단·조사 시간)을 바꿨는지: 맞으면 결과 위에 "이전 설정 기준" 안내를 보인다 */
   const [settingsChanged, setSettingsChanged] = useState(false);
   /** 계산 요청 번호: 계산하는 동안 선택·위치·설정이 바뀌면 번호가 올라가서, 늦게 도착한 이전 결과를 버린다 */
@@ -282,57 +287,9 @@ export default function Workspace() {
     panelRef.current?.scrollTo(0, 0);
   }
 
-  /**
-   * 한 묶음의 필지로 한 이동 수단의 동선을 계산한다 (길찾기 호출 포함). 길찾기 값을 받지 못한 구간은 직선거리로 대신하고 "추정값"으로 표시한다.
-   * 접속 시간이 지난 오류(unauthorized)는 그대로 던진다.
-   * - 자차: 서버에서 실제 길찾기 시간표를 받아 순서를 계산한다.
-   * - 대중교통 · 도보: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 시간을 받아 다시 계산한다. 대중교통은 구간마다 환승 횟수를 받고, 대중교통 경로가 없는 구간은 걷는 시간으로 대신한다("도보 구간").
-   */
-  async function calcPlan(settings: RouteSettings, chosen: Parcel[]): Promise<{ plan: RoutePlan; notice: string; roadEnds: Map<string, Coord> }> {
-    let plan: RoutePlan;
-    let notice = "";
-    let roadEnds = new Map<string, Coord>(); // 시간표 단계에서 알아낸 도로 끝 (자차)
-    if (settings.mode === "car") {
-      let timetable: Timetable | undefined;
-      try {
-        timetable = await fetchCarMatrix(routePoints(settings, chosen));
-      } catch (e) {
-        if (e instanceof MatrixRequestError && e.unauthorized) throw e;
-        notice = "길찾기 서비스에서 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.";
-      }
-      plan = planRoute(settings, chosen, timetable);
-      // 순서가 정해진 뒤, 각 구간이 도로 끝에서 얼마나 떨어져 끝나는지 확인한다 (산 번지·임야 등).
-      // 확인하지 못해도 시간표의 값은 그대로 쓸 수 있으므로 오류로 보지 않는다.
-      if (timetable) {
-        try {
-          roadEnds = roadEndOverrides(settings, chosen, timetable);
-          const points = legPoints(settings, plan, chosen, roadEnds);
-          plan = repricePlan(settings, plan, await fetchCarLegs(points));
-        } catch (e) {
-          if (e instanceof RouteLegsError && e.unauthorized) throw e;
-        }
-      }
-    } else {
-      // 대중교통 · 도보: 직선거리로 순서를 정한 뒤, 확정된 구간의 실제 값을 받는다 (대중교통은 환승 횟수와 도보 구간도)
-      // 높은 곳 먼저는 순서를 정하기 전에 해발이 있어야 한다. 받지 못하면 planRoute가 옵션 없이 만들고 그렇게 남긴다
-      let known: Map<string, number> | undefined;
-      if (settings.highFirst) {
-        const points = routePoints(settings, chosen);
-        const values = await requestHeights(points);
-        const got = points.flatMap((p, i) => (values[i] === null ? [] : [[heightKey(p), values[i]] as const]));
-        known = new Map(got);
-        if (got.length > 0) setHeights((current) => new Map([...current, ...got]));
-      }
-      plan = planRoute(settings, chosen, undefined, known);
-      try {
-        plan = repricePlan(settings, plan, await LEG_FETCHERS[settings.mode](legPoints(settings, plan, chosen)));
-      } catch (e) {
-        if (e instanceof RouteLegsError && e.unauthorized) throw e;
-        notice = `길찾기 서비스에서 ${settings.mode === "walk" ? "걷는" : "대중교통"} 시간을 받지 못했어요. 잠시 뒤 다시 만들어 보세요.`;
-      }
-    }
-    return { plan, notice, roadEnds };
-  }
+  /** 동선 계산(lib/client/calcPlan.ts). 높은 곳 먼저로 받은 해발은 지도 · 고도 그래프가 함께 쓰게 화면 상태에 더한다 */
+  const calcPlan = (settings: RouteSettings, chosen: Parcel[], onStage?: (stage: StageId) => void) =>
+    calcPlanCore(settings, chosen, { onStage, onHeights: (got) => setHeights((current) => new Map([...current, ...got])) });
 
   // 검사를 통과한 설정과 고른 필지로 동선을 계산한다 (계산 방법은 calcPlan).
   async function makeRoute(settings: RouteSettings) {
@@ -361,6 +318,7 @@ export default function Workspace() {
       setRouting(false);
       return;
     }
+    setRouteProgress({ stages: routeStages(settings.mode, !!settings.highFirst), current: null });
     setRouting(true);
     await new Promise((resolve) => setTimeout(resolve, 0)); // "계산 중" 표시가 먼저 그려지게 한다
 
@@ -368,7 +326,7 @@ export default function Workspace() {
     let notice = "";
     let roadEnds = new Map<string, Coord>(); // 시간표 단계에서 알아낸 도로 끝 (자차)
     try {
-      ({ plan, notice, roadEnds } = await calcPlan(settings, chosen));
+      ({ plan, notice, roadEnds } = await calcPlan(settings, chosen, (current) => setRouteProgress((p) => p && { ...p, current })));
     } catch (e) {
       if ((e instanceof MatrixRequestError || e instanceof RouteLegsError) && e.unauthorized) {
         router.replace("/login"); // 접속 시간이 지났다
@@ -1043,6 +1001,7 @@ export default function Workspace() {
                 <MapIntro onClose={() => setIntroClosed(true)} />
               </div>
             )}
+            {routing && routeProgress && tab === "map" && <RouteLoading stages={routeProgress.stages} current={routeProgress.current} />}
             {pickingId && (
               <div role="status" className="no-print absolute left-1/2 top-3 z-10 flex w-max max-w-[90%] -translate-x-1/2 items-center gap-3 rounded-lg bg-ink px-4 py-2 text-sm text-white shadow-lg">
                 <span>
