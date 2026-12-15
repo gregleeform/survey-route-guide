@@ -30,6 +30,7 @@ export default function PrintSheet({
   qrLink,
   elevation,
   mpp,
+  keymapShown,
   map,
 }: {
   orientation: Orientation;
@@ -48,6 +49,8 @@ export default function PrintSheet({
   elevation: GraphPoint[] | null;
   /** 지도의 확대 수준 (축척 막대). 지도를 다 받기 전에는 null */
   mpp: number | null;
+  /** 지도 왼쪽 위에 작은 전체 지도가 있다 (플랜 20) */
+  keymapShown: boolean;
   map: ReactNode;
 }) {
   const paper = PAPER[orientation];
@@ -200,6 +203,7 @@ export default function PrintSheet({
         </p>
         <p className="truncate">
           {settings.mode === "car" ? "카카오 길찾기 기준(만든 때의 교통 상황)" : "카카오 길찾기 기준"} · 인쇄 {new Date().toLocaleDateString("ko-KR")}
+          {keymapShown && " · 왼쪽 위 작은 지도: 전체 동선"}
           {qrLink && " · QR: 출발지 · 주소는 담지 않음(번호는 이 표와 같음)"}
         </p>
       </footer>

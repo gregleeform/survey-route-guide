@@ -6,10 +6,12 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import KakaoMap from "@/components/map/KakaoMap";
+import PrintKeymap from "@/components/print/PrintKeymap";
 import PrintSheet from "@/components/print/PrintSheet";
 import { exportBaseName } from "@/lib/core/exportRows";
-import { daysDrawing } from "@/lib/core/mapDrawing";
+import { daysDrawing, routeDrawing, type Bounds } from "@/lib/core/mapDrawing";
 import { DEFAULT_VIEWS } from "@/lib/core/mapFocus";
+import { printKeymap } from "@/lib/core/printKeymap";
 import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
 import { navDayFromPlan, paperNavLink } from "@/lib/core/navLink";
 import type { RoutePlan } from "@/lib/core/route";
@@ -48,8 +50,9 @@ export default function PrintPreview({
 }) {
   // 처음은 가로. 고른 방향은 기억하지 않는다
   const [orientation, setOrientation] = useState<Orientation>("landscape");
-  /** 지도를 다 받았을 때의 확대 수준 (화면 1px이 몇 m) */
-  const [ready, setReady] = useState<{ orientation: Orientation; mpp: number } | null>(null);
+  /** 지도를 다 받았을 때의 확대 수준 (화면 1px이 몇 m)과 보이는 범위 */
+  const [ready, setReady] = useState<{ orientation: Orientation; mpp: number; view: Bounds } | null>(null);
+  const [keymapReady, setKeymapReady] = useState<Orientation | null>(null);
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => {
     const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -86,8 +89,20 @@ export default function PrintPreview({
 
   const dayParcels = useMemo(() => parcels.filter((p) => plan.orderIds.includes(p.id)), [parcels, plan]);
   const drawing = useMemo(() => daysDrawing(settings, [plan], dayParcels, { color, topDay: 0, hiddenDays: [] }), [settings, plan, dayParcels, color]);
-  const onReady = useCallback((mpp: number) => setReady({ orientation, mpp }), [orientation]);
-  const mpp = ready?.orientation === orientation ? ready.mpp : null;
+  // 같은 값을 다시 알리면 그대로 둔다 (작은 지도를 다시 만들지 않게)
+  const onReady = useCallback(
+    (mpp: number, view: Bounds) =>
+      setReady((r) => (r && r.orientation === orientation && r.mpp === mpp && JSON.stringify(r.view) === JSON.stringify(view) ? r : { orientation, mpp, view })),
+    [orientation],
+  );
+  const onKeymapReady = useCallback(() => setKeymapReady(orientation), [orientation]);
+  const big = ready?.orientation === orientation ? ready : null;
+  const mpp = big?.mpp ?? null;
+  // 첫 구간을 1번에서 출발지 쪽으로 (인쇄 지도의 '출발지' 표시)
+  const firstLeg = useMemo(
+    () => routeDrawing(settings, plan, dayParcels).segments.flatMap((s) => (s.leg === 0 && s.kind !== "walk" ? s.points : [])).reverse(),
+    [settings, plan, dayParcels],
+  );
 
   // 자차는 머리에 내비 목록 QR. 종이 QR은 주소를 빼고 담는다(촘촘하면 휴대폰 카메라로 읽기 어렵다, DESIGN 3.4)
   const qrLink = useMemo(
@@ -101,6 +116,17 @@ export default function PrintPreview({
   }, [settings, plan, parcels, heights]);
   const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null, elevation !== null);
   const paper = A4[orientation];
+  // 출발지가 멀면 큰 지도는 필지에 맞추고 전체 동선은 작은 지도로 (지도 칸의 테두리 1mm를 뺀 크기로 정한다)
+  const { width: mapWidth, height: mapHeight } = layout.map;
+  const keymap = useMemo(() => printKeymap(drawing.points, drawing.near, { width: mapWidth, height: mapHeight - 1 }, drawing.between), [drawing, mapWidth, mapHeight]);
+  const prepared = mpp !== null && (!keymap || keymapReady === orientation);
+  /** 방향을 바꾸면 지도를 다시 만든다 */
+  const choose = (o: Orientation) => {
+    if (o === orientation) return;
+    setReady(null);
+    setKeymapReady(null);
+    setOrientation(o);
+  };
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
 
@@ -111,18 +137,18 @@ export default function PrintPreview({
       <div className="no-print flex shrink-0 items-center gap-2 bg-white px-3 py-2 whitespace-nowrap">
         <strong className="mr-1 min-w-0 truncate">인쇄 미리보기</strong>
         {(["landscape", "portrait"] as const).map((o) => (
-          <button key={o} type="button" data-testid={`print-${o}`} aria-pressed={orientation === o} onClick={() => setOrientation(o)} className={`btn ${orientation === o ? "btn-primary" : ""}`}>
+          <button key={o} type="button" data-testid={`print-${o}`} aria-pressed={orientation === o} onClick={() => choose(o)} className={`btn ${orientation === o ? "btn-primary" : ""}`}>
             {o === "landscape" ? "가로" : "세로"}
           </button>
         ))}
-        <button type="button" data-testid="print-run" disabled={mpp === null} onClick={() => window.print()} className="btn btn-primary ml-auto">
+        <button type="button" data-testid="print-run" disabled={!prepared} onClick={() => window.print()} className="btn btn-primary ml-auto">
           인쇄
         </button>
         <button type="button" data-testid="print-close" onClick={onClose} className="btn">
           닫기
         </button>
       </div>
-      {mpp === null && (
+      {!prepared && (
         <p role="status" data-testid="print-busy" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
           지도 준비 중… 끝나면 [인쇄]가 눌려요
         </p>
@@ -144,23 +170,27 @@ export default function PrintPreview({
               qrLink={qrLink}
               elevation={elevation}
               mpp={mpp}
+              keymapShown={keymap !== null}
               map={
-                <KakaoMap
-                  key={orientation}
-                  parcels={dayParcels}
-                  origin={settings.origin.coord}
-                  route={drawing}
-                  showArrows
-                  selectedIds={[]}
-                  onToggle={NOTHING}
-                  picking={false}
-                  onPick={NOTHING}
-                  onSwap={NOTHING}
-                  renderMenu={() => null}
-                  views={PAPER_VIEWS}
-                  toggles={null}
-                  paper={{ onReady, labelScale: dayParcels.length > 20 ? 0.85 : 1 }}
-                />
+                <>
+                  <KakaoMap
+                    key={`map-${orientation}`}
+                    parcels={dayParcels}
+                    origin={settings.origin.coord}
+                    route={drawing}
+                    showArrows
+                    selectedIds={[]}
+                    onToggle={NOTHING}
+                    picking={false}
+                    onPick={NOTHING}
+                    onSwap={NOTHING}
+                    renderMenu={() => null}
+                    views={PAPER_VIEWS}
+                    toggles={null}
+                    paper={{ onReady, labelScale: dayParcels.length > 20 ? 0.85 : 1, keymap, firstLeg }}
+                  />
+                  {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
+                </>
               }
             />
           </div>

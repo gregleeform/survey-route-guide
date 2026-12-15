@@ -76,6 +76,18 @@ export function arrowElement(size: number, angle: number, color: string, climb =
   return el;
 }
 
+/** 인쇄 지도의 '출발지' 표시의 크기 (px) */
+export const ORIGIN_SIGN = { width: 78, height: 22 };
+
+/** 첫 구간이 큰 지도를 나가는 자리의 표시 "← ■ 출발지". ■는 범례 · 작은 지도의 출발지 모양, angle은 출발지 방향 (동쪽 0도, 시계 방향) */
+export function originSignElement(angle: number): HTMLElement {
+  const el = document.createElement("div");
+  el.dataset.testid = "print-origin-sign";
+  el.style.cssText = `display:flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:${ORIGIN_SIGN.width}px;height:${ORIGIN_SIGN.height}px;border:1.5px solid #000;border-radius:4px;background:#fff;color:#000;font:700 11px sans-serif;white-space:nowrap;pointer-events:none`;
+  el.innerHTML = `<svg width='12' height='12' viewBox='0 0 12 12' style='transform:rotate(${angle}deg)' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M1 6h9M6.5 2.5L10 6 6.5 9.5'/></svg><svg width='8' height='8' viewBox='0 0 8 8'><rect width='8' height='8' fill='#000'/></svg><span>출발지</span>`;
+  return el;
+}
+
 /** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리(10m 이상 오르면 높이도). P의 가운데가 도로 끝에 오게 놓는다 (높이 48px, 가운데 13px) */
 export function parkingElement(meters: number | undefined, rise?: number): HTMLElement {
   const root = document.createElement("div");

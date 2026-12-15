@@ -47,15 +47,15 @@ const along = (a: Point, b: Point): Point[] => Array.from({ length: 9 }, (_, i) 
 /**
  * 라벨마다 가운데 자리를 정한다. 혼자면 실제 위치 바로 위, 겹치면 가까운 빈 자리로 옮긴다.
  * fixed는 비워 둘 자리(출발지 마커 등), view는 보이는 지도 범위다(그 안의 필지는 라벨도 안에 둔다).
- * 자리가 모자라면 겹치는 넓이가 가장 작은 곳에 둔다.
+ * 자리가 모자라면 겹치는 넓이가 가장 작은 곳에 둔다. blocked(인쇄의 작은 지도)는 자리가 모자라도 덮지 않는다.
  */
-export function spreadLabels(labels: readonly LabelBox[], options: { fixed?: readonly Rect[]; view?: Rect } = {}): Map<string, Point> {
-  const { fixed = [], view } = options;
+export function spreadLabels(labels: readonly LabelBox[], options: { fixed?: readonly Rect[]; view?: Rect; blocked?: readonly Rect[] } = {}): Map<string, Point> {
+  const { fixed = [], view, blocked = [] } = options;
   // 몰려 있는 것부터 자리를 잡는다. 들어온 순서와 무관하게 같은 결과가 나오게 좌표와 id로만 정렬한다
   const crowd = new Map(labels.map((l) => [l.id, labels.filter((o) => Math.hypot(o.x - l.x, o.y - l.y) < 60).length]));
   const ordered = [...labels].sort((a, b) => crowd.get(b.id)! - crowd.get(a.id)! || a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
 
-  const placed: Rect[] = [...fixed];
+  const placed: Rect[] = [...fixed, ...blocked];
   const leaders: Point[] = [];
   const out = new Map<string, Point>();
   for (const label of ordered) {
@@ -74,7 +74,8 @@ export function spreadLabels(labels: readonly LabelBox[], options: { fixed?: rea
     // 점이 조금이라도 보이면(가장자리에 반쯤 걸쳐도) 라벨은 지도 안에 둔다
     const visible = view && contains({ left: view.left - DOT / 2, top: view.top - DOT / 2, right: view.right + DOT / 2, bottom: view.bottom + DOT / 2 }, anchor);
     const inView = visible ? candidates.filter((c) => within(c.box, view)) : candidates;
-    const usable = inView.length > 0 ? inView : candidates;
+    const open = (inView.length > 0 ? inView : candidates).filter((c) => blocked.every((r) => overlapArea(c.box, r) === 0));
+    const usable = open.length > 0 ? open : candidates;
     const free = (c: (typeof candidates)[number]) => placed.every((r) => overlapArea(rectAt(c.center, label.width, label.height, GAP), r) === 0);
     const covered = (box: Rect) => placed.reduce((sum, r) => sum + overlapArea(box, r), 0);
     // 좋은 자리부터: ① 다른 라벨 · 점을 덮지 않고 선도 엇갈리지 않음 ② 라벨끼리만 겹치지 않음 ③ 가장 덜 겹침
