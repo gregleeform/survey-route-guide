@@ -72,7 +72,7 @@ const levelOf = (scale: number) => Math.max(1, Math.ceil(Math.log2(1 / scale / L
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
 /**
- * 작은 지도를 넣을지와 그 자리. all은 전체 동선의 점, near는 큰 지도에 맞출 점(필지 · P · 걷는 선), map은 큰 지도 칸(mm).
+ * 작은 지도를 넣을지와 그 자리. all은 전체 동선의 점, near는 큰 지도에 맞출 점(필지 · P · 걷는 선 · 필지 사이의 길), map은 큰 지도 칸(mm).
  * 필요 없으면 null이고, 큰 지도는 지금처럼 전체를 맞춘다.
  */
 export function printKeymap(all: readonly Coord[], near: readonly Coord[], map: Size): PrintKeymap | null {

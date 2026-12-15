@@ -144,7 +144,21 @@ describe("daysDrawing — 큰 지도에 맞출 점", () => {
   const parcel = (n: number): Parcel => ({ id: `p-${n}`, address: `주소${n}`, rowNumbers: [n], coord: at(n * 100, 0), needsCheck: false });
   const settings: RouteSettings = { origin: { address: "출발", coord: at(-20000, 0) }, date: "2026-12-15", departTime: "09:00", endMode: "return", mode: "car", inspectMinutes: 10 };
 
-  it("필지 · 차 세우는 곳 · 걷는 선만 담고 출발지와 오가는 길은 뺀다", () => {
+  it("필지 사이의 길은 필지 밖으로 돌아가도 담고, 출발지와 이어진 첫 · 돌아오는 구간의 길은 뺀다", () => {
+    const parcels = [parcel(1), parcel(2)];
+    const plan = planRoute(settings, parcels);
+    // 구간: 출발지 → 첫 필지 → 둘째 필지 → 출발지. 구간마다 직선에서 벗어난 점이 있는 도로 좌표를 준다
+    const bends = [at(-9000, 3000), at(150, 2500), at(-9000, -3000)];
+    const coords = (id: string) => (id === "origin" ? settings.origin.coord : parcels.find((p) => p.id === id)!.coord!);
+    const legs = plan.legs.map((l, i) => ({ ...l, estimated: false, path: [coords(l.from), bends[i], coords(l.to)] }));
+    const d = daysDrawing(settings, [{ ...plan, legs }], parcels, { color: "#000", topDay: 0, hiddenDays: [] });
+    expect(d.near).toContainEqual(bends[1]);
+    expect(d.near).not.toContainEqual(bends[0]);
+    expect(d.near).not.toContainEqual(bends[2]);
+    expect(d.near).not.toContainEqual(settings.origin.coord);
+  });
+
+  it("필지 · 차 세우는 곳 · 걷는 선을 담고 출발지와 오가는 길은 뺀다", () => {
     const parcels = [parcel(1), parcel(2)];
     const plan = planRoute(settings, parcels);
     const legs = plan.legs.map((l) => (l.to === "p-2" ? { ...l, roadEndWalk: true, roadEndCoord: at(200, -400), roadEndMeters: 400 } : l));

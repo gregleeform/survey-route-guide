@@ -28,9 +28,9 @@ export default function PrintKeymap({ keymap, drawing, origin, view, onReady }: 
     map.setDraggable(false);
     map.setZoomable(false);
 
+    // 걷는 선(P → 필지)도 전체 동선의 일부라 점선으로 함께 그린다
     for (const line of drawing.lines) {
-      if (line.kind === "walk") continue;
-      new kakao.maps.Polyline({ path: line.points.map(latLng), strokeWeight: 2.5, strokeColor: line.color, strokeOpacity: 1, strokeStyle: "solid" }).setMap(map);
+      new kakao.maps.Polyline({ path: line.points.map(latLng), strokeWeight: 2.5, strokeColor: line.color, strokeOpacity: 1, strokeStyle: line.kind === "walk" ? "shortdot" : "solid" }).setMap(map);
     }
     const corners = [
       { lat: view.south, lng: view.west },
