@@ -21,6 +21,11 @@ describe("isPublicPath — 접속 코드 없이 열리는 곳", () => {
     expect(isPublicPath("/sample/sample-parcels.csv")).toBe(true);
   });
 
+  it("로고 아이콘은 공개다 — 입장 화면의 탭 아이콘과 홈 화면 아이콘 (플랜 23)", () => {
+    expect(isPublicPath("/icon.svg")).toBe(true);
+    expect(isPublicPath("/apple-icon.png")).toBe(true);
+  });
+
   it("앱 화면과 나머지 API는 공개가 아니다", () => {
     for (const path of ["/", "/go", "/api/geocode", "/api/matrix", "/api/route-legs"]) {
       expect(isPublicPath(path), path).toBe(false);
@@ -28,7 +33,7 @@ describe("isPublicPath — 접속 코드 없이 열리는 곳", () => {
   });
 
   it("이름만 비슷한 경로는 공개가 아니다 (경계는 /guide 와 /guide/ 뿐)", () => {
-    for (const path of ["/guidebook", "/guide-x", "/guides", "/gui", "/login2x/guide", "/sample", "/samples/a.csv", "/sample-x"]) {
+    for (const path of ["/guidebook", "/guide-x", "/guides", "/gui", "/login2x/guide", "/sample", "/samples/a.csv", "/sample-x", "/icon.svg/x", "/icon.png", "/apple-icon.svg", "/icons.svg"]) {
       expect(isPublicPath(path), path).toBe(false);
     }
   });

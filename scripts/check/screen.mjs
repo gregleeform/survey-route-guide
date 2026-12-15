@@ -1240,6 +1240,48 @@ async function checkIntro(browser, view, folder) {
   }
 }
 
+/** 로고 아이콘 (플랜 23): 쿠키 없이도 받아지고, 입장 화면 · 메인 머리에 로고가 있고 머리 높이가 그대로다 */
+async function checkLogo(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 로고: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  try {
+    if (view.id === "pc") {
+      const svg = await context.request.get(`${base}/icon.svg`, { maxRedirects: 0 });
+      check(svg.status() === 200 && (svg.headers()["content-type"] ?? "").includes("svg"), "쿠키 없이 /icon.svg가 받아짐", `${svg.status()} · ${svg.headers()["content-type"]}`);
+      const apple = await context.request.get(`${base}/apple-icon.png`, { maxRedirects: 0 });
+      const bytes = await apple.body();
+      check(apple.status() === 200 && (apple.headers()["content-type"] ?? "").startsWith("image/png") && bytes.readUInt32BE(16) === 180 && bytes.readUInt32BE(20) === 180, "쿠키 없이 /apple-icon.png가 180×180 PNG로 받아짐", `${apple.status()} · ${apple.headers()["content-type"]} · ${bytes.length}바이트`);
+      const ico = await context.request.get(`${base}/favicon.ico`, { maxRedirects: 0 });
+      check(ico.status() === 200, "쿠키 없이 /favicon.ico가 받아짐", String(ico.status()));
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await page.goto(`${base}/`);
+    await page.getByTestId("access-code").waitFor();
+    const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => `${l.getAttribute("rel")}:${new URL(l.href).pathname}`));
+    check(icons.some((x) => x.endsWith(":/icon.svg")) && icons.some((x) => x.startsWith("apple-touch-icon:")), "입장 화면의 <head>에 새 아이콘이 걸려 있음", icons.join(" "));
+    check((await page.getByTestId("logo").count()) === 1 && (await page.getByTestId("logo").isVisible()), "입장 화면 제목 옆에 로고");
+    await page.getByTestId("access-code").fill(run.accessCode);
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("paste-input").waitFor();
+    const header = await page.evaluate(() => {
+      const h = document.querySelector("header");
+      const logo = h.querySelector('[data-testid="logo"]');
+      const title = h.querySelector("h1").getBoundingClientRect();
+      const box = logo?.getBoundingClientRect();
+      return { height: Math.round(h.getBoundingClientRect().height), logo: !!logo, size: box ? Math.round(box.width) : 0, beside: box ? box.right <= title.left + 1 && Math.abs(box.top + box.height / 2 - (title.top + title.height / 2)) < 8 : false, sideways: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(header.logo && header.beside && header.size >= 16, "메인 머리의 제목 옆에 로고", JSON.stringify(header));
+    check(header.height === (view.id === "pc" ? 57 : 97), "머리 높이가 그대로(PC 57 · 휴대폰 97)", `${header.height}px`);
+    check(header.sideways <= 1, "옆으로 넘치지 않음", `${header.sideways}px`);
+    await page.getByTestId("app-version").waitFor();
+    await page.locator("header").screenshot({ path: join(folder, `logo-${view.id}-header.png`) });
+  } finally {
+    await context.close();
+  }
+}
+
+
 /** 링크 미리보기(og): 접속 코드 없이 그림이 받아지고, 봇이 읽는 /login 의 태그에 이름 · 설명 · 그림 주소가 있다. 길찾기를 쓰지 않는다 */
 async function checkOg(browser) {
   const context = await browser.newContext({ locale: "ko-KR" });
@@ -2211,6 +2253,7 @@ async function checkGo(browser, folder) {
     const title = await id("go-title").textContent();
     const rows = await id("go-row").allTextContents();
     run.check(title.includes("2일차") && rows.length === 4, "[내비 목록] 안드로이드: 제목과 4곳", `${title} · ${rows.length}곳`);
+    run.check((await id("logo").count()) === 1 && (await id("logo").isVisible()) && (await sideways(page)) <= 1, "[내비 목록] 머리 제목 옆에 로고 (옆으로 넘치지 않음)");
     run.check(rows[1].includes("P") && rows[1].includes("300m") && rows[2].includes("못 찾았어요") && !rows[0].includes("P"), "[내비 목록] 걸어가는 필지는 P · 차 세우는 곳", rows.map((r, i) => `${i + 1}: ${r.replace(/\s+/g, " ").slice(0, 40)}`).join(" | "));
     run.check((await id("go-app-kakao").getAttribute("aria-pressed")) === "true", "[내비 목록] 처음 앱은 카카오내비");
     run.check((await id("go-naver-note").count()) === 0, "[내비 목록] 카카오내비를 골랐을 때는 네이버 [안내 시작] 안내가 없음");
@@ -2314,6 +2357,7 @@ await run.main(async () => {
       await checkGroups(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 필지 묶음`, e instanceof Error ? e.message : String(e)));
       await checkSettingsCard(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 동선 설정`, e instanceof Error ? e.message : String(e)));
       await checkRouteLoading(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 만드는 중 표시`, e instanceof Error ? e.message : String(e)));
+      await checkLogo(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 로고`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));

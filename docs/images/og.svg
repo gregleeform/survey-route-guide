@@ -1,8 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="실태조사 길잡이 — 엑셀 목록을 올리면 지도와 순서표로 방문 순서를 보여 주고, A4 인쇄 · 엑셀 · 휴대폰 내비로 내보내요">
   <rect width="1200" height="630" fill="#EEF2FF"/>
   <rect x="0" y="0" width="1200" height="8" fill="#1d4ed8"/>
+  <!-- 로고 '표지판 속 ㄹ' (docs/images/logo.svg, DESIGN 7.7): 제목 왼쪽 -->
+  <g transform="translate(344,28) scale(1.2)">
+    <rect width="64" height="64" rx="14" fill="#ffffff"/>
+    <rect x=".75" y=".75" width="62.5" height="62.5" rx="13" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+    <rect x="20" y="42" width="7" height="18" fill="#111827"/>
+    <path d="M6 8 H44 L58 26 L44 44 H6 Z" fill="#1d4ed8"/>
+    <polyline points="14,15 36,15 36,26 14,26 14,37 36,37" fill="none" stroke="#ffffff" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="square"/>
+  </g>
   <g font-family="'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR','Noto Sans CJK KR',sans-serif" text-anchor="middle">
-    <text x="600" y="88" font-size="60" font-weight="700" fill="#111827">실태조사 길잡이</text>
+    <text x="652" y="88" font-size="60" font-weight="700" fill="#111827">실태조사 길잡이</text>
     <text x="600" y="138" font-size="27" fill="#374151">엑셀 필지 목록으로 짧게 다닐 수 있는 방문 순서를 추천해요</text>
     <rect x="466" y="160" width="268" height="40" rx="20" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
     <text x="600" y="187" font-size="20" font-weight="700" fill="#1d4ed8">직원용 · 접속 코드 필요</text>

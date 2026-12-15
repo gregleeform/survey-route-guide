@@ -11,6 +11,7 @@ import PrintPreview from "@/components/print/PrintPreview";
 import ViewToggles from "@/components/map/ViewToggles";
 import { stepInfo } from "@/lib/core/stepView";
 import LogoutButton from "@/components/LogoutButton";
+import Logo from "@/components/Logo";
 import { versionLabel } from "@/lib/core/version";
 import UploadPanel from "@/components/upload/UploadPanel";
 import SavedGroups from "@/components/groups/SavedGroups";
@@ -770,6 +771,7 @@ export default function Workspace() {
       {/* 머리: 높이는 늘 같다 (지도 상자 크기가 창 크기로만 정해지게) */}
       <header className="no-print grid h-[97px] shrink-0 grid-cols-[1fr_auto] grid-rows-[48px_48px] items-center gap-x-3 border-b border-line bg-white px-3 md:h-[57px] md:grid-cols-[auto_1fr_auto] md:grid-rows-[56px] md:px-5">
         <div className="flex items-baseline gap-2 whitespace-nowrap">
+          <Logo size={24} className="self-center" />
           <h1 className="text-base font-bold">실태조사 길잡이</h1>
           {/* 문제를 알릴 때 같이 보내 달라고 하는 버전 (플랜 13, DESIGN 7.3) */}
           <span data-testid="app-version" className="text-[11px] text-muted">

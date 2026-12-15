@@ -3,6 +3,7 @@
 import Script from "next/script";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import QrCode from "@/components/QrCode";
+import Logo from "@/components/Logo";
 import { readNavApp, saveNavApp, subscribeNavApp, type NavApp } from "@/lib/client/navAppStorage";
 import {
   decodeNavDay,
@@ -150,7 +151,10 @@ export default function NavList() {
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col bg-[var(--bg)]">
       {kakaoScript}
       <div className="flex h-11 items-center justify-between border-b border-[var(--line)] bg-white px-4 text-sm">
-        <strong>실태조사 길잡이</strong>
+        <strong className="flex items-center gap-2">
+          <Logo size={22} />
+          실태조사 길잡이
+        </strong>
         <span className="text-[var(--muted)]">내비 목록</span>
       </div>
 
