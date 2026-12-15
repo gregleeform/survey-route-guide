@@ -69,41 +69,61 @@ describe("printKeymap — 작은 지도의 모양", () => {
     }
   });
 
-  it("폭이 좁으면 이름표를 두 줄로 쓰고, 상자는 이름표까지다", () => {
+  it("폭이 좁으면 이름표를 짧게 쓰고, 상자는 이름표 한 줄까지다", () => {
     const narrow = printKeymap([...near, at(0, -200000)], near, MAP)!;
     const wide = printKeymap([...near, at(-200000, 0)], near, MAP)!;
-    expect([narrow.labelLines, wide.labelLines]).toEqual([2, 1]);
+    expect([narrow.fullLabel, wide.fullLabel]).toEqual([false, true]);
+    expect(narrow.box.height - narrow.size.height).toBe(wide.box.height - wide.size.height);
     expect(narrow.box.height).toBeGreaterThan(narrow.size.height);
     expect(narrow.box.width).toBe(narrow.size.width);
   });
 });
 
-describe("printKeymap — 필지를 가리지 않는 여백", () => {
-  const near = cluster(30);
+describe("printKeymap — 여백: 가릴 것이 없으면 가운데, 있으면 한 쪽을 비운다", () => {
+  const far = at(-20000, -20000);
+  /** 지도 칸을 꽉 채우는 네 모서리(1px = mpp m): 왼쪽 위에도 필지가 있다 */
+  const fill = (map: { width: number; height: number }, mpp = 4) => {
+    const [w, h] = [(map.width * PX_PER_MM - 80) * mpp * 0.95, (map.height * PX_PER_MM - 96) * mpp * 0.95];
+    return [at(0, 0), at(w, 0), at(0, h), at(w, h)];
+  };
   const maps = [MAP, { width: 194, height: 70 }, { width: 194, height: 150 }];
-  const directions: [number, number][] = [[-20000, 0], [0, -20000], [-20000, -20000]];
 
-  it("위나 왼쪽 가운데 한 쪽만 비우고, 그만큼이면 맞춘 점이 모두 작은 지도 밖이다", () => {
+  it("작은 지도 밑에 들어가는 점 · 길이 없으면 여백을 더 두지 않는다", () => {
+    const diagonal = [at(0, 0), at(950, 950)];
+    const k = printKeymap([...diagonal, far], diagonal, MAP)!;
+    expect(k.side).toBe("none");
+    expect(k.padding).toEqual(PAPER_PADDING);
+  });
+
+  it("점이 없어도 필지 사이의 길이 작은 지도 밑을 지나면 비운다", () => {
+    const diagonal = [at(0, 0), at(950, 950)];
+    expect(printKeymap([...diagonal, far], diagonal, MAP)!.side).toBe("none");
+    const k = printKeymap([...diagonal, far], diagonal, MAP, [[at(0, 0), at(0, 950), at(950, 950)]])!;
+    expect(k.side).not.toBe("none");
+  });
+
+  it("비울 때는 위나 왼쪽 가운데 한 쪽만, 맞춘 점이 모두 작은 지도 밖이 되게", () => {
     for (const map of maps) {
-      for (const [e, n] of directions) {
-        const k = printKeymap([...near, at(e, n)], near, map)!;
-        const right = (k.box.left + k.box.width) * PX_PER_MM;
-        const bottom = (k.box.top + k.box.height) * PX_PER_MM;
-        if (k.side === "top") {
-          expect(k.padding.top).toBeGreaterThanOrEqual(bottom);
-          expect(k.padding.left).toBe(PAPER_PADDING.left);
-        } else {
-          expect(k.padding.left).toBeGreaterThanOrEqual(right);
-          expect(k.padding.top).toBe(PAPER_PADDING.top);
-        }
+      const corners = fill(map);
+      const k = printKeymap([...corners, far], corners, map)!;
+      const right = (k.box.left + k.box.width) * PX_PER_MM;
+      const bottom = (k.box.top + k.box.height) * PX_PER_MM;
+      if (k.side === "top") {
+        expect(k.padding.top).toBeGreaterThanOrEqual(bottom);
+        expect(k.padding.left).toBe(PAPER_PADDING.left);
+      } else {
+        expect(k.side).toBe("left");
+        expect(k.padding.left).toBeGreaterThanOrEqual(right);
+        expect(k.padding.top).toBe(PAPER_PADDING.top);
       }
     }
   });
 
   it("큰 지도가 덜 작아지는 쪽을 비운다: 낮고 넓은 칸에서는 왼쪽, 좁고 높은 칸에서는 위", () => {
-    const all = [...near, at(-20000, -20000)];
-    expect(printKeymap(all, near, { width: 194, height: 80 })!.side).toBe("left");
-    expect(printKeymap(all, near, { width: 80, height: 194 })!.side).toBe("top");
+    for (const [map, side] of [[{ width: 194, height: 80 }, "left"], [{ width: 80, height: 194 }, "top"]] as const) {
+      const corners = fill(map);
+      expect(printKeymap([...corners, far], corners, map)!.side).toBe(side);
+    }
   });
 });
 
@@ -128,15 +148,38 @@ describe("originSign — '출발지 쪽' 표시 자리", () => {
     expect(originSign([{ x: 300, y: 250 }, { x: 100, y: 100 }], box, sign, [])).toBeNull();
   });
 
-  it("작은 지도에 걸리면 가장자리를 따라 비켜 놓는다", () => {
+  it("길이 작은 지도 밑으로 들어가면, 들어가는 자리에 작은 지도 바로 옆으로 붙인다", () => {
     const keymap = { left: 0, top: 0, right: 200, bottom: 180 };
-    for (const origin of [{ x: -500, y: 90 }, { x: 100, y: -500 }, { x: -200, y: -150 }]) {
-      const s = originSign([{ x: 300, y: 250 }, origin], box, sign, [keymap])!;
-      const clear = s.x - sign.width / 2 >= keymap.right || s.y - sign.height / 2 >= keymap.bottom;
-      expect(clear).toBe(true);
-      const onEdge = s.x === sign.width / 2 || s.x === box.width - sign.width / 2 || s.y === sign.height / 2 || s.y === box.height - sign.height / 2;
-      expect(onEdge).toBe(true);
-    }
+    // 오른쪽 변으로 들어가는 길
+    const side = originSign([{ x: 400, y: 100 }, { x: -500, y: 100 }], box, sign, [keymap])!;
+    expect(side.y).toBe(100);
+    expect(side.x - sign.width / 2).toBeGreaterThanOrEqual(keymap.right);
+    expect(side.x - sign.width / 2).toBeLessThan(keymap.right + 8);
+    // 아랫변으로 들어가는 길
+    const below = originSign([{ x: 100, y: 400 }, { x: 100, y: -500 }], box, sign, [keymap])!;
+    expect(below.x).toBe(100);
+    expect(below.y - sign.height / 2).toBeGreaterThanOrEqual(keymap.bottom);
+    expect(below.y - sign.height / 2).toBeLessThan(keymap.bottom + 8);
+  });
+
+  it("작은 지도 바로 아래를 지나다가 들어가는 길은, 실제로 가려지는 자리에 붙인다", () => {
+    const keymap = { left: 0, top: 0, right: 200, bottom: 180 };
+    // 아랫변에서 5px 아래를 서쪽으로 가다가 x=190에서 위로 꺾어 들어간다
+    const s = originSign([{ x: 400, y: 185 }, { x: 190, y: 185 }, { x: 190, y: -500 }], box, sign, [keymap])!;
+    expect(s.x).toBe(190);
+    expect(s.y - sign.height / 2).toBeGreaterThanOrEqual(keymap.bottom);
+    expect(s.y - sign.height / 2).toBeLessThan(keymap.bottom + 8);
+  });
+
+  it("출발지가 작은 지도 밑에 가려져도 표시한다", () => {
+    const keymap = { left: 0, top: 0, right: 200, bottom: 180 };
+    expect(originSign([{ x: 400, y: 100 }, { x: 100, y: 100 }], box, sign, [keymap])).not.toBeNull();
+  });
+
+  it("1번부터 막힌 자리면 가장자리를 따라 빈 곳을 찾는다", () => {
+    const keymap = { left: 0, top: 0, right: 200, bottom: 180 };
+    const s = originSign([{ x: 210, y: 90 }, { x: -500, y: 90 }], box, sign, [keymap])!;
+    expect(s.x - sign.width / 2 >= keymap.right || s.y - sign.height / 2 >= keymap.bottom).toBe(true);
   });
 });
 
@@ -153,6 +196,7 @@ describe("daysDrawing — 큰 지도에 맞출 점", () => {
     const legs = plan.legs.map((l, i) => ({ ...l, estimated: false, path: [coords(l.from), bends[i], coords(l.to)] }));
     const d = daysDrawing(settings, [{ ...plan, legs }], parcels, { color: "#000", topDay: 0, hiddenDays: [] });
     expect(d.near).toContainEqual(bends[1]);
+    expect(d.between).toEqual([[coords(legs[1].from), bends[1], coords(legs[1].to)]]);
     expect(d.near).not.toContainEqual(bends[0]);
     expect(d.near).not.toContainEqual(bends[2]);
     expect(d.near).not.toContainEqual(settings.origin.coord);

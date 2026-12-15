@@ -118,7 +118,7 @@ export default function PrintPreview({
   const paper = A4[orientation];
   // 출발지가 멀면 큰 지도는 필지에 맞추고 전체 동선은 작은 지도로 (지도 칸의 테두리 1mm를 뺀 크기로 정한다)
   const { width: mapWidth, height: mapHeight } = layout.map;
-  const keymap = useMemo(() => printKeymap(drawing.points, drawing.near, { width: mapWidth, height: mapHeight - 1 }), [drawing, mapWidth, mapHeight]);
+  const keymap = useMemo(() => printKeymap(drawing.points, drawing.near, { width: mapWidth, height: mapHeight - 1 }, drawing.between), [drawing, mapWidth, mapHeight]);
   const prepared = mpp !== null && (!keymap || keymapReady === orientation);
   /** 방향을 바꾸면 지도를 다시 만든다 */
   const choose = (o: Orientation) => {

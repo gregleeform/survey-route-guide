@@ -53,19 +53,11 @@ export default function PrintKeymap({ keymap, drawing, origin, view, onReady }: 
     };
   }, [drawing, origin, view, onReady]);
 
-  const { box, size, labelLines } = keymap;
+  const { box, size, fullLabel } = keymap;
   return (
     <div data-testid="print-keymap" className="absolute z-20 bg-white outline outline-1 outline-black" style={{ left: `${box.left}mm`, top: `${box.top}mm`, width: `${box.width}mm`, height: `${box.height}mm` }}>
       <p className="overflow-hidden text-center font-bold" style={{ height: `${box.height - size.height}mm`, fontSize: "6.5pt", lineHeight: "3.5mm" }}>
-        {labelLines === 1 ? (
-          "전체 동선 · 네모 = 큰 지도"
-        ) : (
-          <>
-            전체 동선
-            <br />
-            네모 = 큰 지도
-          </>
-        )}
+        {fullLabel ? "전체 동선 · 네모 = 큰 지도" : "전체 동선"}
       </p>
       <div ref={ref} data-testid="print-keymap-map" style={{ width: `${size.width}mm`, height: `${size.height}mm` }} />
     </div>

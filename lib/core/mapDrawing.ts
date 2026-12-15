@@ -143,6 +143,8 @@ export type DaysDrawing = {
   points: Coord[];
   /** 필지 가까이만 볼 때의 점: 보이는 필지 · 차 세우는 곳 · 걷는 선 · 필지 사이의 길 (출발지와 이어진 구간의 길은 뺀다. 인쇄 지도, 플랜 20) */
   near: Coord[];
+  /** 그 가운데 필지 사이의 길 (선마다. 인쇄의 작은 지도가 덮는지 본다) */
+  between: Coord[][];
   /** 지도에 보이는 필지와 출발지를 가리는 값. 이 값이 바뀔 때만 지도를 다시 맞춘다 */
   fitKey: string;
 };
@@ -223,14 +225,14 @@ export function daysDrawing(
   const between = shown.flatMap((d) =>
     d.drawing.segments.flatMap((s) => {
       const { from, to } = d.plan.legs[s.leg];
-      return s.kind === "walk" || (from !== "origin" && to !== "origin") ? s.points : [];
+      return s.kind === "walk" || (from !== "origin" && to !== "origin") ? [s.points] : [];
     }),
   );
-  const near = [...shown.flatMap((d) => d.plan.orderIds.flatMap((id) => coordOf.get(id) ?? [])), ...parking.map((p) => p.coord), ...between];
+  const near = [...shown.flatMap((d) => d.plan.orderIds.flatMap((id) => coordOf.get(id) ?? [])), ...parking.map((p) => p.coord), ...between.flat()];
   // 보이는 필지와 출발지가 같으면 같은 값: 순서를 바꿔 경로 모양이 달라져도 보던 위치를 지킨다. 구간 보기에서는 구간마다 다르다
   const { lat, lng } = settings.origin.coord;
   const fitKey = info ? `step:${step!.day}:${step!.index}:${info.from.name}>${info.to.name}` : `${lat},${lng}:${shown.flatMap((d) => d.plan.orderIds).sort().join()}`;
-  return { lines, labels, climbs, parking, zones, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, near, fitKey };
+  return { lines, labels, climbs, parking, zones, hiddenIds: days.filter((d) => d.hidden).flatMap((d) => d.plan.orderIds), points, near, between, fitKey };
 }
 
 // ── 범례 ────────────────────────────────────────────────────────────────
