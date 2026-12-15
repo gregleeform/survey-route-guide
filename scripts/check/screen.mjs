@@ -2253,7 +2253,10 @@ async function checkGo(browser, folder) {
     const title = await id("go-title").textContent();
     const rows = await id("go-row").allTextContents();
     run.check(title.includes("2일차") && rows.length === 4, "[내비 목록] 안드로이드: 제목과 4곳", `${title} · ${rows.length}곳`);
-    run.check((await id("logo").count()) === 1 && (await id("logo").isVisible()) && (await sideways(page)) <= 1, "[내비 목록] 머리 제목 옆에 로고 (옆으로 넘치지 않음)");
+    const where = await id("logo").evaluateAll((els) => els.map((el) => `${el.closest("main")?.querySelector("[data-testid=go-title]") ? "go" : "다른 화면"}`));
+    const mine = page.locator("main", { has: id("go-title") }).getByTestId("logo");
+    const logo = { count: await mine.count(), visible: await mine.first().isVisible(), sideways: await sideways(page), where: where.join(",") };
+    run.check(logo.count === 1 && logo.visible && logo.sideways <= 1, "[내비 목록] 머리 제목 옆에 로고 (옆으로 넘치지 않음)", JSON.stringify(logo));
     run.check(rows[1].includes("P") && rows[1].includes("300m") && rows[2].includes("못 찾았어요") && !rows[0].includes("P"), "[내비 목록] 걸어가는 필지는 P · 차 세우는 곳", rows.map((r, i) => `${i + 1}: ${r.replace(/\s+/g, " ").slice(0, 40)}`).join(" | "));
     run.check((await id("go-app-kakao").getAttribute("aria-pressed")) === "true", "[내비 목록] 처음 앱은 카카오내비");
     run.check((await id("go-naver-note").count()) === 0, "[내비 목록] 카카오내비를 골랐을 때는 네이버 [안내 시작] 안내가 없음");
