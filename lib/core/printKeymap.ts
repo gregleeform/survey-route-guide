@@ -39,7 +39,7 @@ export type PrintKeymap = {
 const PX_PER_MM = 96 / 25.4;
 const METERS_PER_DEGREE = 111_320;
 /** 필지가 한 곳뿐이어도 지나치게 확대하지 않게 잡는 가장 좁은 범위 (m) */
-const MIN_SPAN_M = 200;
+const MIN_SPAN_M = 400;
 /** 카카오 확대 단계 1의 화면 1px (m) */
 const LEVEL_1_MPP = 0.25;
 

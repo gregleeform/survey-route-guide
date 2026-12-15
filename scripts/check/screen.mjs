@@ -1448,7 +1448,30 @@ async function checkPrint(browser, folder) {
       const qr = root.querySelector('[data-testid="print-qr"]');
       const qrMm = qr ? parseFloat(qr.style.width) : 0;
       const qrCells = qr ? Number(qr.getAttribute("viewBox").split(" ")[2]) : 0;
+      // 출발지가 멀 때의 작은 지도 (플랜 20): 큰 지도 칸의 왼쪽 위에 있고, 번호 라벨 · 필지 점을 덮지 않는다
+      const keymap = root.querySelector('[data-testid="print-keymap"]');
+      const sign = map.querySelector('[data-testid="print-origin-sign"]');
+      const over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+      const mapBox = map.getBoundingClientRect();
+      const inMap = (r) => r.left >= mapBox.left - 1 && r.right <= mapBox.right + 1 && r.top >= mapBox.top - 1 && r.bottom <= mapBox.bottom + 1;
+      const marks = images.filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => i.getBoundingClientRect()).filter((r) => r.width > 0);
+      let small = null;
+      if (keymap) {
+        const kb = keymap.getBoundingClientRect();
+        const inner = [...keymap.querySelectorAll("img")];
+        small = {
+          corner: kb.left - mapBox.left < 20 && kb.top - mapBox.top < 20 && inMap(kb),
+          covered: marks.filter((r) => over(r, kb)).length,
+          tiles: inner.filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).length,
+          paths: keymap.querySelectorAll("svg path").length,
+          ratio: kb.width / kb.height,
+          sign: sign ? inMap(sign.getBoundingClientRect()) && !over(sign.getBoundingClientRect(), kb) && marks.every((r) => !over(r, sign.getBoundingClientRect())) : null,
+          footer: root.querySelector("footer").textContent.includes("작은 지도: 전체 동선"),
+          scale: root.querySelector('[data-testid="print-scale"]')?.textContent ?? "",
+        };
+      }
       return {
+        keymap: small,
         qr: qr ? { mm: qrMm, cells: qrCells, module: qrMm / qrCells, inHeader: !!qr.closest("header") } : null,
         rows: rows.length,
         addresses: rows.slice(1).map((r) => r.children[1].textContent),
@@ -1483,6 +1506,8 @@ async function checkPrint(browser, folder) {
       // 주소가 하나뿐이면 머리로 올릴 공통 앞부분이 없다
       if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
       run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
+      // 1곳은 출발지가 2km만 떨어져도 필지에 맞춘 것이 4배 넘게 확대되어 작은 지도가 맞게 나온다
+      if (count > 1) run.check(r.keymap === null, `${label}: 출발지가 가까우면 작은 지도 없음`);
       // 왕복이라 출발 · 필지 · 복귀
       const orders = ["출발", ...Array.from({ length: count }, (_, i) => String(i + 1)), "복귀"].join();
       run.check(r.strip && r.strip.inside && r.strip.orders.join() === orders && r.strip.heights === count + 2, `${label}: 아래의 고도 띠(표와 같은 번호, 점마다 해발)`, r.strip ? `번호 ${r.strip.orders.length} · 해발 ${r.strip.heights}${r.strip.inside ? "" : " · 띠가 표나 꼬리와 겹침"}` : "띠 없음");
@@ -1509,6 +1534,25 @@ async function checkPrint(browser, folder) {
     await other.page.screenshot({ path: join(folder, `preview-${options.transit ? "transit" : "mobile"}.png`) });
     if (options.viewport) await checkToolbar(other, folder);
     await other.context.close();
+  }
+
+  // 출발지가 먼 동선 (플랜 20): 서쪽 20km의 출발지, 필지는 700m 안에 몰려 있다. 큰 지도는 필지에 맞추고 작은 지도를 넣는다
+  const farFrom = (origin) => (n) => (n === 0 ? origin : { lat: 35.15 + (n % 6) * 0.0012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.0016 });
+  for (const [name, count, origin, wide] of [["동서", 30, { lat: 35.151, lng: 128.82 }, true], ["남북", 18, { lat: 34.95, lng: 129.043 }, false], ["1곳", 1, { lat: 35.02, lng: 128.9 }, null]]) {
+    const session = await open({ count, spread: farFrom(origin) });
+    await session.id("print").click();
+    for (const orientation of ["landscape", "portrait"]) {
+      const r = await print(session, orientation, `print-far-${count}`);
+      const label = `[인쇄] 먼 출발지(${name} ${count}곳) ${orientation === "landscape" ? "가로" : "세로"}`;
+      run.check(r.pages === 1 && r.fits && r.numbers === count && r.tiles > 0, `${label}: 한 장, 지도(바탕 · 번호)와 표`, `PDF ${r.pages}쪽 · 번호 ${r.numbers}`);
+      const k = r.keymap;
+      run.check(k && k.corner && k.tiles > 0 && k.paths >= 2 && k.footer && (wide === null || (wide ? k.ratio > 1.3 : k.ratio < 0.8)), `${label}: 왼쪽 위의 작은 지도(바탕 · 경로 · 네모, 경로를 따른 모양), 꼬리의 안내`, k ? `가로:세로 ${k.ratio.toFixed(2)} · 타일 ${k.tiles} · 선 ${k.paths} · 축척 ${k.scale}` : "작은 지도 없음");
+      run.check(k && k.covered === 0, `${label}: 번호 · 점이 작은 지도에 가리지 않음`, k ? `가린 것 ${k.covered}` : "");
+      run.check(k && k.sign === true, `${label}: '출발지 쪽' 표시가 지도 안에, 작은 지도 · 번호와 겹치지 않음`, k ? String(k.sign) : "");
+      await session.page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-far-${count}-${orientation}.png`) });
+    }
+    run.check(session.errors.length === 0, `[인쇄] 먼 출발지(${name}): 화면 오류 없음`, session.errors.join(" / "));
+    await session.context.close();
   }
 
   // 두 날로 나눈 동선: 고른 날만

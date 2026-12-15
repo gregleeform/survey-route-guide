@@ -681,10 +681,11 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 - **내비 목록 QR (자차, 플랜 11-6):** 머리 오른쪽에 안내 글과 22mm QR(`PRINT_QR_MM`, 주소 뺀 링크 — 3.4)을 둔다. 머리가 15mm에서 24mm로 높아진 만큼 몸통이 줄어 가로형 지도는 164mm에서 155mm가 된다. 꼬리에 "QR: 출발지 · 주소는 담지 않음(번호는 이 표와 같음)". 대중교통 · 도보 인쇄물은 그대로다.
 - **지도:** 고른 일차만. 흐리게 · 차 세우는 곳은 켜고 날짜 구역은 끈다. 범례는 화면과 같은 `legendItems`, 북쪽 표시와 축척 막대(`scaleBar`, 카카오의 축척도 함께 찍힌다).
 - **필지 확대 + 작은 지도 (플랜 20, 3.3):** 계산은 `lib/core/printKeymap.ts`의 순수 함수(위경도 · mm · px만)가 하고, 지도 코드는 결과를 그리기만 한다(큰 결정 7).
-  - 확대 비율은 웹 메르카토르의 화면 크기로 잰다(카카오 지도의 한 단계가 두 배이므로, 비율 4가 2단계). 큰 지도에 맞출 점(`parcelPoints`: 필지 · P · 걷는 선)과 전체 점(`drawing.points`)을 같은 칸 · 같은 여백으로 비교한다. 상수: `KEYMAP_ZOOM = 4`, `KEYMAP_AREA_MM2 = 1600`, `KEYMAP_LONG_MM = 55`, `KEYMAP_SHORT_MM = 22`.
+  - 확대 비율은 웹 메르카토르의 화면 크기로 잰다(카카오 지도의 한 단계가 두 배이므로, 비율 4가 2단계). 큰 지도에 맞출 점(`daysDrawing`의 `near`: 필지 · P · 걷는 선)과 전체 점(`drawing.points`)을 같은 칸 · 같은 여백으로 비교한다. 상수: `KEYMAP_ZOOM = 4`, `KEYMAP_AREA_MM2 = 1600`, `KEYMAP_LONG_MM = 55`, `KEYMAP_SHORT_MM = 22`.
+  - 필지가 한 곳이거나 아주 좁게 모였으면 400m 범위로 넓혀 판정하고 맞춘다(지나친 확대를 막는다).
   - 큰 지도의 여백은 위(작은 지도 높이) · 왼쪽(너비) 두 경우에서 맞춘 점의 배율이 큰 쪽을 고른다.
   - 작은 지도는 `components/print/PrintKeymap.tsx`가 카카오 지도를 하나 더 만들어 그린다. 큰 지도와 작은 지도의 타일을 **둘 다** 받아야 [인쇄]가 눌린다.
-  - '출발지 쪽' 자리는 큰 지도의 화면 좌표에서 첫 구간이 지도 상자를 처음 나가는 점이다. 작은 지도에 걸리면 그 옆으로 민다.
+  - '출발지 쪽' 자리는 큰 지도의 화면 좌표에서 첫 구간이 지도 상자를 처음 나가는 점이다. 작은 지도 · 북쪽 표시 · 카카오 로고에 걸리면 가장자리를 따라 비킨다. 거리는 적지 않고, 돌아오는 길의 표시는 따로 두지 않는다.
 - **모달:** 열면 포커스를 미리보기로 옮기고 뒤 화면(`.print-root`)에 `inert`를 걸어 키보드 · 화면 낭독기가 가지 않게 한다. Esc로도 닫으며, 닫으면 열기 전의 단추로 돌아온다.
 - **파일 이름:** 브라우저는 PDF 이름을 화면 제목에서 가져오므로, 미리보기가 열려 있는 동안 `document.title`을 `exportBaseName`(엑셀 이름에서 확장자를 뺀 것)으로 바꾸고 닫으면 돌려놓는다.
 - **방향:** 미리보기가 `@page`의 크기를 바꾼다. 인쇄 스타일은 미리보기가 열려 있으면 화면의 다른 것을 숨긴다.
@@ -775,7 +776,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   ├── parcels/ParcelList.tsx, NeedsCheckList.tsx
 │   ├── groups/GroupPanel.tsx        # (nice) 필지 묶음
 │   ├── settings/RouteSettingsForm.tsx, OriginPlaces.tsx
-│   ├── print/PrintPreview.tsx, PrintSheet.tsx  # 지도와 순서표 A4 한 장 (8.8)
+│   ├── print/PrintPreview.tsx, PrintSheet.tsx, PrintKeymap.tsx  # 지도와 순서표 A4 한 장, 작은 전체 지도 (8.8)
 │   └── result/ResultOverview.tsx(③ 패널), ResultPanel.tsx(순서표), ExportButton.tsx, NavSendDialog.tsx([내비로 보내기] 창)
 ├── lib/
 │   ├── core/                        # 순수 계산 (화면·서버와 무관, 점검 코드 대상)
@@ -792,6 +793,7 @@ type ParcelGroup = { name: string; savedAt: string; parcels: { address: string; 
 │   │   ├── steps.ts                 # 화면 상태 → 단계
 │   │   ├── summary.ts               # 결과 요약 · 확인할 것
 │   │   ├── printLayout.ts           # 인쇄 틀 계산 (8.8)
+│   │   ├── printKeymap.ts           # 인쇄의 작은 전체 지도: 넣을지 · 크기 · 여백 · '출발지 쪽' 자리 (8.8)
 │   │   ├── navLink.ts               # 하루 동선 링크 담기 · 풀기, 두 내비 앱의 길안내 값 (3.4)
 │   │   ├── qr.ts                    # QR 칸 표 → SVG 경로 (uqr)
 │   │   ├── loginReturn.ts           # 입장 뒤 돌아갈 곳 (/ 또는 /go)

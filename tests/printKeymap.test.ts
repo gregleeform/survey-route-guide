@@ -43,8 +43,8 @@ describe("printKeymap — 작은 지도를 넣을지", () => {
     expect(ne.lat).toBeGreaterThan(one[0].lat);
     expect(sw.lng).toBeLessThan(one[0].lng);
     expect(ne.lng).toBeGreaterThan(one[0].lng);
-    expect((ne.lat - sw.lat) * 111_320).toBeGreaterThan(150);
-    expect((ne.lat - sw.lat) * 111_320).toBeLessThan(400);
+    expect((ne.lat - sw.lat) * 111_320).toBeGreaterThan(300);
+    expect((ne.lat - sw.lat) * 111_320).toBeLessThan(600);
   });
 });
 
