@@ -1,6 +1,6 @@
 # KEYPLAN — 실태조사 길잡이 (포크)
 
-> **다음 플랜: [20](plans/20-print-keymap.md) 인쇄 지도: 필지 확대 + 작은 전체 지도 · [21](plans/21-group-place.md) 필지 묶음 자리(① 불러오기 · ② 저장)** — 둘 다 대기(스코프 확정), 구현 세션에서 20-0부터(21과 순서는 상관없다). 플랜 19까지는 모두 끝(06 필지앱 이식은 보류, 04-6은 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기, 18의 인쇄한 높낮이 띠 · 휴대폰의 오르막 표시, 19의 '높은 곳 먼저' 순서가 현장에서 나은지 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 해당 플랜의 진행 로그에 더한다(어느 로그인지는 점검표 머리에). 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17 · 18 · 19. 배포: https://gil-jabi.vercel.app
+> **다음 플랜: [20](plans/20-print-keymap.md) 인쇄 지도: 필지 확대 + 작은 전체 지도 · [21](plans/21-group-place.md) 필지 묶음 자리(① 불러오기 · ② 저장) · [22](plans/22-settings-compact.md) 동선 설정 줄이기** — 모두 대기(스코프 확정), 구현 세션에서 20-0부터. 20과 21 · 22는 순서가 상관없고, 22는 같은 ② 패널이라 21 뒤가 좋다. 플랜 19까지는 모두 끝(06 필지앱 이식은 보류, 04-6은 뒤로 미룸). **남은 확인(사용자):** 11의 카플레이 · 안드로이드 오토 연결과 걸어 들어가는 필지의 차 세우는 곳(카카오내비 · 네이버 지도 · 종이 QR은 2026-12-07 됨), 16의 카톡 미리보기, 18의 인쇄한 높낮이 띠 · 휴대폰의 오르막 표시, 19의 '높은 곳 먼저' 순서가 현장에서 나은지 — [실사용 점검표](FIELD-CHECK.md)에 담고, 결과는 해당 플랜의 진행 로그에 더한다(어느 로그인지는 점검표 머리에). 끝난 것: 01 · 02 · 07 · 05 · 03 · 04 · 09 · 10 · 11 · 12 · 08 · 13 · 14 · 15 · 16 · 17 · 18 · 19. 배포: https://gil-jabi.vercel.app
 
 ## 개요
 
@@ -72,6 +72,7 @@
 | [19](plans/done/19-high-first.md) | 높은 곳 먼저 — 도보 · 대중교통 순서에 걸어서 오르는 시간을 더하는 옵션, 최단과 비교 (DESIGN 3.3 '내리막 우선'을 다시 씀) | 기능 | 완료 (PR #55, 배포 확인) | `lib/core/terrain.ts` `lib/core/orderCompare.ts`(새) `lib/core/tsp.ts` `components/settings/` `components/result/` |
 | [20](plans/20-print-keymap.md) | 인쇄 지도: 필지 확대 + 작은 전체 지도 — 큰 지도는 필지 · P에 맞추고, 출발지가 멀 때만 왼쪽 위에 경로 모양을 따르는 작은 지도, '출발지 쪽' 표시 (사용자 실사용, 2026-12-15) | 기능 | 대기 (스코프 확정) | `lib/core/printLayout.ts` `components/print/` `components/map/KakaoMap.tsx` `lib/core/mapDrawing.ts` |
 | [21](plans/21-group-place.md) | 필지 묶음 자리 — ①은 저장한 묶음 불러오기만(불러오면 ②로), ②는 '필지 고르기' 카드 아래에서 고른 필지 저장, 두 단계의 같은 묶음 창을 없앰 (사용자 실사용, 2026-12-15) | 수정 | 대기 (스코프 확정) | `components/groups/GroupPanel.tsx` `components/parcels/ParcelList.tsx` `components/Workspace.tsx` |
+| [22](plans/22-settings-compact.md) | 동선 설정 줄이기 — 최근 출발지 미리 넣기, 최근 출발 시각(브라우저 저장, 3개), 출발지 ▾ 하나로 모으기, 끝내는 곳 · 조사 시간 · 높은 곳 먼저는 '더 보기'로 접기 (사용자 실사용, 2026-12-15) | 수정 | 대기 (스코프 확정) | `components/settings/` `components/Workspace.tsx` `lib/core/places.ts` `lib/client/placeStorage.ts` `CLAUDE.md` |
 
 시안 (2026-12-05): [결과 지도 · 화면 흐름 시안](https://claude.ai/artifact/TdNkQnrkHRZqtVXvzCgHfN) — 지도 탭 · 순서표 탭 · 이동 수단 비교 탭. 주소 · 시간은 가상 예시다(만든 사람 계정에서만 열린다).
 
