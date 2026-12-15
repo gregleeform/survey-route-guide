@@ -36,6 +36,11 @@ export const DEFAULT_DRAFT_VALUES = {
   inspectMinutes: String(DEFAULT_INSPECT_MINUTES),
 } as const;
 
+/** 출발 시각 글자(HH:MM, 24시간)인지 */
+export function isDepartTime(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
 /** 오늘 날짜를 YYYY-MM-DD로 (사용자 컴퓨터의 시간 기준) */
 export function todayString(now: Date = new Date()): string {
   const y = now.getFullYear();
@@ -57,9 +62,9 @@ export function validateSettings(draft: SettingsDraft, today: string): SettingsR
 
   const originAddress = draft.originAddress.trim();
   if (!draft.originCoord && originAddress === "") {
-    errors.origin = "출발지 주소를 입력하거나 지도에서 직접 찍어 주세요.";
+    errors.origin = "출발지 주소를 입력하거나 ▾에서 지도에서 직접 찍어 주세요.";
   } else if (!draft.originCoord || !isInKorea(draft.originCoord)) {
-    errors.origin = "출발지 위치를 정해 주세요. 위치 찾기를 누르거나 지도에서 직접 찍어 주세요.";
+    errors.origin = "출발지 위치를 정해 주세요. [찾기]를 누르거나 ▾에서 지도에서 직접 찍어 주세요.";
   }
 
   if (!isRealDate(draft.date)) {
@@ -68,7 +73,7 @@ export function validateSettings(draft: SettingsDraft, today: string): SettingsR
     errors.date = "오늘이나 그 이후 날짜를 골라 주세요.";
   }
 
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.departTime)) {
+  if (!isDepartTime(draft.departTime)) {
     errors.departTime = "출발 시각을 골라 주세요.";
   }
 
