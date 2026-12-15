@@ -115,7 +115,7 @@ export function whenSettled(map: unknown, report: () => void): () => void {
   };
 }
 
-/** 인쇄용 지도의 오른쪽 위 북쪽 표시, 왼쪽 아래 카카오 로고 · 축척이 차지하는 크기 (px). '출발지 쪽' 표시가 비켜 간다 */
+/** 인쇄용 지도의 오른쪽 위 북쪽 표시, 왼쪽 아래 카카오 로고 · 축척이 차지하는 크기 (px). '출발지' 표시가 비켜 간다 */
 const NORTH_BADGE = { width: 40, height: 48 };
 const MAP_LOGO = { width: 120, height: 26 };
 const PX_PER_MM = 96 / 25.4;
@@ -208,7 +208,7 @@ export default function KakaoMap({
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
   toggles: ReactNode;
   /** 인쇄용 지도: 단추 · 손짓 없이 그리기만 하고, 지도를 다 받으면 확대 수준과 보이는 범위를 알린다.
-   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지 쪽'을 붙인다 */
+   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지' 표시를 붙인다 */
   paper?: { onReady: (metersPerPixel: number, bounds: Bounds) => void; labelScale: number; keymap: PrintKeymap | null; firstLeg: readonly Coord[] };
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
@@ -536,7 +536,7 @@ export default function KakaoMap({
       const { x, y } = screen(chip.point);
       fixed.push({ left: x - CLIMB_CHIP.width / 2, top: y - CLIMB_CHIP.height / 2, right: x + CLIMB_CHIP.width / 2, bottom: y + CLIMB_CHIP.height / 2 });
     }
-    // 인쇄의 작은 지도는 라벨이 덮지 않는다. 첫 구간이 지도를 나가는 곳에 '출발지 쪽'을 붙이고 라벨이 피하게 한다
+    // 인쇄의 작은 지도는 라벨이 덮지 않는다. 첫 구간이 지도를 나가는 곳에 '출발지' 표시를 붙이고 라벨이 피하게 한다
     const blocked: Rect[] = [];
     if (keymap) {
       const { left, top, width, height } = keymap.box;

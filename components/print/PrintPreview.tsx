@@ -98,7 +98,7 @@ export default function PrintPreview({
   const onKeymapReady = useCallback(() => setKeymapReady(orientation), [orientation]);
   const big = ready?.orientation === orientation ? ready : null;
   const mpp = big?.mpp ?? null;
-  // 첫 구간을 1번에서 출발지 쪽으로 (인쇄 지도의 '출발지 쪽' 표시)
+  // 첫 구간을 1번에서 출발지 쪽으로 (인쇄 지도의 '출발지' 표시)
   const firstLeg = useMemo(
     () => routeDrawing(settings, plan, dayParcels).segments.flatMap((s) => (s.leg === 0 && s.kind !== "walk" ? s.points : [])).reverse(),
     [settings, plan, dayParcels],

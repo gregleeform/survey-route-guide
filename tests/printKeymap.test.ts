@@ -127,7 +127,7 @@ describe("printKeymap — 여백: 가릴 것이 없으면 가운데, 있으면 �
   });
 });
 
-describe("originSign — '출발지 쪽' 표시 자리", () => {
+describe("originSign — '출발지' 표시 자리", () => {
   const box = { width: 600, height: 500 };
   const sign = { width: 80, height: 20 };
 

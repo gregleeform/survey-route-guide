@@ -1460,6 +1460,7 @@ async function checkPrint(browser, folder) {
         const kb = keymap.getBoundingClientRect();
         const inner = [...keymap.querySelectorAll("img")];
         small = {
+          signText: sign?.textContent ?? "",
           corner: kb.left - mapBox.left < 20 && kb.top - mapBox.top < 20 && inMap(kb),
           covered: marks.filter((r) => over(r, kb)).length,
           tiles: inner.filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).length,
@@ -1548,7 +1549,8 @@ async function checkPrint(browser, folder) {
       const k = r.keymap;
       run.check(k && k.corner && k.tiles > 0 && k.paths >= 2 && k.footer && (wide === null || (wide ? k.ratio > 1.3 : k.ratio < 0.8)), `${label}: 왼쪽 위의 작은 지도(바탕 · 경로 · 네모, 경로를 따른 모양), 꼬리의 안내`, k ? `가로:세로 ${k.ratio.toFixed(2)} · 타일 ${k.tiles} · 선 ${k.paths} · 축척 ${k.scale}` : "작은 지도 없음");
       run.check(k && k.covered === 0, `${label}: 번호 · 점이 작은 지도에 가리지 않음`, k ? `가린 것 ${k.covered}` : "");
-      run.check(k && k.sign === true, `${label}: '출발지 쪽' 표시가 지도 안에, 작은 지도 · 번호와 겹치지 않음`, k ? String(k.sign) : "");
+      run.check(k && k.sign === true, `${label}: '출발지' 표시가 지도 안에, 작은 지도 · 번호와 겹치지 않음`, k ? String(k.sign) : "");
+      run.check(k && k.signText === "출발지", `${label}: 표시의 글자는 "출발지"`, k ? k.signText : "");
       await session.page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-far-${count}-${orientation}.png`) });
     }
     run.check(session.errors.length === 0, `[인쇄] 먼 출발지(${name}): 화면 오류 없음`, session.errors.join(" / "));

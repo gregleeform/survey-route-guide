@@ -17,7 +17,7 @@ const LABEL_LINE_MM = 3.5;
 const FULL_LABEL_MM = 36;
 /** 가운데에 맞췄을 때 작은 지도 둘레에 점 · 길이 이만큼은 떨어져 있어야 여백을 두지 않는다 (px) */
 const CLEAR_PX = 10;
-/** '출발지 쪽' 표시와 작은 지도 사이의 틈 (px) */
+/** '출발지' 표시와 작은 지도 사이의 틈 (px) */
 const SIGN_GAP_PX = 4;
 
 export type Padding = { top: number; right: number; bottom: number; left: number };
@@ -148,7 +148,7 @@ function exitAt(a: Point, b: Point, area: Rect): number {
 }
 
 /**
- * '출발지 쪽' 표시의 가운데 자리와 화살표 각도(동쪽 0도, 시계 방향). path는 1번에서 출발지까지의 첫 구간(화면 px),
+ * '출발지' 표시의 가운데 자리와 화살표 각도(동쪽 0도, 시계 방향). path는 1번에서 출발지까지의 첫 구간(화면 px),
  * box는 지도 상자, sign은 표시 크기다. 길이 안 보이게 되는 곳(지도 밖으로 나가거나 작은 지도 밑으로 들어가는 곳)에 둔다.
  * 출발지가 지도 안에 보이면 없다. blocked(작은 지도 등)는 덮지도 겹치지도 않는다.
  */
