@@ -5,11 +5,13 @@ import { MAX_FAVORITE_NAME, MAX_FAVORITES, type PlaceEntry, type StoredPlaces } 
 
 const smallButton = "btn";
 
-// 출발지 즐겨찾기(집·회사 등)와 최근 출발지 기록. 이 컴퓨터의 브라우저에만 저장된다.
+// 출발지 ▾를 펼친 곳 — 즐겨찾기(집·회사 등), 최근 출발지, 지도에서 찍기, 등록, 모두 지우기. 기록은 이 컴퓨터의 브라우저에만 저장된다.
 export default function OriginPlaces({
   places,
   canSave,
   notice,
+  pickingOrigin,
+  onPickOrigin,
   onSelect,
   onSaveFavorite,
   onRemoveFavorite,
@@ -20,6 +22,8 @@ export default function OriginPlaces({
   /** 지금 출발지 위치가 정해져 있어 즐겨찾기로 등록할 수 있는지 */
   canSave: boolean;
   notice: string;
+  pickingOrigin: boolean;
+  onPickOrigin: () => void;
   onSelect: (place: PlaceEntry) => void;
   /** 등록에 성공하면 true (이름 입력칸을 닫는다) */
   onSaveFavorite: (name: string) => boolean;
@@ -29,8 +33,8 @@ export default function OriginPlaces({
 }) {
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
-  const [showRecents, setShowRecents] = useState(false);
   const hasAny = places.favorites.length > 0 || places.recents.length > 0;
+  const heading = "text-xs font-bold text-muted";
 
   function save() {
     if (onSaveFavorite(name)) {
@@ -40,23 +44,47 @@ export default function OriginPlaces({
   }
 
   return (
-    <div className="mt-2 space-y-2">
+    <div data-testid="origin-panel" className="mt-2 space-y-2 rounded-lg border border-line-strong p-2.5 shadow-md">
       {places.favorites.length > 0 && (
-        <div className="flex flex-wrap gap-1" aria-label="즐겨찾기 출발지">
-          {places.favorites.map((f) => (
-            <span key={f.id} className="inline-flex items-center overflow-hidden rounded-full border border-ink text-[13px]">
-              <button type="button" onClick={() => onSelect(f)} title={f.address} className="min-h-11 px-3 font-medium">
-                {f.name}
-              </button>
-              <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="min-h-11 min-w-11 border-l border-ink text-zinc-600">
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
+        <>
+          <p className={heading}>즐겨찾기</p>
+          <div className="flex flex-wrap gap-1" aria-label="즐겨찾기 출발지">
+            {places.favorites.map((f) => (
+              <span key={f.id} className="inline-flex items-center overflow-hidden rounded-full border border-ink text-[13px]">
+                <button type="button" onClick={() => onSelect(f)} title={f.address} className="min-h-11 px-3 font-medium">
+                  {f.name}
+                </button>
+                <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="min-h-11 min-w-11 border-l border-ink text-zinc-600">
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+
+      {places.recents.length > 0 && (
+        <>
+          <p className={heading}>최근 출발지</p>
+          <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong text-[13px]">
+            {places.recents.map((r) => (
+              <li key={`${r.coord.lat},${r.coord.lng}`} className="flex items-center">
+                <button type="button" onClick={() => onSelect(r)} className="min-h-11 min-w-0 flex-1 truncate px-2 text-left">
+                  {r.address}
+                </button>
+                <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="min-h-11 min-w-11 text-zinc-600">
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <div className="flex flex-wrap items-center gap-1">
+        <button type="button" data-testid="origin-map-pick" onClick={onPickOrigin} disabled={pickingOrigin} className={smallButton}>
+          {pickingOrigin ? "찍는 중…" : "지도에서 직접 찍기"}
+        </button>
         {naming ? (
           <>
             <input
@@ -86,32 +114,12 @@ export default function OriginPlaces({
             title={canSave ? "" : "출발지 위치를 먼저 정해 주세요"}
             className={smallButton}
           >
-            ★ 즐겨찾기 등록
-          </button>
-        )}
-        {places.recents.length > 0 && (
-          <button type="button" onClick={() => setShowRecents((v) => !v)} aria-expanded={showRecents} className={smallButton}>
-            최근 출발지 {places.recents.length}
+            ★ 지금 출발지 등록
           </button>
         )}
       </div>
 
       {notice && <p role="status" className="text-xs text-amber-800">{notice}</p>}
-
-      {showRecents && places.recents.length > 0 && (
-        <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong text-[13px]">
-          {places.recents.map((r) => (
-            <li key={`${r.coord.lat},${r.coord.lng}`} className="flex items-center">
-              <button type="button" onClick={() => onSelect(r)} className="min-h-11 min-w-0 flex-1 truncate px-2 text-left">
-                {r.address}
-              </button>
-              <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="min-h-11 min-w-11 text-zinc-600">
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
 
       {hasAny && (
         <div className="text-xs text-zinc-600">

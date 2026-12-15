@@ -644,6 +644,7 @@ async function checkHighFirst(browser, view, folder) {
     await pick(page, "대중교통");
     check((await id("high-first").count()) === 1 && !(await id("high-first").isChecked()), "대중교통에 있고 처음에는 꺼져 있음");
     await pick(page, "도보");
+    await id("more-toggle").click();
     await page.locator("label", { hasText: "마지막 필지에서 끝내기" }).click();
     await id("route-submit").click();
     await id("climb-total").waitFor();
@@ -676,6 +677,7 @@ async function checkHighFirst(browser, view, folder) {
   try {
     const { page, id } = second;
     await pick(page, "도보");
+    await id("more-toggle").click();
     await id("high-first").check();
     await id("route-submit").click();
     await id("high-first-skipped").waitFor();
@@ -875,6 +877,158 @@ async function checkGroups(browser, view, folder) {
     await id("group-delete").click();
     await id("group-empty").waitFor();
     check((await text("group-empty")).includes("저장한 묶음이 없어요") && (await text("group-notice")).includes("지웠어요"), "삭제하면 한 줄 안내로 돌아감", `${await text("group-empty")} · ${await text("group-notice")}`);
+    check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 동선 설정 줄이기 (플랜 22): 접힌 카드, 최근 출발지 · 출발 시각 미리 넣기, 출발지 ▾, 시각 ▾, 더 보기. 길찾기는 가짜 응답이다 */
+async function checkSettingsCard(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 동선 설정: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = (name) => page.getByTestId(name);
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const card = page.locator('section[aria-labelledby="sec-settings"]');
+  const height = async () => Math.round((await card.boundingBox()).height);
+  const shoot = async (name) => {
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: join(folder, `settings-${view.id}-${name}.png`) });
+  };
+  const text = async (name) => ((await id(name).isVisible()) ? (await id(name).innerText()).replace(/\s+/g, " ").trim() : "");
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const time = page.locator("#depart-time");
+  const addresses = [];
+  const toStep2 = async () => {
+    await id("paste-input").fill(["확인용 지점 1", "확인용 지점 2", "확인용 지점 3"].join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).click();
+    await id("select-all").click();
+  };
+  const make = async () => {
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    await id("step-2").click();
+  };
+  try {
+    await page.route("**/api/geocode", (r) => {
+      const asked = r.request().postDataJSON().addresses;
+      addresses.push(...asked);
+      return r.fulfill(json({ results: asked.map((address) => ({ address, status: "found", coord: { lat: 35.15 + Number(address.match(/\d+$/)[0]) * 0.005, lng: 129.04 + Number(address.match(/\d+$/)[0]) * 0.004 } })) }));
+    });
+    await page.route("**/api/matrix", (r) => {
+      const { points } = r.request().postDataJSON();
+      const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
+      return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3)), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+    });
+    await page.route("**/api/route-legs", (r) => {
+      const { points } = r.request().postDataJSON();
+      return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], to] })) }));
+    });
+    await page.route("**/api/elevation", (r) => r.fulfill(json({ heights: r.request().postDataJSON().points.map(() => 100) })));
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await toStep2();
+
+    // 처음 쓰는 브라우저: 빈 출발지, 09:00, 접힌 카드
+    await shoot("1-first");
+    const folded = await height();
+    check(folded < 560, "접힌 카드의 높이", `${folded}px`);
+    check((await id("origin-input").inputValue()) === "" && (await time.inputValue()) === "09:00" && (await id("time-more").count()) === 0, "처음에는 빈 출발지 · 09:00 · 시각 ▾ 없음");
+    check((await id("more-toggle").getAttribute("aria-expanded")) === "false" && !(await page.locator("#inspect-minutes").isVisible()) && (await text("more-summary")) === "출발지로 돌아오기 · 필지당 10분", "더 보기는 접혀 있고 지금 값을 한 줄로", await text("more-summary"));
+    check((await text("route-submit")) === "동선 만들기 · 3곳", "단추에 곳 수", await text("route-submit"));
+    check((await id("origin-panel").count()) === 0 && !(await id("origin-map-pick").isVisible()), "출발지 ▾는 접혀 있음");
+
+    // 한 번 만들고 새로 열면 출발지 · 시각이 들어 있다
+    await id("origin-input").fill("확인용 지점 0");
+    await id("origin-find").click();
+    await id("origin-found").waitFor();
+    await time.fill("08:30");
+    await make();
+    addresses.length = 0;
+    await page.reload();
+    await id("paste-input").waitFor();
+    // 필지가 없고 출발지만 미리 들어 있는 첫 화면: 사무실로 당기지 않고 넓게 비춘다 (캡처로 본다)
+    await page.waitForLoadState("networkidle");
+    await page.screenshot({ path: join(folder, `settings-${view.id}-0-step1.png`) });
+    await toStep2();
+    check((await id("origin-input").inputValue()) === "확인용 지점 0" && (await text("origin-found")).includes("최근 출발지를 넣었어요"), "최근 출발지가 들어 있음", await text("origin-found"));
+    check(!addresses.includes("확인용 지점 0"), "최근 출발지는 다시 찾지 않음", addresses.join(","));
+    check((await time.inputValue()) === "08:30", "마지막에 쓴 시각이 들어 있음", await time.inputValue());
+    // 시각 칸의 글자가 잘리지 않는다: 칸이 글자를 다 담는 너비(max-content) 이상
+    const widths = await time.evaluate((el) => {
+      const probe = el.cloneNode();
+      probe.value = el.value;
+      probe.style.cssText = "position:absolute;visibility:hidden;width:max-content;min-width:0";
+      el.parentElement.append(probe);
+      const need = probe.offsetWidth;
+      probe.remove();
+      return { has: el.offsetWidth, need };
+    });
+    check(widths.has >= widths.need, "시각 ▾가 있어도 시각 칸의 글자가 잘리지 않음", JSON.stringify(widths));
+    await shoot("2-filled");
+
+    // 시각 ▾
+    await time.fill("13:30");
+    await make();
+    await id("time-more").click();
+    const chips = await id("time-chip").allInnerTexts();
+    check(chips.join(",") === "13:30,08:30", "시각 ▾에 최근 시각(마지막 것이 앞)", chips.join(","));
+    await shoot("3-time");
+    await id("time-chip").nth(1).click();
+    check((await time.inputValue()) === "08:30" && (await id("time-panel").count()) === 0, "고르면 그 시각이 들어가고 접힘", await time.inputValue());
+
+    // 더 보기
+    await id("more-toggle").click();
+    check((await page.locator("#inspect-minutes").isVisible()) && (await page.locator('input[name="end-mode"]').count()) === 2, "더 보기를 열면 끝내는 곳 · 조사 시간");
+    await shoot("4-more");
+    await page.locator("#inspect-minutes").fill("300");
+    await id("more-toggle").click();
+    check((await text("more-summary")).includes("필지당 300분"), "접으면 고친 값이 요약에", await text("more-summary"));
+    await id("route-submit").click();
+    check((await id("more-toggle").getAttribute("aria-expanded")) === "true" && (await card.innerText()).includes("0~240분 사이의 숫자"), "안의 값이 틀리면 저절로 펼쳐 오류를 보임");
+    await page.locator("#inspect-minutes").fill("10");
+    await id("more-toggle").click();
+    await page.locator("label", { hasText: "대중교통" }).click();
+    check((await text("more-summary")) === "출발지로 돌아오기 · 필지당 10분 · 높은 곳 먼저 끔", "대중교통이면 요약에 높은 곳 먼저", await text("more-summary"));
+    await page.locator("label", { hasText: "자차" }).click();
+
+    // 출발지 ▾: 최근 · 지도에서 찍기 · 등록 · 모두 지우기
+    await id("origin-more").click();
+    const panel = await text("origin-panel");
+    check(panel.includes("확인용 지점 0") && panel.includes("지도에서 직접 찍기") && panel.includes("지금 출발지 등록") && panel.includes("모두 지우기"), "▾에 최근 출발지 · 지도에서 찍기 · 등록 · 모두 지우기", panel);
+    await id("origin-panel").getByRole("button", { name: "★ 지금 출발지 등록" }).click();
+    await id("origin-panel").getByRole("textbox").fill("회사");
+    await id("origin-panel").getByRole("button", { name: "등록", exact: true }).click();
+    check((await text("origin-panel")).includes("회사"), "즐겨찾기 등록", await text("origin-panel"));
+    await shoot("5-origin");
+    check((await sideways()) <= 1, "옆으로 넘치지 않음");
+    await id("origin-panel").getByRole("button", { name: "회사", exact: true }).click();
+    check((await id("origin-panel").count()) === 0 && (await id("origin-input").inputValue()) === "확인용 지점 0", "즐겨찾기를 고르면 접힘");
+
+    // 미리 넣은 출발지를 지도에서 새로 찍으면 옛 주소 글은 남기지 않는다
+    await page.reload();
+    await id("paste-input").waitFor();
+    await toStep2();
+    await id("origin-more").click();
+    await id("origin-map-pick").click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await id("map-box").click({ position: { x: 60, y: 160 } });
+    await id("origin-found").waitFor();
+    check((await id("origin-input").inputValue()) === "" && !(await text("origin-found")).includes("최근"), "지도에서 새로 찍으면 옛 주소를 지움", `"${await id("origin-input").inputValue()}" ${await text("origin-found")}`);
+
+    // 모두 지우고 새로 열면 빈칸
+    await id("origin-more").click();
+    await id("origin-panel").getByRole("button", { name: "모두 지우기" }).click();
+    await page.reload();
+    await id("paste-input").waitFor();
+    await toStep2();
+    check((await id("origin-input").inputValue()) === "" && (await time.inputValue()) === "13:30", "기록을 지우면 출발지는 빈칸, 시각은 남음", await time.inputValue());
     check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
   } finally {
     await context.close();
@@ -2028,6 +2182,7 @@ await run.main(async () => {
       await checkHighFirst(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 높은 곳 먼저`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkGroups(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 필지 묶음`, e instanceof Error ? e.message : String(e)));
+      await checkSettingsCard(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 동선 설정`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));

@@ -9,6 +9,7 @@ import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels, type Rect } from "@/lib/core/mapLabels";
 import { originSign, type PrintKeymap } from "@/lib/core/printKeymap";
+import { DEFAULT_AREA, markerArea } from "@/lib/core/mapArea";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
 
@@ -71,12 +72,6 @@ declare global {
     kakao?: { maps: KakaoMapsApi };
   }
 }
-
-// 필지·출발지가 없을 때 보여 줄 범위: 부산 전체(남서쪽 끝, 북동쪽 끝). 특정한 곳을 가리키지 않게 넓게 비춘다
-const DEFAULT_AREA = [
-  { lat: 34.99, lng: 128.79 },
-  { lat: 35.39, lng: 129.31 },
-];
 
 /** 구간 하나씩 보기에서 지도 아래의 안내 띠가 가리는 높이, 위의 보기 단추를 피해 더 두는 여백 (px) */
 const STEP_BAND_PX = 150;
@@ -368,7 +363,7 @@ export default function KakaoMap({
       markersRef.current.set(p.id, marker);
     }
     setMarkerVersion((v) => v + 1);
-    fitTo(map, [...(origin ? [origin] : []), ...located.map((p) => p.coord!)]);
+    fitTo(map, markerArea(origin, located.map((p) => p.coord!)));
   }, [mapReady, parcels, origin]);
 
   // 경로선: 동선이나 확대 단계(굵기)가 바뀌면 다시 그린다
@@ -609,7 +604,7 @@ export default function KakaoMap({
   const bottomRef = useRef(0);
   useEffect(() => {
     bottomRef.current = bottomOf(route);
-    const markers = [...(origin ? [origin] : []), ...parcels.flatMap((p) => (p.coord ? [p.coord] : []))];
+    const markers = markerArea(origin, parcels.flatMap((p) => (p.coord ? [p.coord] : [])));
     shownRef.current = route?.points.length ? route.points : markers.length ? markers : DEFAULT_AREA;
   }, [route, parcels, origin]);
   useEffect(() => {
