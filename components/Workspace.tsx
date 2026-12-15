@@ -12,7 +12,8 @@ import { stepInfo } from "@/lib/core/stepView";
 import LogoutButton from "@/components/LogoutButton";
 import { versionLabel } from "@/lib/core/version";
 import UploadPanel from "@/components/upload/UploadPanel";
-import GroupPanel from "@/components/groups/GroupPanel";
+import SavedGroups from "@/components/groups/SavedGroups";
+import SaveGroupRow from "@/components/groups/SaveGroupRow";
 import { loadGroups, saveGroups } from "@/lib/client/groupStorage";
 import { loadPlaces, savePlaces } from "@/lib/client/placeStorage";
 import { addFavorite, addRecent, EMPTY_PLACES, removeFavorite, removeRecent, type PlaceEntry, type StoredPlaces } from "@/lib/core/places";
@@ -134,7 +135,9 @@ export default function Workspace() {
 
   /** 저장해 둔 필지 묶음 (브라우저 저장소에서 읽는다) */
   const [groups, setGroups] = useState<ParcelGroup[]>([]);
-  const [groupNotice, setGroupNotice] = useState("");
+  /** 묶음 일의 결과 안내. 한 일이 있는 자리에 보인다: ① 목록(이름 바꾸기 · 삭제), ② 저장 줄, ② 위쪽(불러오기) */
+  const [groupNotice, setGroupNotice] = useState<{ at: "list" | "save" | "loaded"; text: string } | null>(null);
+  const noticeAt = (at: "list" | "save" | "loaded") => (groupNotice?.at === at ? groupNotice.text : "");
   useEffect(() => {
     // 저장소는 화면이 뜬 뒤에만 읽을 수 있다
     setGroups(loadGroups());
@@ -206,6 +209,7 @@ export default function Workspace() {
     setResult(null);
     setStepAt(null);
     setFocusId(null);
+    setGroupNotice(null); // 필지 · 선택이 바뀌면 지난 묶음 안내는 맞지 않는다
   }
 
   const pickingParcel = parcels.find((p) => p.id === pickingId) ?? null;
@@ -645,34 +649,34 @@ export default function Workspace() {
 
   // ── 필지 묶음 (nice 2): 이 컴퓨터의 브라우저에만 저장, 주소와 좌표만 ──
   /** 새 목록으로 저장하고 화면에 반영한다. 저장소를 쓸 수 없으면 화면에서만 유지된다고 알린다. */
-  function commitGroups(next: ParcelGroup[], message: string) {
+  function commitGroups(next: ParcelGroup[], at: "list" | "save", message: string) {
     setGroups(next);
-    setGroupNotice(saveGroups(next) ? message : `${message} (다만 이 브라우저가 저장을 막아서 창을 닫으면 사라져요.)`);
+    setGroupNotice({ at, text: saveGroups(next) ? message : `${message} (다만 이 브라우저가 저장을 막아서 창을 닫으면 사라져요.)` });
   }
 
   function handleSaveGroup(name: string): boolean {
     const chosen = parcels.filter((p) => selectedIds.includes(p.id));
     const r = addGroup(groups, name, chosen);
     if (!r.ok) {
-      setGroupNotice(r.message);
+      setGroupNotice({ at: "save", text: r.message });
       return false;
     }
-    commitGroups(r.groups, `'${r.groups[r.groups.length - 1].name}' 묶음을 저장했어요.`);
+    commitGroups(r.groups, "save", `'${r.groups[r.groups.length - 1].name}' 묶음을 저장했어요.`);
     return true;
   }
 
   function handleRenameGroup(id: string, name: string): boolean {
     const r = renameGroup(groups, id, name);
     if (!r.ok) {
-      setGroupNotice(r.message);
+      setGroupNotice({ at: "list", text: r.message });
       return false;
     }
-    commitGroups(r.groups, "이름을 바꿨어요.");
+    commitGroups(r.groups, "list", "이름을 바꿨어요.");
     return true;
   }
 
   function handleDeleteGroup(id: string) {
-    commitGroups(deleteGroup(groups, id), "묶음을 지웠어요.");
+    commitGroups(deleteGroup(groups, id), "list", "묶음을 지웠어요.");
   }
 
   function handleLoadGroup(id: string) {
@@ -683,9 +687,12 @@ export default function Workspace() {
     setSelectedIds(r.selectedIds);
     setSelectNotice("");
     clearResult();
-    setGroupNotice(
-      `'${group.name}' 묶음의 ${r.selectedIds.length}곳을 골랐어요.` + (r.added > 0 ? ` (올린 목록에 없던 ${r.added}곳은 저장된 위치로 더했어요.)` : ""),
-    );
+    setGroupNotice({
+      at: "loaded",
+      text: `'${group.name}' 묶음의 ${r.selectedIds.length}곳을 골랐어요.` + (r.added > 0 ? ` (올린 목록에 없던 ${r.added}곳은 저장된 위치로 더했어요.)` : ""),
+    });
+    goToStep(2);
+    window.scrollTo(0, 0); // 휴대폰 폭에서는 지도와 안내 · 필지 목록이 보이게
   }
 
   function handleClearSelection() {
@@ -841,6 +848,11 @@ export default function Workspace() {
 
           <section aria-labelledby="sec-pick" hidden={step !== 2} className="card">
             <h2 id="sec-pick" className="section-title">필지 고르기</h2>
+            {noticeAt("loaded") && (
+              <p data-testid="group-loaded" role="status" aria-live="polite" className="mb-2 text-xs font-medium">
+                {noticeAt("loaded")}
+              </p>
+            )}
             <ParcelList
               parcels={parcels}
               selectedIds={selectedIds}
@@ -856,19 +868,12 @@ export default function Workspace() {
             {pickNotice && !pickingId && (
               <p className="mt-2 text-sm" aria-live="polite">{pickNotice}</p>
             )}
+            <SaveGroupRow selectedCount={selectedIds.length} groupCount={groups.length} notice={noticeAt("save")} onSave={handleSaveGroup} />
           </section>
 
-          <section hidden={step === 3} className="card">
-            <GroupPanel
-              groups={groups}
-              selectedCount={selectedIds.length}
-              notice={groupNotice}
-              onSave={handleSaveGroup}
-              onLoad={handleLoadGroup}
-              onRename={handleRenameGroup}
-              onDelete={handleDeleteGroup}
-            />
-          </section>
+          <div hidden={step !== 1}>
+            <SavedGroups groups={groups} notice={noticeAt("list")} onLoad={handleLoadGroup} onRename={handleRenameGroup} onDelete={handleDeleteGroup} />
+          </div>
 
           <section aria-labelledby="sec-settings" hidden={step !== 2} className="card">
             <h2 id="sec-settings" className="section-title">동선 설정</h2>
