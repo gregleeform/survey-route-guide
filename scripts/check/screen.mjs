@@ -1035,6 +1035,136 @@ async function checkSettingsCard(browser, view, folder) {
   }
 }
 
+/** 동선 만드는 중 표시 (플랜 23): [동선 만들기] 동안 지도 위에 창이 뜨고 단계가 바뀌며 결과와 함께 사라진다. 길찾기는 가짜 응답이고 열어 주기 전까지 붙잡아 둔다 */
+async function checkRouteLoading(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 만드는 중 표시: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = (name) => page.getByTestId(name);
+  const json = (body) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const text = async (name) => ((await id(name).count()) ? (await id(name).first().innerText()).replace(/\s+/g, " ").trim() : "");
+  const states = () => id("route-loading-step").evaluateAll((els) => els.map((el) => el.getAttribute("data-state")).join(","));
+  const stage = () => id("route-loading").getAttribute("data-stage");
+  const sizeOfMap = async () => {
+    const b = await id("map-box").boundingBox();
+    return `${Math.round(b.width)}×${Math.round(b.height)}`;
+  };
+  // 붙잡아 두는 문: 열기 전까지 해당 길찾기 응답을 보내지 않는다
+  const gate = () => {
+    let open;
+    const promise = new Promise((resolve) => (open = resolve));
+    return { promise, open };
+  };
+  let matrixGate = gate();
+  let legsGate = gate();
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill(json({ results: r.request().postDataJSON().addresses.map((address) => ({ address, status: "found", coord: { lat: 35.15 + Number(address.match(/\d+$/)[0]) * 0.005, lng: 129.04 + Number(address.match(/\d+$/)[0]) * 0.004 } })) })));
+    await page.route("**/api/matrix", async (r) => {
+      await matrixGate.promise;
+      const { points } = r.request().postDataJSON();
+      const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
+      return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3)), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds: [], noRoad: [] }));
+    });
+    await page.route("**/api/route-legs", async (r) => {
+      await legsGate.promise;
+      const { points } = r.request().postDataJSON();
+      return r.fulfill(json({ legs: points.slice(1).map((to, i) => ({ ok: true, minutes: 5, km: 1.5, endGapMeters: 5, path: [points[i], to] })) }));
+    });
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("paste-input").fill(["확인용 지점 1", "확인용 지점 2", "확인용 지점 3"].join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).click();
+    await id("select-all").click();
+    await id("origin-input").fill("확인용 지점 0");
+    await id("origin-find").click();
+    await id("origin-found").waitFor();
+    await page.evaluate(() => {
+      window.__stages = [];
+      const note = () => {
+        const s = document.querySelector('[data-testid="route-loading"]')?.getAttribute("data-stage");
+        if (s && window.__stages.at(-1) !== s) window.__stages.push(s);
+      };
+      new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-stage"] });
+    });
+    check((await id("route-loading").count()) === 0, "만들기 전에는 창이 없음");
+    const mapBefore = await sizeOfMap();
+
+    // 자차: ① 구간 시간 받기에서 붙잡아 둔다
+    await id("route-submit").click();
+    await id("route-loading").waitFor();
+    check((await stage()) === "times" && (await text("route-loading-line")).includes("구간 시간을 받는 중"), "자차는 첫 단계가 '구간 시간 받기'", `${await stage()} · ${await text("route-loading-line")}`);
+    check((await id("route-loading-step").count()) === 3 && (await states()) === "now,todo,todo", "자차는 세 단계, 지금 단계만 굵게", await states());
+    check((await text("route-loading")).includes("동선을 만드는 중이에요"), "제목 글", await text("route-loading"));
+    const during = await page.evaluate(() => {
+      const map = document.querySelector('[data-testid="map-box"]').getBoundingClientRect();
+      const box = document.querySelector('[data-testid="route-loading"]');
+      const card = box.querySelector('[role="status"]').getBoundingClientRect();
+      const top = document.elementFromPoint(map.left + map.width / 2, map.top + map.height / 2);
+      const logo = box.querySelector("svg .rl-ok");
+      return {
+        blocks: box.contains(top),
+        inside: card.left >= map.left - 1 && card.right <= map.right + 1 && card.top >= map.top - 1 && card.bottom <= map.bottom + 1,
+        animation: getComputedStyle(logo).animationName,
+        role: box.querySelector('[role="status"]') !== null,
+      };
+    });
+    check(during.blocks, "창이 지도를 덮어 지도가 눌리지 않음");
+    check(during.inside && during.role, "창이 지도 상자 안에 들어가고 role=status", JSON.stringify(during));
+    check(during.animation === "rl-ok", "움직임 줄이기를 켜지 않으면 ㄹ이 움직임", during.animation);
+    check((await sizeOfMap()) === mapBefore, "지도 상자 크기가 그대로", `${mapBefore} → ${await sizeOfMap()}`);
+    await id("route-loading").screenshot({ path: join(folder, `loading-${view.id}-1-times.png`) });
+    await page.screenshot({ path: join(folder, `loading-${view.id}-1-page.png`) });
+    matrixGate.open();
+    await page.waitForFunction(() => document.querySelector('[data-testid="route-loading"]')?.getAttribute("data-stage") === "draw");
+    check((await states()) === "done,done,now" && (await text("route-loading-line")).includes("길을 그리는 중"), "시간표를 받으면 '길 그리기'로 바뀜(지난 단계는 done)", `${await states()} · ${await text("route-loading-line")}`);
+    await id("route-loading").screenshot({ path: join(folder, `loading-${view.id}-2-draw.png`) });
+    legsGate.open();
+    await id("route-total").waitFor();
+    check((await id("route-loading").count()) === 0, "결과가 나오면 창이 사라짐");
+    const seen = await page.evaluate(() => window.__stages);
+    check(seen.join(",") === "times,order,draw", "화면에 그려진 단계가 times → order → draw 순서 그대로(순서 정하기도 한 번은 그려짐)", seen.join(" → "));
+
+    // 도보 + 움직임 줄이기: 두 단계
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    matrixGate = gate();
+    legsGate = gate();
+    await id("step-2").click();
+    await page.locator('label:has(input[name="travel-mode"])', { hasText: "도보" }).click();
+    await id("route-submit").click();
+    await id("route-loading").waitFor();
+    await page.waitForFunction(() => document.querySelector('[data-testid="route-loading"]')?.getAttribute("data-stage") === "draw");
+    check((await id("route-loading-step").count()) === 2 && (await states()) === "done,now", "도보는 두 단계(순서 정하기 → 길 그리기)", await states());
+    const calm = await page.evaluate(() => {
+      const css = (sel) => getComputedStyle(document.querySelector(`[data-testid="route-loading"] ${sel}`));
+      return { ok: css(".rl-ok").animationName, okOpacity: css(".rl-ok").opacity, tangle: css(".rl-s0").display, circle: css(".rl-x0").display };
+    });
+    check(calm.ok === "none" && calm.okOpacity === "1" && calm.tangle === "none" && calm.circle === "none", "움직임 줄이기를 켜면 움직이지 않고 다 풀린 ㄹ만 보임", JSON.stringify(calm));
+    await id("route-loading").screenshot({ path: join(folder, `loading-${view.id}-3-calm.png`) });
+    legsGate.open();
+    await id("route-total").waitFor();
+    check((await id("route-loading").count()) === 0, "도보도 결과가 나오면 사라짐");
+
+    // 비교 탭의 계산에는 창이 뜨지 않는다
+    matrixGate = gate();
+    await id("tab-compare").click();
+    await id("compare-calc-car").click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="compare-card-car"]')?.getAttribute("data-status") === "loading");
+    check((await id("route-loading").count()) === 0, "[계산해 보기] 중에는 창이 뜨지 않음(카드의 '계산 중'만)");
+    matrixGate.open();
+    legsGate.open();
+    check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
+  } finally {
+    matrixGate.open();
+    legsGate.open();
+    await context.close();
+  }
+}
+
 /** 첫 화면 안내(빈 목록): ① 패널의 엑셀 칸 그림 · 지도 위 소개 카드 · ×로 닫기 · 지도 클릭 통과 · 지도 크기 그대로 · 목록이 생기면 사라짐. 길찾기를 쓰지 않는다 */
 async function checkIntro(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] 첫 화면 안내: ${label}`, detail);
@@ -1109,6 +1239,48 @@ async function checkIntro(browser, view, folder) {
     await context.close();
   }
 }
+
+/** 로고 아이콘 (플랜 23): 쿠키 없이도 받아지고, 입장 화면 · 메인 머리에 로고가 있고 머리 높이가 그대로다 */
+async function checkLogo(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 로고: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  try {
+    if (view.id === "pc") {
+      const svg = await context.request.get(`${base}/icon.svg`, { maxRedirects: 0 });
+      check(svg.status() === 200 && (svg.headers()["content-type"] ?? "").includes("svg"), "쿠키 없이 /icon.svg가 받아짐", `${svg.status()} · ${svg.headers()["content-type"]}`);
+      const apple = await context.request.get(`${base}/apple-icon.png`, { maxRedirects: 0 });
+      const bytes = await apple.body();
+      check(apple.status() === 200 && (apple.headers()["content-type"] ?? "").startsWith("image/png") && bytes.readUInt32BE(16) === 180 && bytes.readUInt32BE(20) === 180, "쿠키 없이 /apple-icon.png가 180×180 PNG로 받아짐", `${apple.status()} · ${apple.headers()["content-type"]} · ${bytes.length}바이트`);
+      const ico = await context.request.get(`${base}/favicon.ico`, { maxRedirects: 0 });
+      check(ico.status() === 200, "쿠키 없이 /favicon.ico가 받아짐", String(ico.status()));
+    }
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await page.goto(`${base}/`);
+    await page.getByTestId("access-code").waitFor();
+    const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => `${l.getAttribute("rel")}:${new URL(l.href).pathname}`));
+    check(icons.some((x) => x.endsWith(":/icon.svg")) && icons.some((x) => x.startsWith("apple-touch-icon:")), "입장 화면의 <head>에 새 아이콘이 걸려 있음", icons.join(" "));
+    check((await page.getByTestId("logo").count()) === 1 && (await page.getByTestId("logo").isVisible()), "입장 화면 제목 옆에 로고");
+    await page.getByTestId("access-code").fill(run.accessCode);
+    await page.getByTestId("login-submit").click();
+    await page.getByTestId("paste-input").waitFor();
+    const header = await page.evaluate(() => {
+      const h = document.querySelector("header");
+      const logo = h.querySelector('[data-testid="logo"]');
+      const title = h.querySelector("h1").getBoundingClientRect();
+      const box = logo?.getBoundingClientRect();
+      return { height: Math.round(h.getBoundingClientRect().height), logo: !!logo, size: box ? Math.round(box.width) : 0, beside: box ? box.right <= title.left + 1 && Math.abs(box.top + box.height / 2 - (title.top + title.height / 2)) < 8 : false, sideways: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(header.logo && header.beside && header.size >= 16, "메인 머리의 제목 옆에 로고", JSON.stringify(header));
+    check(header.height === (view.id === "pc" ? 57 : 97), "머리 높이가 그대로(PC 57 · 휴대폰 97)", `${header.height}px`);
+    check(header.sideways <= 1, "옆으로 넘치지 않음", `${header.sideways}px`);
+    await page.getByTestId("app-version").waitFor();
+    await page.locator("header").screenshot({ path: join(folder, `logo-${view.id}-header.png`) });
+  } finally {
+    await context.close();
+  }
+}
+
 
 /** 링크 미리보기(og): 접속 코드 없이 그림이 받아지고, 봇이 읽는 /login 의 태그에 이름 · 설명 · 그림 주소가 있다. 길찾기를 쓰지 않는다 */
 async function checkOg(browser) {
@@ -2081,6 +2253,10 @@ async function checkGo(browser, folder) {
     const title = await id("go-title").textContent();
     const rows = await id("go-row").allTextContents();
     run.check(title.includes("2일차") && rows.length === 4, "[내비 목록] 안드로이드: 제목과 4곳", `${title} · ${rows.length}곳`);
+    const where = await id("logo").evaluateAll((els) => els.map((el) => `${el.closest("main")?.querySelector("[data-testid=go-title]") ? "go" : "다른 화면"}`));
+    const mine = page.locator("main", { has: id("go-title") }).getByTestId("logo");
+    const logo = { count: await mine.count(), visible: await mine.first().isVisible(), sideways: await sideways(page), where: where.join(",") };
+    run.check(logo.count === 1 && logo.visible && logo.sideways <= 1, "[내비 목록] 머리 제목 옆에 로고 (옆으로 넘치지 않음)", JSON.stringify(logo));
     run.check(rows[1].includes("P") && rows[1].includes("300m") && rows[2].includes("못 찾았어요") && !rows[0].includes("P"), "[내비 목록] 걸어가는 필지는 P · 차 세우는 곳", rows.map((r, i) => `${i + 1}: ${r.replace(/\s+/g, " ").slice(0, 40)}`).join(" | "));
     run.check((await id("go-app-kakao").getAttribute("aria-pressed")) === "true", "[내비 목록] 처음 앱은 카카오내비");
     run.check((await id("go-naver-note").count()) === 0, "[내비 목록] 카카오내비를 골랐을 때는 네이버 [안내 시작] 안내가 없음");
@@ -2183,6 +2359,8 @@ await run.main(async () => {
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkGroups(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 필지 묶음`, e instanceof Error ? e.message : String(e)));
       await checkSettingsCard(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 동선 설정`, e instanceof Error ? e.message : String(e)));
+      await checkRouteLoading(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 만드는 중 표시`, e instanceof Error ? e.message : String(e)));
+      await checkLogo(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 로고`, e instanceof Error ? e.message : String(e)));
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));

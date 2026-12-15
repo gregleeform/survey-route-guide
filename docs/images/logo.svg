@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="실태조사 길잡이: 표지판 속 ㄹ">
+  <!-- 로고 '표지판 속 ㄹ' 원본 (DESIGN 7.7, 플랜 23). 흰 칸 + 파란 표지판(길잡이) + 흰 ㄹ(길) + 기둥. app/icon.svg · components/Logo.tsx · apple-icon.png · favicon.ico · og.svg가 이 그림에서 나왔다 -->
+  <rect width="64" height="64" rx="14" fill="#ffffff"/>
+  <rect x=".75" y=".75" width="62.5" height="62.5" rx="13" fill="none" stroke="#d1d5db" stroke-width="1.5"/>
+  <rect x="20" y="42" width="7" height="18" fill="#111827"/>
+  <path d="M6 8 H44 L58 26 L44 44 H6 Z" fill="#1d4ed8"/>
+  <polyline points="14,15 36,15 36,26 14,26 14,37 36,37" fill="none" stroke="#ffffff" stroke-width="4.6" stroke-linejoin="miter" stroke-linecap="square"/>
+</svg>

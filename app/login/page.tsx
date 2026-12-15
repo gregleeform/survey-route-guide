@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Logo from "@/components/Logo";
 import { loginReturnPath } from "@/lib/core/loginReturn";
 
 // Design Ref: §7.2 입장 화면 — 어두운 바탕 가운데에 접속 코드만 받는 작은 창
@@ -40,7 +41,10 @@ export default function LoginPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-gray-500 p-4">
       <form onSubmit={submit} aria-labelledby="login-title" className="w-full max-w-sm space-y-3 rounded-xl bg-white p-6 shadow-2xl">
-        <h1 id="login-title" className="text-lg font-bold">실태조사 길잡이</h1>
+        <div className="flex items-center gap-2.5">
+          <Logo size={32} />
+          <h1 id="login-title" className="text-lg font-bold">실태조사 길잡이</h1>
+        </div>
         <p data-testid="login-intro" className="text-xs leading-5 text-muted">
           엑셀 필지 목록으로 짧게 다닐 수 있는 방문 순서를 추천해 주는 도구예요.{" "}
           <a href="/guide" target="_blank" rel="noopener" data-testid="login-guide" className="font-bold underline">
