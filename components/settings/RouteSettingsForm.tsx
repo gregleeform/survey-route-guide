@@ -14,6 +14,7 @@ import {
 } from "@/lib/core/settings";
 import type { Coord, RouteSettings, TravelMode } from "@/lib/core/types";
 import OriginPlaces from "@/components/settings/OriginPlaces";
+import Chevron from "@/components/settings/Chevron";
 import type { PlaceEntry, StoredPlaces } from "@/lib/core/places";
 
 export type OriginStatus = "idle" | "searching" | "found" | "notFound" | "error";
@@ -23,6 +24,8 @@ export type OriginState = {
   coord: Coord | null;
   status: OriginStatus;
   message: string;
+  /** 최근 출발지를 미리 넣은 그대로인지 */
+  recent?: boolean;
 };
 
 const inputClass = "field mt-1 text-sm";
@@ -30,7 +33,7 @@ const smallButton = "btn";
 
 const subscribeNothing = () => () => {};
 
-// Design Ref: §7.3 ② 고르기 · 설정 — 출발지, 조사 날짜·출발 시각, 끝내는 곳, 이동 수단, 필지당 조사 시간
+// Design Ref: §7.3 ② 동선 설정 — 밖에 출발지 · 조사 날짜 · 출발 시각 · 이동 수단, "더 보기"에 끝내는 곳 · 조사 시간 · 높은 곳 먼저
 export default function RouteSettingsForm({
   origin,
   onOriginAddressChange,
@@ -40,6 +43,7 @@ export default function RouteSettingsForm({
   places,
   placeNotice,
   onSelectPlace,
+  recentTimes,
   onSaveFavorite,
   onRemoveFavorite,
   onRemoveRecent,
@@ -60,6 +64,8 @@ export default function RouteSettingsForm({
   places: StoredPlaces;
   placeNotice: string;
   onSelectPlace: (place: PlaceEntry) => void;
+  /** 저장해 둔 최근 출발 시각 (마지막에 쓴 것이 앞) */
+  recentTimes: string[];
   onSaveFavorite: (name: string) => boolean;
   onRemoveFavorite: (id: string) => void;
   onRemoveRecent: (place: PlaceEntry) => void;
@@ -81,7 +87,13 @@ export default function RouteSettingsForm({
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const date = pickedDate ?? today;
   const setDate = setPickedDate;
-  const [departTime, setDepartTime] = useState(DEFAULT_DEPART_TIME);
+  // 출발 시각은 마지막에 쓴 시각을 보여 준다 (저장한 것이 없으면 09:00). 사용자가 고치면 그 값을 쓴다
+  const [pickedTime, setPickedTime] = useState<string | null>(null);
+  const departTime = pickedTime ?? recentTimes[0] ?? DEFAULT_DEPART_TIME;
+  /** 펼친 것: 저장하지 않는다 (화면을 새로 열면 접혀 있다) */
+  const [originOpen, setOriginOpen] = useState(false);
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const [endMode, setEndMode] = useState<RouteSettings["endMode"]>(DEFAULT_DRAFT_VALUES.endMode);
   const [mode, setMode] = useState<TravelMode>(DEFAULT_DRAFT_VALUES.mode);
   const [followed, setFollowed] = useState(followMode);
@@ -95,6 +107,8 @@ export default function RouteSettingsForm({
   const [errors, setErrors] = useState<SettingsErrors>({});
 
   const searching = origin.status === "searching";
+  /** 접힌 "더 보기"에 보이는 지금 값 */
+  const summary = [END_MODE_LABELS[endMode], `필지당 ${inspectMinutes}분`, ...(mode === "car" ? [] : [`높은 곳 먼저 ${highFirst ? "켬" : "끔"}`])].join(" · ");
 
   /** 값을 고치면 그 항목의 이전 오류 안내는 지운다 */
   function clearError(field: keyof SettingsErrors) {
@@ -109,9 +123,12 @@ export default function RouteSettingsForm({
     );
     if (result.ok) {
       setErrors({});
+      setOriginOpen(false);
+      setTimeOpen(false);
       onSubmit(result.settings);
     } else {
       setErrors(result.errors);
+      if (result.errors.inspectMinutes) setMore(true); // 접어 둔 칸의 오류는 펼쳐 보인다
     }
   }
 
@@ -119,7 +136,7 @@ export default function RouteSettingsForm({
     <form onSubmit={submit} className="space-y-4 text-sm" noValidate>
       {/* 출발지 */}
       <div>
-        <label htmlFor="origin-address" className="font-medium">출발지 (사무실 등)</label>
+        <label htmlFor="origin-address" className="font-medium">출발지</label>
         <div className="flex gap-1">
           <input
             id="origin-address"
@@ -134,29 +151,50 @@ export default function RouteSettingsForm({
               }
             }}
             placeholder="예: 부산 연제구 중앙대로 1001"
-            className={inputClass}
+            className={`${inputClass} min-w-0`}
           />
           <button type="button" data-testid="origin-find" onClick={onFindOrigin} disabled={searching || origin.address.trim() === ""} className={`${smallButton} mt-1 shrink-0`}>
-            {searching ? "찾는 중…" : "위치 찾기"}
+            {searching ? "찾는 중…" : "찾기"}
+          </button>
+          <button
+            type="button"
+            data-testid="origin-more"
+            aria-expanded={originOpen}
+            aria-label="즐겨찾기 · 최근 출발지 · 지도에서 찍기"
+            onClick={() => setOriginOpen((v) => !v)}
+            className={`${smallButton} mt-1 shrink-0 ${originOpen ? "border-ink!" : ""}`}
+          >
+            <Chevron open={originOpen} />
           </button>
         </div>
-        {origin.status === "found" && <p data-testid="origin-found" className="mt-1 text-xs text-green-800">출발지 위치를 정했어요. (지도의 검은 네모)</p>}
+        {origin.status === "found" && (
+          <p data-testid="origin-found" className="mt-1 text-xs text-green-800">
+            {origin.recent ? "✓ 최근 출발지를 넣었어요" : "출발지 위치를 정했어요."} (지도의 검은 네모)
+          </p>
+        )}
         {(origin.status === "notFound" || origin.status === "error") && (
           <p role="alert" className="mt-1 text-xs text-red-700">{origin.message}</p>
         )}
-        <button type="button" onClick={onPickOrigin} disabled={pickingOrigin} className={`${smallButton} mt-1`}>
-          {pickingOrigin ? "찍는 중…" : "지도에서 직접 찍기"}
-        </button>
-        <OriginPlaces
-          places={places}
-          canSave={origin.coord !== null}
-          notice={placeNotice}
-          onSelect={onSelectPlace}
-          onSaveFavorite={onSaveFavorite}
-          onRemoveFavorite={onRemoveFavorite}
-          onRemoveRecent={onRemoveRecent}
-          onClearAll={onClearPlaces}
-        />
+        {originOpen && (
+          <OriginPlaces
+            places={places}
+            canSave={origin.coord !== null}
+            notice={placeNotice}
+            pickingOrigin={pickingOrigin}
+            onPickOrigin={() => {
+              setOriginOpen(false);
+              onPickOrigin();
+            }}
+            onSelect={(place) => {
+              setOriginOpen(false);
+              onSelectPlace(place);
+            }}
+            onSaveFavorite={onSaveFavorite}
+            onRemoveFavorite={onRemoveFavorite}
+            onRemoveRecent={onRemoveRecent}
+            onClearAll={onClearPlaces}
+          />
+        )}
         {errors.origin && !origin.coord && <p role="alert" className="mt-1 text-xs text-red-700">{errors.origin}</p>}
       </div>
 
@@ -173,30 +211,54 @@ export default function RouteSettingsForm({
         </div>
         <div>
           <label htmlFor="depart-time" className="font-medium">출발 시각</label>
-          <input id="depart-time" type="time" value={departTime} onChange={(e) => {
-            setDepartTime(e.target.value);
-            clearError("departTime");
-            onChange?.();
-          }} className={inputClass} />
+          <div className="flex gap-1">
+            <input id="depart-time" type="time" value={departTime} onChange={(e) => {
+              setPickedTime(e.target.value);
+              clearError("departTime");
+              onChange?.();
+            }} className={`${inputClass} min-w-0 ${recentTimes.length > 0 ? "[&::-webkit-calendar-picker-indicator]:hidden" : ""}`} />
+            {/* ▾가 있으면 시계 아이콘은 감춘다: 같은 일을 하는 단추가 둘이 되고 글자가 잘린다 */}
+            {recentTimes.length > 0 && (
+              <button
+                type="button"
+                data-testid="time-more"
+                aria-expanded={timeOpen}
+                aria-label="최근 출발 시각"
+                onClick={() => setTimeOpen((v) => !v)}
+                className={`${smallButton} mt-1 shrink-0 ${timeOpen ? "border-ink!" : ""}`}
+              >
+                <Chevron open={timeOpen} />
+              </button>
+            )}
+          </div>
           {errors.departTime && <p role="alert" className="mt-1 text-xs text-red-700">{errors.departTime}</p>}
         </div>
+        {timeOpen && recentTimes.length > 0 && (
+          <div data-testid="time-panel" className="col-span-2 space-y-1.5 rounded-lg border border-line-strong p-2.5 shadow-md">
+            <p className="text-xs font-bold text-muted">최근 출발 시각</p>
+            <div className="flex flex-wrap gap-1">
+              {recentTimes.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  data-testid="time-chip"
+                  aria-pressed={t === departTime}
+                  onClick={() => {
+                    setTimeOpen(false);
+                    if (t === departTime) return;
+                    setPickedTime(t);
+                    clearError("departTime");
+                    onChange?.();
+                  }}
+                  className={`${smallButton} ${t === departTime ? "border-ink! font-bold" : ""}`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
-
-      {/* 끝내는 곳 */}
-      <fieldset>
-        <legend className="font-medium">동선 끝내는 곳</legend>
-        <div className="mt-1">
-          {(Object.keys(END_MODE_LABELS) as RouteSettings["endMode"][]).map((value) => (
-            <label key={value} className="flex min-h-11 items-center gap-2">
-              <input type="radio" name="end-mode" checked={endMode === value} onChange={() => {
-                  setEndMode(value);
-                  onChange?.();
-                }} />
-              {END_MODE_LABELS[value]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
 
       {/* 이동 수단 */}
       <fieldset>
@@ -219,40 +281,66 @@ export default function RouteSettingsForm({
         </div>
       </fieldset>
 
-      {/* 높은 곳 먼저: 걷는 구간이 있는 수단에만 보인다. 자차는 순서로 얻을 것이 없다 */}
-      {mode !== "car" && (
-        <div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
-            <input type="checkbox" data-testid="high-first" checked={highFirst} onChange={(e) => {
-              setHighFirst(e.target.checked);
-              onChange?.();
-            }} />
-            높은 곳 먼저 (걸어서 오르막 줄이기)
-          </label>
-          <p className="text-xs text-zinc-600">걸어서 오르는 일이 적은 순서를 골라요. 평지로 치면 이동이 더 길어질 수 있어요.</p>
-        </div>
-      )}
+      {/* 더 보기: 자주 바꾸지 않는 것. 접혀 있어도 지금 값을 한 줄로 보인다 */}
+      <div className="rounded-lg border border-line-strong">
+        <button type="button" data-testid="more-toggle" aria-expanded={more} aria-controls="settings-more" onClick={() => setMore((v) => !v)} className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 px-3 py-1.5 text-left">
+          <Chevron open={more} side />
+          <strong>더 보기</strong>
+          {!more && <span data-testid="more-summary" className="text-xs text-muted">{summary}</span>}
+        </button>
+        <div id="settings-more" hidden={!more} className="space-y-4 px-3 pb-3">
+          {/* 끝내는 곳 */}
+          <fieldset>
+            <legend className="font-medium">동선 끝내는 곳</legend>
+            <div className="mt-1">
+              {(Object.keys(END_MODE_LABELS) as RouteSettings["endMode"][]).map((value) => (
+                <label key={value} className="flex min-h-11 items-center gap-2">
+                  <input type="radio" name="end-mode" checked={endMode === value} onChange={() => {
+                    setEndMode(value);
+                    onChange?.();
+                  }} />
+                  {END_MODE_LABELS[value]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-      {/* 필지당 조사 시간 */}
-      <div>
-        <label htmlFor="inspect-minutes" className="font-medium">필지당 조사 시간 (분)</label>
-        <input
-          id="inspect-minutes"
-          type="number"
-          inputMode="numeric"
-          min={MIN_INSPECT_MINUTES}
-          max={MAX_INSPECT_MINUTES}
-          step={1}
-          value={inspectMinutes}
-          onChange={(e) => {
-            setInspectMinutes(e.target.value);
-            clearError("inspectMinutes");
-            onChange?.();
-          }}
-          className={inputClass}
-        />
-        <p className="mt-1 text-xs text-zinc-600">기본 10분이에요. 필요하면 바꿔 주세요. ({MIN_INSPECT_MINUTES}~{MAX_INSPECT_MINUTES}분)</p>
-        {errors.inspectMinutes && <p role="alert" className="mt-1 text-xs text-red-700">{errors.inspectMinutes}</p>}
+          {/* 필지당 조사 시간 */}
+          <div>
+            <label htmlFor="inspect-minutes" className="font-medium">필지당 조사 시간 (분)</label>
+            <input
+              id="inspect-minutes"
+              type="number"
+              inputMode="numeric"
+              min={MIN_INSPECT_MINUTES}
+              max={MAX_INSPECT_MINUTES}
+              step={1}
+              value={inspectMinutes}
+              onChange={(e) => {
+                setInspectMinutes(e.target.value);
+                clearError("inspectMinutes");
+                onChange?.();
+              }}
+              className={inputClass}
+            />
+            <p className="mt-1 text-xs text-zinc-600">기본 10분이에요. 필요하면 바꿔 주세요. ({MIN_INSPECT_MINUTES}~{MAX_INSPECT_MINUTES}분)</p>
+            {errors.inspectMinutes && <p role="alert" className="mt-1 text-xs text-red-700">{errors.inspectMinutes}</p>}
+          </div>
+
+          {/* 높은 곳 먼저: 걷는 구간이 있는 수단에만 보인다. 자차는 순서로 얻을 것이 없다 */}
+          {mode !== "car" && (
+            <div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+                <input type="checkbox" data-testid="high-first" checked={highFirst} onChange={(e) => {
+                  setHighFirst(e.target.checked);
+                  onChange?.();
+                }} />
+                높은 곳 먼저 (걸어서 오르막 줄이기)
+              </label>
+              <p className="text-xs text-zinc-600">걸어서 오르는 일이 적은 순서를 골라요. 평지로 치면 이동이 더 길어질 수 있어요.</p>
+            </div>
+          )}
+        </div>
       </div>
 
       <div>
@@ -262,14 +350,12 @@ export default function RouteSettingsForm({
           disabled={selectedCount === 0 || busy || lookingUp}
           className="btn btn-primary w-full text-sm!"
         >
-          {busy ? "계산 중…" : "동선 만들기"}
+          {busy ? "계산 중…" : selectedCount === 0 || lookingUp ? "동선 만들기" : `동선 만들기 · ${selectedCount}곳`}
         </button>
         {lookingUp ? (
           <p className="mt-1 text-xs text-zinc-600">위치를 찾는 중이에요. 끝나면 만들 수 있어요.</p>
-        ) : selectedCount === 0 ? (
-          <p className="mt-1 text-xs text-zinc-600">동선에 넣을 필지를 먼저 골라 주세요.</p>
         ) : (
-          <p className="mt-1 text-xs text-zinc-600">선택한 필지 {selectedCount}곳으로 만들어요.</p>
+          selectedCount === 0 && <p className="mt-1 text-xs text-zinc-600">동선에 넣을 필지를 먼저 골라 주세요.</p>
         )}
       </div>
     </form>

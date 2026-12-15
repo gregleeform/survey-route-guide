@@ -16,6 +16,8 @@ import SavedGroups from "@/components/groups/SavedGroups";
 import SaveGroupRow from "@/components/groups/SaveGroupRow";
 import { loadGroups, saveGroups } from "@/lib/client/groupStorage";
 import { loadPlaces, savePlaces } from "@/lib/client/placeStorage";
+import { loadDepartTimes, saveDepartTimes } from "@/lib/client/departTimeStorage";
+import { addDepartTime } from "@/lib/core/departTimes";
 import { addFavorite, addRecent, EMPTY_PLACES, removeFavorite, removeRecent, type PlaceEntry, type StoredPlaces } from "@/lib/core/places";
 import { addGroup, applyGroup, deleteGroup, renameGroup, type ParcelGroup } from "@/lib/core/groups";
 import ParcelList from "@/components/parcels/ParcelList";
@@ -147,9 +149,16 @@ export default function Workspace() {
   const [places, setPlaces] = useState<StoredPlaces>(EMPTY_PLACES);
   const [placeNotice, setPlaceNotice] = useState("");
   const placesLoaded = useRef(false);
+  /** 최근 출발 시각 (브라우저 저장소에서 읽는다) */
+  const [departTimes, setDepartTimes] = useState<string[]>([]);
   useEffect(() => {
-    setPlaces(loadPlaces());
+    const stored = loadPlaces();
+    setPlaces(stored);
+    setDepartTimes(loadDepartTimes());
     placesLoaded.current = true;
+    // 가장 최근에 쓴 출발지를 저장된 좌표로 미리 넣는다. 다시 찾지 않는다 (DESIGN 3.3)
+    const last = stored.recents[0];
+    if (last) setOrigin((o) => (o.address === "" && !o.coord ? { address: last.address, coord: last.coord, status: "found", message: "", recent: true } : o));
   }, []);
 
   /** 목록을 바꾸고 저장한다 (저장소를 못 쓰면 안내) */
@@ -327,6 +336,9 @@ export default function Workspace() {
 
   // 검사를 통과한 설정과 고른 필지로 동선을 계산한다 (계산 방법은 calcPlan).
   async function makeRoute(settings: RouteSettings) {
+    const times = addDepartTime(departTimes, settings.departTime); // [동선 만들기]를 누를 때 그 시각을 기억한다
+    setDepartTimes(times);
+    saveDepartTimes(times);
     // "조사 완료"로 표시한 필지는 이번 계산에서 뺀다 (기록은 그대로 둔다)
     const { active: chosen, excluded } = splitDone(
       parcels.filter((p) => selectedIds.includes(p.id) && p.coord),
@@ -716,7 +728,8 @@ export default function Workspace() {
       return;
     }
     if (pickingId === ORIGIN_PICK) {
-      setOrigin((o) => ({ ...o, coord, status: "found", message: "" }));
+      // 미리 넣은 출발지의 주소 글은 새로 찍은 곳과 맞지 않으니 지운다
+      setOrigin((o) => ({ ...o, address: o.recent ? "" : o.address, coord, status: "found", message: "", recent: false }));
     } else {
       setParcels((current) => setManualLocation(current, pickingId, coord));
     }
@@ -734,7 +747,7 @@ export default function Workspace() {
   async function findOrigin() {
     const address = origin.address.trim();
     if (address === "") return;
-    setOrigin((o) => ({ ...o, status: "searching", message: "" }));
+    setOrigin((o) => ({ ...o, status: "searching", message: "", recent: false }));
     try {
       const [result] = await geocodeAddresses([address]);
       if (result?.status === "found" && result.coord) {
@@ -744,7 +757,7 @@ export default function Workspace() {
           ...o,
           coord: null,
           status: "notFound",
-          message: "출발지 위치를 찾지 못했어요. 주소를 확인하거나 지도에서 직접 찍어 주세요.",
+          message: "출발지 위치를 찾지 못했어요. 주소를 확인하거나 ▾에서 지도에서 직접 찍어 주세요.",
         }));
       } else {
         setOrigin((o) => ({ ...o, coord: null, status: "error", message: "일시적인 오류예요. 잠시 뒤 다시 눌러 주세요." }));
@@ -886,6 +899,7 @@ export default function Workspace() {
               places={places}
               placeNotice={placeNotice}
               onSelectPlace={selectPlace}
+              recentTimes={departTimes}
               onSaveFavorite={saveFavorite}
               onRemoveFavorite={(id) => updatePlaces({ ...places, favorites: removeFavorite(places.favorites, id) })}
               onRemoveRecent={(p) => updatePlaces({ ...places, recents: removeRecent(places.recents, p.coord) })}
