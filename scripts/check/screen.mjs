@@ -2024,6 +2024,57 @@ async function checkPrint(browser, folder) {
     await other.context.close();
   }
 
+  // 스카이뷰 인쇄 (플랜 24): 열면 지도, 고르면 사진 + 흰 막 50%, 작은 지도는 일반 지도, 다시 열면 지도
+  {
+    const session = await open({ count: 6, spread: (n) => (n === 0 ? { lat: 35.151, lng: 128.9 } : { lat: 35.15 + (n % 3) * 0.0015, lng: 129.04 + n * 0.0012 }) });
+    const { page, id } = session;
+    const seen = () => page.evaluate(() => {
+      const root = document.querySelector('[data-testid="print-sheet"]');
+      const tiles = (el) => [...(el?.querySelectorAll("img") ?? [])].filter((i) => /daumcdn|kakaocdn/.test(i.src) && i.complete && i.naturalWidth > 0).map((i) => i.src);
+      const map = root.querySelector('[data-testid="print-map"]');
+      const wash = [...map.querySelectorAll("svg path")].filter((p) => p.style.fill === "rgb(255, 255, 255)" && p.style.fillOpacity === "0.5");
+      const keymap = root.querySelector('[data-testid="print-keymap"]');
+      return {
+        pressed: ["print-road", "print-sky"].map((n) => document.querySelector(`[data-testid="${n}"]`).getAttribute("aria-pressed")).join(),
+        sky: tiles(map).filter((u) => /skyview/i.test(u)).length,
+        wash: wash.length,
+        lines: [...map.querySelectorAll("svg path")].filter((p) => parseFloat(p.style.strokeWidth) >= 2).length,
+        keymapSky: keymap ? tiles(keymap).filter((u) => /skyview|hybrid/i.test(u)).length : -1,
+        keymapTiles: tiles(keymap).length,
+      };
+    });
+    const ready = async () => {
+      await id("print-run").and(page.locator(":enabled")).waitFor();
+      await page.waitForTimeout(1200);
+    };
+    await id("print").click();
+    await ready();
+    const first = await seen();
+    run.check(first.pressed === "true,false" && first.sky === 0 && first.wash === 0, "[인쇄] 스카이뷰: 열면 [지도]", `눌림 ${first.pressed} · 사진 타일 ${first.sky} · 흰 막 ${first.wash}`);
+    await id("print-sky").click();
+    const busy = await id("print-run").isDisabled();
+    await ready();
+    const sky = await seen();
+    run.check(busy && sky.pressed === "false,true" && sky.sky > 0 && sky.wash === 1 && sky.lines > 0, "[인쇄] 스카이뷰: 고르면 사진을 다 받은 뒤 인쇄, 흰 막 50% 위에 경로", `누른 직후 인쇄 ${busy ? "꺼짐" : "켜짐"} · 사진 타일 ${sky.sky} · 흰 막 ${sky.wash} · 선 ${sky.lines}`);
+    run.check(sky.keymapSky === 0 && sky.keymapTiles > 0, "[인쇄] 스카이뷰: 작은 지도는 일반 지도", `작은 지도 타일 ${sky.keymapTiles} · 사진 ${sky.keymapSky}`);
+    for (const orientation of ["landscape", "portrait"]) {
+      await id(`print-${orientation}`).click();
+      await ready();
+      const now = await seen();
+      const pdf = await page.pdf({ path: join(folder, `print-sky-${orientation}.pdf`), preferCSSPageSize: true, printBackground: true });
+      const pages = (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+      run.check(now.pressed === "false,true" && now.sky > 0 && now.wash === 1 && pages === 1, `[인쇄] 스카이뷰 ${orientation === "landscape" ? "가로" : "세로"}: 방향을 바꿔도 남고 한 장`, `눌림 ${now.pressed} · 사진 ${now.sky} · PDF ${pages}쪽`);
+      await page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-sky-${orientation}.png`) });
+    }
+    await id("print-close").click();
+    await id("print").click();
+    await ready();
+    const again = await seen();
+    run.check(again.pressed === "true,false" && again.sky === 0 && again.wash === 0, "[인쇄] 스카이뷰: 닫았다 열면 [지도]", `눌림 ${again.pressed} · 사진 ${again.sky}`);
+    run.check(session.errors.length === 0, "[인쇄] 스카이뷰: 화면 오류 없음", session.errors.join(" / "));
+    await session.context.close();
+  }
+
   // 출발지가 먼 동선 (플랜 20): 서쪽 20km의 출발지, 필지는 700m 안에 몰려 있다. 큰 지도는 필지에 맞추고 작은 지도를 넣는다
   const farFrom = (origin) => (n) => (n === 0 ? origin : { lat: 35.15 + (n % 6) * 0.0012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.0016 });
   for (const [name, count, origin, wide] of [["동서", 30, { lat: 35.151, lng: 128.82 }, true], ["남북", 18, { lat: 34.95, lng: 129.043 }, false], ["1곳", 1, { lat: 35.02, lng: 128.9 }, null]]) {
@@ -2097,13 +2148,14 @@ async function checkToolbar({ page, id }, folder) {
   for (const width of [390, 360]) {
     await page.setViewportSize({ width, height: 800 });
     const read = () => page.evaluate(() => {
-      const buttons = ["print-landscape", "print-portrait", "print-run", "print-close"].map((name) => document.querySelector(`[data-testid="${name}"]`));
+      const buttons = ["print-landscape", "print-portrait", "print-run", "print-close", "print-road", "print-sky"].map((name) => document.querySelector(`[data-testid="${name}"]`));
       const boxes = buttons.map((b) => b.getBoundingClientRect());
       return {
         busy: buttons[2].disabled,
         height: buttons[0].parentElement.getBoundingClientRect().height,
-        rows: new Set(boxes.map((b) => Math.round(b.top))).size,
-        inside: boxes.every((b) => b.right <= innerWidth + 0.5),
+        // 줄 수는 단추의 세로 가운데로 센다 (지도 종류 묶음은 테두리 안에 있어 윗변이 1px 낮다)
+        rows: boxes.reduce((mids, b) => (mids.some((m) => Math.abs(m - (b.top + b.bottom) / 2) <= 3) ? mids : [...mids, (b.top + b.bottom) / 2]), []).length,
+        inside: boxes.every((b) => b.right <= innerWidth + 0.5 && b.left >= -0.5) && buttons.every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height < 60),
         boxes: boxes.map((b) => [b.left, b.top, b.width, b.height].map(Math.round).join()).join(" / "),
       };
     });

@@ -50,11 +50,14 @@ export default function PrintPreview({
   heights: Heights;
   onClose: () => void;
 }) {
-  // 처음은 가로. 고른 방향은 기억하지 않는다
+  // 처음은 가로 · 일반 지도. 고른 것은 기억하지 않는다
   const [orientation, setOrientation] = useState<Orientation>("landscape");
+  const [sky, setSky] = useState(false);
+  /** 지도를 다시 만드는 조건 (방향 · 지도 종류): 이것이 바뀌면 타일을 다시 받는다 */
+  const shape = `${orientation}-${sky ? "sky" : "road"}`;
   /** 지도를 다 받았을 때의 확대 수준 (화면 1px이 몇 m)과 보이는 범위 */
-  const [ready, setReady] = useState<{ orientation: Orientation; mpp: number; view: Bounds } | null>(null);
-  const [keymapReady, setKeymapReady] = useState<Orientation | null>(null);
+  const [ready, setReady] = useState<{ shape: string; mpp: number; view: Bounds } | null>(null);
+  const [keymapReady, setKeymapReady] = useState<string | null>(null);
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => {
     const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -94,11 +97,11 @@ export default function PrintPreview({
   // 같은 값을 다시 알리면 그대로 둔다 (작은 지도를 다시 만들지 않게)
   const onReady = useCallback(
     (mpp: number, view: Bounds) =>
-      setReady((r) => (r && r.orientation === orientation && r.mpp === mpp && JSON.stringify(r.view) === JSON.stringify(view) ? r : { orientation, mpp, view })),
-    [orientation],
+      setReady((r) => (r && r.shape === shape && r.mpp === mpp && JSON.stringify(r.view) === JSON.stringify(view) ? r : { shape, mpp, view })),
+    [shape],
   );
-  const onKeymapReady = useCallback(() => setKeymapReady(orientation), [orientation]);
-  const big = ready?.orientation === orientation ? ready : null;
+  const onKeymapReady = useCallback(() => setKeymapReady(shape), [shape]);
+  const big = ready?.shape === shape ? ready : null;
   const mpp = big?.mpp ?? null;
   // 첫 구간을 1번에서 출발지 쪽으로 (인쇄 지도의 '출발지' 표시)
   const firstLeg = useMemo(
@@ -122,13 +125,21 @@ export default function PrintPreview({
   // 출발지가 멀면 큰 지도는 필지에 맞추고 전체 동선은 작은 지도로 (지도 칸의 테두리 1mm를 뺀 크기로 정한다)
   const { width: mapWidth, height: mapHeight } = layout.map;
   const keymap = useMemo(() => printKeymap(drawing.points, drawing.near, { width: mapWidth, height: mapHeight - 1 }, drawing.between), [drawing, mapWidth, mapHeight]);
-  const prepared = mpp !== null && (!keymap || keymapReady === orientation);
-  /** 방향을 바꾸면 지도를 다시 만든다 */
-  const choose = (o: Orientation) => {
-    if (o === orientation) return;
+  const prepared = mpp !== null && (!keymap || keymapReady === shape);
+  /** 방향이나 지도 종류를 바꾸면 지도를 다시 만든다 */
+  const restart = () => {
     setReady(null);
     setKeymapReady(null);
+  };
+  const choose = (o: Orientation) => {
+    if (o === orientation) return;
+    restart();
     setOrientation(o);
+  };
+  const chooseSky = (next: boolean) => {
+    if (next === sky) return;
+    restart();
+    setSky(next);
   };
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
   const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
@@ -136,14 +147,30 @@ export default function PrintPreview({
   return createPortal(
     <div ref={dialogRef} tabIndex={-1} className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700 outline-none" role="dialog" aria-modal="true" aria-label="인쇄 미리보기">
       <style>{`@page { size: A4 ${orientation}; margin: ${MARGIN_MM}mm; }`}</style>
-      {/* 단추 줄은 늘 한 줄이고 글자가 바뀌지 않는다 (지도를 준비하는 동안의 안내는 아래에 겹쳐 띄운다) */}
-      <div className="no-print flex shrink-0 items-center gap-2 bg-white px-3 py-2 whitespace-nowrap">
-        <strong className="mr-1 min-w-0 truncate">인쇄 미리보기</strong>
+      {/* 단추 줄은 늘 한 줄이고 글자가 바뀌지 않는다 (지도를 준비하는 동안의 안내는 아래에 겹쳐 띄운다).
+          휴대폰 폭에서는 제목을 감추고(화면 낭독기에는 남긴다) 틈과 여백을 줄여 여섯 단추를 한 줄에 둔다 */}
+      <div className="no-print flex shrink-0 items-center gap-2 bg-white px-3 py-2 whitespace-nowrap max-sm:gap-1 max-sm:px-1.5 max-sm:[&_.btn]:px-2">
+        <strong className="mr-1 min-w-0 truncate max-sm:sr-only">인쇄 미리보기</strong>
         {(["landscape", "portrait"] as const).map((o) => (
           <button key={o} type="button" data-testid={`print-${o}`} aria-pressed={orientation === o} onClick={() => choose(o)} className={`btn ${orientation === o ? "btn-primary" : ""}`}>
             {o === "landscape" ? "가로" : "세로"}
           </button>
         ))}
+        {/* 지도 종류는 한 덩어리로: 방향 단추와 헷갈리지 않고 자리도 덜 쓴다 */}
+        <div role="group" aria-label="지도 종류" className="flex overflow-hidden rounded-lg border border-line-strong sm:ml-1">
+          {([false, true] as const).map((isSky) => (
+            <button
+              key={String(isSky)}
+              type="button"
+              data-testid={isSky ? "print-sky" : "print-road"}
+              aria-pressed={sky === isSky}
+              onClick={() => chooseSky(isSky)}
+              className={`min-h-[42px] min-w-11 px-3 max-sm:px-2 ${sky === isSky ? "bg-ink font-bold text-white" : "text-gray-700"}`}
+            >
+              {isSky ? "스카이뷰" : "지도"}
+            </button>
+          ))}
+        </div>
         <button type="button" data-testid="print-run" disabled={!prepared} onClick={() => window.print()} className="btn btn-primary ml-auto">
           인쇄
         </button>
@@ -178,7 +205,7 @@ export default function PrintPreview({
               map={
                 <>
                   <KakaoMap
-                    key={`map-${orientation}`}
+                    key={`map-${shape}`}
                     parcels={dayParcels}
                     origin={settings.origin.coord}
                     route={drawing}
@@ -191,7 +218,7 @@ export default function PrintPreview({
                     renderMenu={() => null}
                     views={PAPER_VIEWS}
                     toggles={null}
-                    paper={{ onReady, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg }}
+                    paper={{ onReady, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg, sky }}
                   />
                   {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
                 </>

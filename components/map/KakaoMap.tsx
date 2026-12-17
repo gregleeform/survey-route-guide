@@ -118,6 +118,9 @@ const PX_PER_MM = 96 / 25.4;
 /** 인쇄 지도의 길 선 · 방향 화살표를 확대 수준에 맞춘 크기의 몇 배로 그릴지 (DESIGN 3.3 '인쇄 지도의 표시는 작게') */
 const PAPER_LINE = 0.7;
 const PAPER_ARROW = 0.8;
+/** 스카이뷰 인쇄에 덮는 흰 막: 우리나라를 덮는 네모와 진하기 (DESIGN 3.3) */
+const PAPER_WASH_AREA: Coord[] = [{ lat: 33, lng: 124 }, { lat: 33, lng: 132 }, { lat: 39, lng: 132 }, { lat: 39, lng: 124 }];
+const PAPER_WASH_OPACITY = 0.5;
 /** 인쇄 지도에서 번호를 잇는 선 · 필지 위치의 점: 길과 같은 색이면 길과 헷갈려 검게 그린다 (px: 흰 테두리, 검은 선) */
 const PAPER_LEADER = { casing: 3, line: 1.1, color: "#111827", dot: 0.8 };
 
@@ -209,8 +212,9 @@ export default function KakaoMap({
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
   toggles: ReactNode;
   /** 인쇄용 지도: 단추 · 손짓 없이 그리기만 하고, 지도를 다 받으면 확대 수준과 보이는 범위를 알린다.
-   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지' 표시를 붙인다 */
-  paper?: { onReady: (metersPerPixel: number, bounds: Bounds) => void; labelScale: number; keymap: PrintKeymap | null; firstLeg: readonly Coord[] };
+   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지' 표시를 붙인다.
+   * sky면 사진 지도에 흰 막을 고르게 덮는다(플랜 24) */
+  paper?: { onReady: (metersPerPixel: number, bounds: Bounds) => void; labelScale: number; keymap: PrintKeymap | null; firstLeg: readonly Coord[]; sky: boolean };
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -240,6 +244,8 @@ export default function KakaoMap({
   const [error, setError] = useState("");
   const [skyview, setSkyview] = useState(false);
   const isPaper = !!paper;
+  /** 사진 지도(스카이뷰)인지: 화면은 지도 위 단추로, 인쇄는 미리보기에서 고른다(서로 잇지 않는다) */
+  const sky = paper ? paper.sky : skyview;
   /** 인쇄용 지도를 지도 칸의 몇 배 크기로 그려 줄였는지 (화면 지도는 늘 1). 표시는 이만큼 크게 그려야 종이에서 정한 크기로 보인다 */
   const [ratio, setRatio] = useState(1);
   const ratioRef = useRef(1);
@@ -262,8 +268,8 @@ export default function KakaoMap({
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !kakao || !map) return;
-    map.setMapTypeId(skyview ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
-  }, [mapReady, skyview]);
+    map.setMapTypeId(sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
+  }, [mapReady, sky]);
 
   // 최신 값을 이벤트 처리 함수에서 쓰기 위한 보관함
   const onPickRef = useRef(onPick);
@@ -405,7 +411,7 @@ export default function KakaoMap({
 
   // 흐리게: 우리나라를 덮는 흰 면에서 경로 주변과 필지 · 출발지 둘레만 뚫는다. 확대 단계나 동선이 바뀔 때만 다시 만든다.
   // 스카이뷰(지형을 보려고 켠다)와 위치를 찍는 동안에는 걷는다
-  const dimOn = views.dim && !!route && !skyview && !picking;
+  const dimOn = views.dim && !!route && !sky && !picking;
   const mpp = view ? view.mpp * ratio : undefined;
   useEffect(() => {
     const kakao = window.kakao;
@@ -419,6 +425,17 @@ export default function KakaoMap({
     });
     return () => polygons.forEach((p) => p.setMap(null));
   }, [mapReady, dimOn, route, parcels, origin, mpp]);
+
+  // 스카이뷰 인쇄: 지도 전체에 흰 막을 고르게 덮어 잉크를 아끼고 경로가 보이게 한다 (선 · 번호는 막 위에)
+  const washOn = isPaper && sky;
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !washOn) return;
+    const wash = new kakao.maps.Polygon({ path: [PAPER_WASH_AREA.map((c) => new kakao.maps.LatLng(c.lat, c.lng))], strokeWeight: 0, fillColor: "#ffffff", fillOpacity: PAPER_WASH_OPACITY, zIndex: 0 });
+    wash.setMap(map);
+    return () => wash.setMap(null);
+  }, [mapReady, washOn]);
 
   // 날짜 구역: 날마다 그날 필지를 감싸는 아주 연한 면과 얇은 점선
   useEffect(() => {
