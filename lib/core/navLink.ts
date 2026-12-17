@@ -165,6 +165,11 @@ export function naverNavigationUrl(stop: NavStop, appname: string): string {
   return `nmap://navigation?${naverQuery(stop, appname)}`;
 }
 
+/** 업무용 폰 QR(플랜 25): 필지 하나를 네이버 지도 앱으로 바로 여는 주소. 폰에서 어느 QR을 찍었는지 알게 이름 앞에 번호를 붙인다. 휴대폰 목록(/go)의 이름은 그대로다 */
+export function printNaverUrl(stop: NavStop, appname: string): string {
+  return naverNavigationUrl({ ...stop, name: `${stop.order}번 ${stop.name || "필지"}` }, appname);
+}
+
 /** 안드로이드 모바일 웹용: 같은 길안내를 intent 주소로 감싼다. 앱이 없으면 크롬이 플레이스토어로 보낸다 (네이버 문서의 모바일 웹 방법) */
 export function naverAndroidIntentUrl(stop: NavStop, appname: string): string {
   return `intent://navigation?${naverQuery(stop, appname)}#Intent;scheme=nmap;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;package=com.nhn.android.nmap;end`;

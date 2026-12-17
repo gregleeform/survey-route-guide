@@ -3,10 +3,11 @@
 // Design Ref: §8.8 A4 한 장 인쇄 — 가로 · 세로를 고르는 미리보기. 종이 크기의 지도를 화면에 먼저 그려 타일을 다 받은 뒤 인쇄한다
 // (인쇄 순간에 지도 크기를 바꾸면 타일이 덜 받아진 채 찍힌다). 결과를 다른 곳에 옮겨 담지 않는다.
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import KakaoMap from "@/components/map/KakaoMap";
 import PrintKeymap from "@/components/print/PrintKeymap";
+import PrintQrSheet from "@/components/print/PrintQrSheet";
 import PrintSheet from "@/components/print/PrintSheet";
 import { exportBaseName } from "@/lib/core/exportRows";
 import { daysDrawing, routeDrawing, type Bounds } from "@/lib/core/mapDrawing";
@@ -109,11 +110,12 @@ export default function PrintPreview({
     [settings, plan, dayParcels],
   );
 
+  // 자차의 그날 필지 (내비에 넘길 목적지). 머리의 하루치 QR과 업무용 폰 QR 둘째 장이 쓴다
+  const nav = useMemo(() => (settings.mode === "car" && plan.orderIds.length > 0 ? navDayFromPlan(settings, plan, parcels, day, heights) : null), [settings, plan, parcels, day, heights]);
   // 자차는 머리에 내비 목록 QR. 종이 QR은 주소를 빼고 담는다(촘촘하면 휴대폰 카메라로 읽기 어렵다, DESIGN 3.4)
-  const qrLink = useMemo(
-    () => (settings.mode === "car" && plan.orderIds.length > 0 ? paperNavLink(window.location.origin, navDayFromPlan(settings, plan, parcels, day, heights)) : null),
-    [settings, plan, parcels, day, heights],
-  );
+  const qrLink = useMemo(() => (nav ? paperNavLink(window.location.origin, nav) : null), [nav]);
+  /** 업무용 폰 QR 둘째 장도 인쇄 (자차만, 열 때는 늘 꺼짐, 플랜 25) */
+  const [phoneQr, setPhoneQr] = useState(false);
   // 필지 해발을 하나라도 알면 종이 아래에 고도 띠를 넣는다
   const elevation = useMemo(() => {
     const points = graphPoints(settings, plan, parcels, heights);
@@ -140,7 +142,15 @@ export default function PrintPreview({
     setSky(next);
   };
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
-  const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - 90) / (paper.height * PX_PER_MM));
+  const scale = Math.min(1, (viewport.width - 24) / (paper.width * PX_PER_MM), (viewport.height - (nav ? 170 : 90)) / (paper.height * PX_PER_MM));
+  /** 미리보기의 A4 한 장: 창에 맞게 줄여 보여 주고, 인쇄할 때는 원래 크기 */
+  const page = (children: ReactNode, className = "") => (
+    <div className={`print-frame mx-auto overflow-hidden bg-white shadow-xl ${className}`} style={{ width: paper.width * PX_PER_MM * scale, height: paper.height * PX_PER_MM * scale }}>
+      <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})`, width: `${paper.width}mm`, height: `${paper.height}mm`, padding: `${MARGIN_MM}mm` }}>
+        {children}
+      </div>
+    </div>
+  );
 
   return createPortal(
     <div ref={dialogRef} tabIndex={-1} className="print-preview fixed inset-0 z-50 flex flex-col bg-neutral-700 outline-none" role="dialog" aria-modal="true" aria-label="인쇄 미리보기">
@@ -176,59 +186,70 @@ export default function PrintPreview({
           닫기
         </button>
       </div>
+      {/* 업무용 폰 QR: 단추 줄 아래의 따로 한 줄 (자차만) */}
+      {nav && (
+        <div data-testid="print-qr-option" className="no-print shrink-0 border-t border-line bg-white px-3 pb-2">
+          <label className="flex min-h-11 items-center gap-2 font-bold">
+            <input type="checkbox" data-testid="print-qr-phone" checked={phoneQr} onChange={(e) => setPhoneQr(e.target.checked)} aria-describedby="print-qr-help" />
+            업무용 폰 QR도 인쇄 (네이버 지도 앱)
+          </label>
+          <p id="print-qr-help" className="pl-[26px] text-[13px] leading-snug text-gray-600">
+            필지마다 QR이 하나씩 있는 A4 한 장이 더 나와요. 찍으면 네이버 지도 앱이 바로 열려 그 필지까지 길을 보여줘요.
+          </p>
+        </div>
+      )}
       {!prepared && (
         <p role="status" data-testid="print-busy" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
           지도 준비 중… 끝나면 [인쇄]가 눌려요
         </p>
       )}
       {missing && (
-        <p role="status" data-testid="print-missing" className="no-print pointer-events-none absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg border border-amber-600 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900 shadow-lg">
+        <p role="status" data-testid="print-missing" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg border border-amber-600 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900 shadow-lg">
           지도 일부를 못 받았어요. 빈 곳이 있는지 보고 인쇄해 주세요
         </p>
       )}
       <div className="print-scroll min-h-0 flex-1 overflow-auto p-3">
-        <div className="print-frame mx-auto overflow-hidden bg-white shadow-xl" style={{ width: paper.width * PX_PER_MM * scale, height: paper.height * PX_PER_MM * scale }}>
-          <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})`, width: `${paper.width}mm`, height: `${paper.height}mm`, padding: `${MARGIN_MM}mm` }}>
-            <PrintSheet
-              orientation={orientation}
-              layout={layout}
-              settings={settings}
-              plan={plan}
-              parcels={dayParcels}
-              drawing={drawing}
-              color={color}
-              day={day}
-              records={records}
-              excludedCount={excludedCount}
-              qrLink={qrLink}
-              elevation={elevation}
-              climbs={climbs}
-              mpp={mpp}
-              keymapShown={keymap !== null}
-              map={
-                <>
-                  <KakaoMap
-                    key={`map-${shape}`}
-                    parcels={dayParcels}
-                    origin={settings.origin.coord}
-                    route={drawing}
-                    showArrows
-                    selectedIds={[]}
-                    onToggle={NOTHING}
-                    picking={false}
-                    onPick={NOTHING}
-                    onSwap={NOTHING}
-                    renderMenu={() => null}
-                    views={PAPER_VIEWS}
-                    toggles={null}
-                    paper={{ onReady, onStale, cell: layout.map, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg, sky }}
-                  />
-                  {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
-                </>
-              }
-            />
-          </div>
-        </div>
+        {page(
+          <PrintSheet
+            orientation={orientation}
+            layout={layout}
+            settings={settings}
+            plan={plan}
+            parcels={dayParcels}
+            drawing={drawing}
+            color={color}
+            day={day}
+            records={records}
+            excludedCount={excludedCount}
+            qrLink={qrLink}
+            elevation={elevation}
+            climbs={climbs}
+            mpp={mpp}
+            keymapShown={keymap !== null}
+            map={
+              <>
+                <KakaoMap
+                  key={`map-${shape}`}
+                  parcels={dayParcels}
+                  origin={settings.origin.coord}
+                  route={drawing}
+                  showArrows
+                  selectedIds={[]}
+                  onToggle={NOTHING}
+                  picking={false}
+                  onPick={NOTHING}
+                  onSwap={NOTHING}
+                  renderMenu={() => null}
+                  views={PAPER_VIEWS}
+                  toggles={null}
+                  paper={{ onReady, onStale, cell: layout.map, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg, sky }}
+                />
+                {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
+              </>
+            }
+          />
+        )}
+        {nav && phoneQr && page(<PrintQrSheet orientation={orientation} nav={nav} day={day} appname={window.location.origin} />, "print-second mt-3")}
       </div>
     </div>,
     document.body,
