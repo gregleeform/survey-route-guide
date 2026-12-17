@@ -2,36 +2,32 @@
 // 지도 SDK를 모르는 순수 계산이다(위경도 · mm · 화면 px). 카카오 지도 코드는 이 결과를 그리기만 한다.
 
 import type { Rect } from "./mapLabels";
+import { fitScale, frame, METERS_PER_DEGREE, MIN_SPAN_M, PAPER_PADDING, type Frame, type Padding, type Size } from "./printScale";
 import type { Coord } from "./types";
 
-/** 큰 지도에 맞출 점만 맞춘 것이 전체를 맞춘 것보다 이 단계(카카오 확대 단계, 한 단계가 두 배) 이상 확대될 때만 작은 지도를 넣는다 */
-export const KEYMAP_LEVELS = 2;
+export { PAPER_PADDING, type Padding, type Size };
+
+/** 큰 지도에 맞출 점만 맞춘 배율이 전체를 맞춘 배율의 이 배 이상일 때만 작은 지도를 넣는다 */
+export const KEYMAP_RATIO = 4;
 /** 작은 지도의 넓이와, 모양을 바꿀 수 있는 긴 쪽 · 짧은 쪽의 한계 (mm) */
 export const KEYMAP_AREA_MM2 = 900;
 export const KEYMAP_LONG_MM = 42;
 export const KEYMAP_SHORT_MM = 18;
+/** 작은 지도 둘레의 흰 띠 (px). 번호 · '출발지' 표시는 띠도 덮지 않는다 */
+export const KEYMAP_BAND_PX = 4;
 /** 큰 지도의 왼쪽 위 모서리에서 띄우는 거리 (mm) */
 export const KEYMAP_INSET_MM = 2;
-/** 이름표 한 줄의 높이와, 긴 이름표("전체 동선 · 네모 = 큰 지도")가 들어가는 너비 (mm) */
+/** 작은 지도 그림 위의 제목("전체 동선") 한 줄의 높이 (mm) */
 const LABEL_LINE_MM = 3.5;
-const FULL_LABEL_MM = 36;
 /** 가운데에 맞췄을 때 작은 지도 둘레에 점 · 길이 이만큼은 떨어져 있어야 여백을 두지 않는다 (px) */
 const CLEAR_PX = 10;
 /** '출발지' 표시와 작은 지도 사이의 틈 (px) */
 const SIGN_GAP_PX = 4;
 
-export type Padding = { top: number; right: number; bottom: number; left: number };
-/** 인쇄용 지도를 맞출 때의 여백 (px). 마커가 가장자리에 걸리지 않게 */
-export const PAPER_PADDING: Padding = { top: 56, right: 40, bottom: 40, left: 40 };
-
-export type Size = { width: number; height: number };
-
 export type PrintKeymap = {
   /** 작은 지도(그림)의 크기 (mm) */
   size: Size;
-  /** 그림 위의 이름표를 길게 쓸 수 있는지 (좁으면 "전체 동선"만) */
-  fullLabel: boolean;
-  /** 이름표까지 담은 상자의 자리 (큰 지도 칸의 왼쪽 위에서, mm) */
+  /** 제목까지 담은 상자의 자리 (큰 지도 칸의 왼쪽 위에서, mm) */
   box: Size & { left: number; top: number };
   /** 큰 지도에서 비운 쪽(가릴 것이 없으면 비우지 않고 가운데에 맞춘다)과, 맞출 때의 여백 (px) */
   side: "none" | "top" | "left";
@@ -41,37 +37,6 @@ export type PrintKeymap = {
 };
 
 const PX_PER_MM = 96 / 25.4;
-const METERS_PER_DEGREE = 111_320;
-/** 필지가 한 곳뿐이어도 지나치게 확대하지 않게 잡는 가장 좁은 범위 (m) */
-const MIN_SPAN_M = 400;
-/** 카카오 확대 단계 1의 화면 1px (m) */
-const LEVEL_1_MPP = 0.25;
-
-type Frame = { fit: [Coord, Coord]; widthM: number; heightM: number };
-
-/** 점들을 담는 범위와 그 크기(m). 너무 좁으면 가운데에서 minSpanM까지 넓힌다 */
-function frame(points: readonly Coord[], minSpanM = 0): Frame {
-  const lats = points.map((p) => p.lat);
-  const lngs = points.map((p) => p.lng);
-  const [south, north, west, east] = [Math.min(...lats), Math.max(...lats), Math.min(...lngs), Math.max(...lngs)];
-  const lat = (south + north) / 2;
-  const lng = (west + east) / 2;
-  const scaleX = METERS_PER_DEGREE * Math.cos((lat * Math.PI) / 180);
-  const widthM = Math.max((east - west) * scaleX, minSpanM);
-  const heightM = Math.max((north - south) * METERS_PER_DEGREE, minSpanM);
-  const [halfLat, halfLng] = [heightM / 2 / METERS_PER_DEGREE, widthM / 2 / scaleX];
-  return { fit: [{ lat: lat - halfLat, lng: lng - halfLng }, { lat: lat + halfLat, lng: lng + halfLng }], widthM, heightM };
-}
-
-/** 범위가 여백을 뺀 지도 상자(px)에 들어갈 때의 배율 (px/m). 자리가 없으면 0 */
-function fitScale(f: Frame, box: Size, padding: Padding): number {
-  const width = Math.max(0, box.width - padding.left - padding.right);
-  const height = Math.max(0, box.height - padding.top - padding.bottom);
-  return Math.min(width / f.widthM, height / f.heightM);
-}
-
-/** 그 배율을 담는 카카오 확대 단계 (1이 가장 가깝다) */
-const levelOf = (scale: number) => Math.max(1, Math.ceil(Math.log2(1 / scale / LEVEL_1_MPP)) + 1);
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
@@ -94,10 +59,9 @@ function entryAt(a: Point, b: Point, r: Rect): number {
   return from < to ? from : Infinity;
 }
 
-/** 여백만 두고 가운데에 맞췄을 때 점이나 길이 작은 지도(box, mm) 밑에 들어가는지. 카카오 지도는 확대 단계가 두 배씩이라 그 단계로 셈한다 */
+/** 여백만 두고 가운데에 맞췄을 때 점이나 길이 작은 지도(box, mm) 밑에 들어가는지 (인쇄 지도는 두 확대 단계 사이의 배율로도 그린다) */
 function hidden(f: Frame, view: Size, box: Size & { left: number; top: number }, lines: readonly (readonly Coord[])[]): boolean {
-  // 단계가 갈리는 경계에서는 더 크게 보이는 쪽(가장자리로 더 밀리는 쪽)으로 본다
-  const mpp = LEVEL_1_MPP * 2 ** (levelOf(fitScale(f, view, PAPER_PADDING) * 1.04) - 1);
+  const mpp = 1 / fitScale(f, view, PAPER_PADDING);
   const [sw, ne] = f.fit;
   const center = { lat: (sw.lat + ne.lat) / 2, lng: (sw.lng + ne.lng) / 2 };
   const scaleX = METERS_PER_DEGREE * Math.cos((center.lat * Math.PI) / 180);
@@ -119,7 +83,7 @@ export function printKeymap(all: readonly Coord[], near: readonly Coord[], map: 
   const view: Size = { width: map.width * PX_PER_MM, height: map.height * PX_PER_MM };
   const whole = frame(all);
   const close = frame(near, MIN_SPAN_M);
-  if (levelOf(fitScale(whole, view, PAPER_PADDING)) - levelOf(fitScale(close, view, PAPER_PADDING)) < KEYMAP_LEVELS) return null;
+  if (fitScale(close, view, PAPER_PADDING) < KEYMAP_RATIO * fitScale(whole, view, PAPER_PADDING)) return null;
 
   // 모양은 전체 범위의 가로 : 세로를 따른다. 넓이를 지키되 긴 쪽 · 짧은 쪽 한계 안에서
   const aspect = whole.widthM / whole.heightM || 0;
@@ -127,9 +91,8 @@ export function printKeymap(all: readonly Coord[], near: readonly Coord[], map: 
     width: Math.round(clamp(Math.sqrt(KEYMAP_AREA_MM2 * aspect), KEYMAP_SHORT_MM, KEYMAP_LONG_MM)),
     height: Math.round(clamp(Math.sqrt(KEYMAP_AREA_MM2 / aspect), KEYMAP_SHORT_MM, KEYMAP_LONG_MM)),
   };
-  const fullLabel = size.width >= FULL_LABEL_MM;
   const box = { left: KEYMAP_INSET_MM, top: KEYMAP_INSET_MM, width: size.width, height: size.height + LABEL_LINE_MM };
-  const keymap = { size, fullLabel, box, fit: close.fit };
+  const keymap = { size, box, fit: close.fit };
 
   // 가운데에 맞춰도 작은 지도가 덮는 것이 없으면 그대로 둔다 (한 쪽을 비우면 필지와 길이 치우친다)
   if (!hidden(close, view, box, [...near.map((p) => [p]), ...paths])) return { ...keymap, side: "none", padding: PAPER_PADDING };
@@ -208,4 +171,37 @@ function nearestFree(from: Point, area: Rect, free: (p: Point) => boolean): Poin
     if (found) return found;
   }
   return from;
+}
+
+/** 작은 지도의 이름표와 가리키는 것 사이의 틈 (px) */
+const TAG_GAP_PX = 2;
+
+export type TagSide = "above" | "below" | "right" | "left";
+
+/**
+ * 작은 지도 안의 이름표("큰 지도" · "출발지") 자리: sides 순서대로 anchor(가리키는 것) 옆을 보며, 상자(box) 안으로 당겨
+ * anchor · obstacles(다른 것과 카카오 로고)와 겹치지 않는 첫 자리. 그런 곳이 없으면 가장 덜 겹치는 자리.
+ */
+export function tagSpot(anchor: Rect, tag: Size, box: Size, obstacles: readonly Rect[], sides: readonly TagSide[]): Rect {
+  const middle = { x: (anchor.left + anchor.right) / 2, y: (anchor.top + anchor.bottom) / 2 };
+  const over = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const place = (left: number, top: number): Rect => {
+    const x = clamp(left, 0, box.width - tag.width);
+    const y = clamp(top, 0, box.height - tag.height);
+    return { left: x, top: y, right: x + tag.width, bottom: y + tag.height };
+  };
+  let best: { rect: Rect; overlap: number } | null = null;
+  for (const side of sides) {
+    // 가운데 맞춤 → 한쪽 끝 맞춤 → 다른 쪽 끝 맞춤
+    const spots =
+      side === "above" || side === "below"
+        ? [middle.x - tag.width / 2, anchor.left, anchor.right - tag.width].map((x) => place(x, side === "below" ? anchor.bottom + TAG_GAP_PX : anchor.top - TAG_GAP_PX - tag.height))
+        : [middle.y - tag.height / 2, anchor.top, anchor.bottom - tag.height].map((y) => place(side === "right" ? anchor.right + TAG_GAP_PX : anchor.left - TAG_GAP_PX - tag.width, y));
+    for (const rect of spots) {
+      const overlap = [anchor, ...obstacles].reduce((sum, o) => sum + over(rect, o), 0);
+      if (overlap === 0) return rect;
+      if (!best || overlap < best.overlap) best = { rect, overlap };
+    }
+  }
+  return best!.rect;
 }

@@ -80,11 +80,14 @@ export function arrowElement(size: number, angle: number, color: string, climb =
 export const ORIGIN_SIGN = { width: 78, height: 22 };
 
 /** 첫 구간이 큰 지도를 나가는 자리의 표시 "← ■ 출발지". ■는 범례 · 작은 지도의 출발지 모양, angle은 출발지 방향 (동쪽 0도, 시계 방향) */
-export function originSignElement(angle: number): HTMLElement {
+export function originSignElement(angle: number, ratio = 1): HTMLElement {
   const el = document.createElement("div");
   el.dataset.testid = "print-origin-sign";
-  el.style.cssText = `display:flex;align-items:center;justify-content:center;gap:4px;box-sizing:border-box;width:${ORIGIN_SIGN.width}px;height:${ORIGIN_SIGN.height}px;border:1.5px solid #000;border-radius:4px;background:#fff;color:#000;font:700 11px sans-serif;white-space:nowrap;pointer-events:none`;
-  el.innerHTML = `<svg width='12' height='12' viewBox='0 0 12 12' style='transform:rotate(${angle}deg)' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M1 6h9M6.5 2.5L10 6 6.5 9.5'/></svg><svg width='8' height='8' viewBox='0 0 8 8'><rect width='8' height='8' fill='#000'/></svg><span>출발지</span>`;
+  // 인쇄 지도는 ratio배로 그려 줄이므로 크기를 모두 그만큼 키운다
+  const px = (v: number) => `${v * ratio}px`;
+  el.style.cssText = `display:flex;align-items:center;justify-content:center;gap:${px(4)};box-sizing:border-box;width:${px(ORIGIN_SIGN.width)};height:${px(ORIGIN_SIGN.height)};border:${px(1.5)} solid #000;border-radius:${px(4)};background:#fff;color:#000;font:700 ${px(11)} sans-serif;white-space:nowrap;pointer-events:none`;
+  const size = (v: number) => v * ratio;
+  el.innerHTML = `<svg width='${size(12)}' height='${size(12)}' viewBox='0 0 12 12' style='transform:rotate(${angle}deg)' fill='none' stroke='#000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M1 6h9M6.5 2.5L10 6 6.5 9.5'/></svg><svg width='${size(8)}' height='${size(8)}' viewBox='0 0 8 8'><rect width='8' height='8' fill='#000'/></svg><span>출발지</span>`;
   return el;
 }
 
@@ -101,6 +104,19 @@ export function parkingElement(meters: number | undefined, rise?: number): HTMLE
   tag.style.cssText = "border-radius:6px;background:#111827;color:#fff;padding:2px 6px;font:700 11px/16px sans-serif;white-space:nowrap";
   root.append(box, tag);
   return root;
+}
+
+/** 인쇄 지도의 차 세우는 곳 'P' 한 변 (종이 px). 걷는 거리 · 높이는 순서표에 적는다 (DESIGN 3.3) */
+export const PRINT_PARKING_PX = 14;
+
+/** 인쇄 지도의 작은 'P'. ratio는 지도를 줄이는 비율 */
+export function printParkingElement(ratio = 1): HTMLElement {
+  const el = document.createElement("div");
+  el.dataset.testid = "parking";
+  const px = (v: number) => `${v * ratio}px`;
+  el.style.cssText = `width:${px(PRINT_PARKING_PX)};height:${px(PRINT_PARKING_PX)};box-sizing:border-box;border:${px(1.5)} solid #111827;border-radius:${px(3.5)};background:#fff;color:#111827;font:700 ${px(9)}/${px(11)} sans-serif;text-align:center;pointer-events:none`;
+  el.textContent = "P";
+  return el;
 }
 
 /** 오르막 칩의 크기 (번호 라벨이 덮지 않게 비워 둘 때 쓴다) */

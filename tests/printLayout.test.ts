@@ -1,7 +1,7 @@
 // 플랜 10: A4 한 장 인쇄의 틀 계산
 
 import { describe, expect, it } from "vitest";
-import { commonPrefix, fitAddress, PAPER, printLayout, PRINT_QR_MM, scaleBar, textUnits, type Orientation } from "@/lib/core/printLayout";
+import { commonPrefix, fitAddress, PAPER, printLayout, PRINT_QR_MM, scaleBar, textUnits, type Orientation, walkTag } from "@/lib/core/printLayout";
 
 // qr: 자차 인쇄물은 머리 오른쪽에 내비 목록 QR을 넣는다 (플랜 11-6)
 describe.each<[Orientation, boolean]>([
@@ -108,5 +108,21 @@ describe("printLayout — 고도 띠", () => {
       expect(printLayout(30, orientation, true)).toEqual(printLayout(30, orientation, true, false));
       expect(printLayout(30, orientation, true).stripMm).toBe(0);
     }
+  });
+});
+
+describe("walkTag — 순서표 주소 칸의 '도보' 표시 (플랜 24: 거리 · 오르막을 지도 대신 여기에)", () => {
+  it("도로 끝에서의 거리와, 10m 이상 오르면 높이를 적는다", () => {
+    expect(walkTag(130, 12)).toBe("도보 130m ▲12m");
+    expect(walkTag(130, 10)).toBe("도보 130m ▲10m");
+  });
+
+  it("오르막이 10m 미만이거나 내리막이거나 모르면 거리만 적는다", () => {
+    for (const rise of [9, 0, -40, null, undefined]) expect(walkTag(130, rise)).toBe("도보 130m");
+  });
+
+  it("거리를 모르면 '도보'만 적는다 (오르막을 알아도)", () => {
+    expect(walkTag(undefined, null)).toBe("도보");
+    expect(walkTag(undefined, 25)).toBe("도보");
   });
 });

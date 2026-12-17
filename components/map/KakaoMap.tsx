@@ -4,11 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
-import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, ORIGIN_SIGN, orderLabel, originMarker, originSignElement, parcelPin, parkingElement, type MarkerArt } from "@/components/map/markers";
+import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, ORIGIN_SIGN, orderLabel, originMarker, originSignElement, parcelPin, parkingElement, PRINT_PARKING_PX, printParkingElement, type MarkerArt } from "@/components/map/markers";
 import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels, type Rect } from "@/lib/core/mapLabels";
-import { originSign, type PrintKeymap } from "@/lib/core/printKeymap";
+import { KEYMAP_BAND_PX, originSign, type PrintKeymap } from "@/lib/core/printKeymap";
+import { PAPER_PADDING, paperZoom } from "@/lib/core/printScale";
 import { DEFAULT_AREA, markerArea } from "@/lib/core/mapArea";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
 import type { Coord, Parcel } from "@/lib/core/types";
@@ -94,26 +95,39 @@ function fitTo(map: KakaoMapInstance, points: readonly Coord[], extraBottom = 0)
   map.setBounds(bounds, top + (extraBottom ? STEP_TOP_PX : 0), side, side + extraBottom, side);
 }
 
-/** 인쇄용 지도: 타일을 받고 잠깐 잠잠하면 준비됐다고 알린다 (타일 알림이 오지 않아도 6초 뒤에는 알린다). 돌려주는 함수로 멈춘다 */
-export function whenSettled(map: unknown, report: () => void): () => void {
-  const { event } = window.kakao!.maps;
-  let timer: ReturnType<typeof setTimeout>;
-  const settle = () => {
-    clearTimeout(timer);
-    timer = setTimeout(report, PAPER_QUIET_MS);
-  };
-  event.addListener(map, "tilesloaded", settle);
-  timer = setTimeout(report, PAPER_WAIT_MS);
-  return () => {
-    clearTimeout(timer);
-    event.removeListener(map, "tilesloaded", settle);
-  };
+/**
+ * 인쇄용 지도: 칸 안의 타일 그림이 모두 받아진 채 잠깐 그대로면 준비됐다고 알린다. 타일 알림(tilesloaded)에 기대지 않는 것은,
+ * 새 타일이 필요 없으면 오지 않고, 늦은 사진 타일은 다 받기 전에 시간이 지날 수 있어서다. 30초가 지나도 덜 받았으면 missing=true로 알린다.
+ * 돌려주는 함수로 멈춘다.
+ */
+export function whenSettled(container: HTMLElement, report: (missing: boolean) => void): () => void {
+  const started = Date.now();
+  let since: number | null = null;
+  const timer = setInterval(() => {
+    const tiles = [...container.querySelectorAll("img")].filter((i) => i.src && !i.src.startsWith("data:"));
+    const now = Date.now();
+    since = tiles.length > 0 && tiles.every((i) => i.complete && i.naturalWidth > 0) ? (since ?? now) : null;
+    const settled = since !== null && now - since >= PAPER_QUIET_MS;
+    if (!settled && now - started < PAPER_WAIT_MS) return;
+    clearInterval(timer);
+    report(!settled);
+  }, PAPER_POLL_MS);
+  return () => clearInterval(timer);
 }
 
-/** 인쇄용 지도의 오른쪽 위 북쪽 표시, 왼쪽 아래 카카오 로고 · 축척이 차지하는 크기 (px). '출발지' 표시가 비켜 간다 */
+/** 인쇄용 지도의 오른쪽 위 북쪽 표시 (종이 px). '출발지' 표시가 비켜 간다 */
 const NORTH_BADGE = { width: 40, height: 48 };
-const MAP_LOGO = { width: 120, height: 26 };
+/** 왼쪽 아래의 카카오 축척 · 로고(사진 지도는 출처 "국토지리정보원"까지)가 차지하는 크기 (그려진 지도 px, 함께 줄어든다). 번호 · '출발지' 표시가 덮지 않는다 */
+const MAP_LOGO = { width: 130, skyWidth: 210, height: 24 };
 const PX_PER_MM = 96 / 25.4;
+/** 인쇄 지도의 길 선 · 방향 화살표를 확대 수준에 맞춘 크기의 몇 배로 그릴지 (DESIGN 3.3 '인쇄 지도의 표시는 작게') */
+const PAPER_LINE = 0.7;
+const PAPER_ARROW = 0.8;
+/** 스카이뷰 인쇄에 덮는 흰 막: 우리나라를 덮는 네모와 진하기 (DESIGN 3.3) */
+const PAPER_WASH_AREA: Coord[] = [{ lat: 33, lng: 124 }, { lat: 33, lng: 132 }, { lat: 39, lng: 132 }, { lat: 39, lng: 124 }];
+const PAPER_WASH_OPACITY = 0.5;
+/** 인쇄 지도에서 번호를 잇는 선 · 필지 위치의 점: 길과 같은 색이면 길과 헷갈려 검게 그린다 (px: 흰 테두리, 검은 선) */
+const PAPER_LEADER = { casing: 3, line: 1.1, color: "#111827", dot: 0.8 };
 
 /** 선 종류별 모양. 길찾기 구간은 흰 테두리를 두른 굵은 선(테두리를 먼저, 그 위에 색선), 추정값은 긴 점선, 확인 중은 흐린 점선, 걷는 길은 점선. 굵기는 확대 단계에 맞춘다 */
 function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
@@ -131,9 +145,10 @@ const PARKING_TAG_PX = 104;
 const PARKING_TAG_RISE_PX = 150;
 /** 따로 칩으로 그릴 오르막: 자차의 것은 P가 보이면 P의 글에 적는다 */
 const chipsOf = (route: DaysDrawing | null, parking: boolean) => (route?.climbs ?? []).filter((c) => !(c.atParking && parking));
-/** 인쇄용 지도: 타일을 받고 이만큼 잠잠하면 준비됨, 알림이 없어도 이만큼 뒤에는 준비됨 (ms) */
+/** 인쇄용 지도: 타일이 다 받아진 채 이만큼 그대로면 준비됨, 덜 받아도 이만큼 뒤에는 알리고 끝냄, 살피는 간격 (ms) */
 const PAPER_QUIET_MS = 900;
-const PAPER_WAIT_MS = 6000;
+const PAPER_WAIT_MS = 30_000;
+const PAPER_POLL_MS = 150;
 /** 날짜 구역 면의 진하기(아주 연하게), 구간 보기에서 지금 구간이 아닌 번호의 진하기 */
 const ZONE_OPACITY = 0.07;
 const FADED_LABEL = 0.4;
@@ -203,8 +218,17 @@ export default function KakaoMap({
   /** 지도 왼쪽 위에 띄울 지도 보기 단추 (결과가 있을 때) */
   toggles: ReactNode;
   /** 인쇄용 지도: 단추 · 손짓 없이 그리기만 하고, 지도를 다 받으면 확대 수준과 보이는 범위를 알린다.
-   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지' 표시를 붙인다 */
-  paper?: { onReady: (metersPerPixel: number, bounds: Bounds) => void; labelScale: number; keymap: PrintKeymap | null; firstLeg: readonly Coord[] };
+   * keymap을 주면(플랜 20) 필지에 맞추고, 작은 지도 자리를 비우며, 첫 구간(firstLeg: 1번 → 출발지)이 나가는 곳에 '출발지' 표시를 붙인다.
+   * sky면 사진 지도에 흰 막을 고르게 덮는다(플랜 24). cell은 지도 칸의 크기(mm): 바뀌면 다시 맞추고, 그때 onStale로 지난 준비를 물린다 */
+  paper?: {
+    onReady: (metersPerPixel: number, bounds: Bounds, missing: boolean) => void;
+    onStale: () => void;
+    cell: { width: number; height: number };
+    labelScale: number;
+    keymap: PrintKeymap | null;
+    firstLeg: readonly Coord[];
+    sky: boolean;
+  };
 }) {
   const jsKey = process.env.NEXT_PUBLIC_KAKAO_JS_KEY;
   const ref = useRef<HTMLDivElement>(null);
@@ -233,7 +257,19 @@ export default function KakaoMap({
   const [menu, setMenu] = useState<{ id: string; shape: string; view: View | null; at: { x: number; y: number } } | null>(null);
   const [error, setError] = useState("");
   const [skyview, setSkyview] = useState(false);
-  const scale = mapScale(view?.mpp ?? metersPerPixel(10));
+  const isPaper = !!paper;
+  /** 사진 지도(스카이뷰)인지: 화면은 지도 위 단추로, 인쇄는 미리보기에서 고른다(서로 잇지 않는다) */
+  const sky = paper ? paper.sky : skyview;
+  /** 인쇄용 지도를 지도 칸의 몇 배 크기로 그려 줄였는지 (화면 지도는 늘 1). 표시는 이만큼 크게 그려야 종이에서 정한 크기로 보인다 */
+  const [ratio, setRatio] = useState(1);
+  const ratioRef = useRef(1);
+  /** 종이(화면 지도면 화면)의 1px이 몇 m인지: 크기 · 간격은 이 값으로 정한다 */
+  const paperMpp = (view?.mpp ?? metersPerPixel(10)) * ratio;
+  const base = mapScale(paperMpp);
+  const scale = useMemo(
+    () => (isPaper ? { ...base, line: base.line * PAPER_LINE * ratio, casing: base.casing * PAPER_LINE * ratio, walk: base.walk * PAPER_LINE * ratio, arrow: base.arrow * PAPER_ARROW * ratio } : base),
+    [isPaper, base, ratio],
+  );
 
   // 작은 창은 연 때의 번호 배치(어느 필지가 몇 번으로 보이는지) · 보던 범위가 그대로일 때만 보인다. 다른 필지의 순서나 날짜 표시가 바뀌어도
   // 라벨 자리가 달라질 수 있어 닫는다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
@@ -246,8 +282,8 @@ export default function KakaoMap({
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !kakao || !map) return;
-    map.setMapTypeId(skyview ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
-  }, [mapReady, skyview]);
+    map.setMapTypeId(sky ? kakao.maps.MapTypeId.HYBRID : kakao.maps.MapTypeId.ROADMAP);
+  }, [mapReady, sky]);
 
   // 최신 값을 이벤트 처리 함수에서 쓰기 위한 보관함
   const onPickRef = useRef(onPick);
@@ -321,20 +357,21 @@ export default function KakaoMap({
     return image;
   }
 
-  // 인쇄용 지도: 움직이지 않게 하고, 타일을 다 받은 뒤 잠깐 잠잠하면 준비됐다고 알린다 (타일 알림이 오지 않아도 6초 뒤에는 알린다)
+  // 인쇄용 지도의 준비 알림: 아래의 '맞추기'가 맞춤이 바뀔 때마다 다시 잰다
   const onPaperReady = paper?.onReady;
+  const onPaperStale = paper?.onStale;
+  const cellWidth = paper?.cell.width;
+  const cellHeight = paper?.cell.height;
   const keymap = paper?.keymap ?? null;
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!mapReady || !map || !onPaperReady) return;
-    map.setDraggable(false);
-    map.setZoomable(false);
-    return whenSettled(map, () => {
-      const bounds = map.getBounds();
-      const [sw, ne] = [bounds.getSouthWest(), bounds.getNorthEast()];
-      onPaperReady(metersPerPixel(map.getLevel()), { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() });
-    });
-  }, [mapReady, onPaperReady]);
+  const paperFitRef = useRef("");
+  const stopSettleRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      stopSettleRef.current?.();
+      paperFitRef.current = "";
+    },
+    [],
+  );
 
   // 필지·출발지가 바뀔 때마다 마커를 다시 만들고, 모든 마커가 한눈에 보이게 지도를 맞춘다 (그림은 아래에서 입힌다)
   const [markerVersion, setMarkerVersion] = useState(0);
@@ -363,8 +400,8 @@ export default function KakaoMap({
       markersRef.current.set(p.id, marker);
     }
     setMarkerVersion((v) => v + 1);
-    fitTo(map, markerArea(origin, located.map((p) => p.coord!)));
-  }, [mapReady, parcels, origin]);
+    if (!isPaper) fitTo(map, markerArea(origin, located.map((p) => p.coord!))); // 인쇄 지도는 아래의 '맞추기'가 정한다
+  }, [mapReady, parcels, origin, isPaper]);
 
   // 경로선: 동선이나 확대 단계(굵기)가 바뀌면 다시 그린다
   useEffect(() => {
@@ -389,8 +426,8 @@ export default function KakaoMap({
 
   // 흐리게: 우리나라를 덮는 흰 면에서 경로 주변과 필지 · 출발지 둘레만 뚫는다. 확대 단계나 동선이 바뀔 때만 다시 만든다.
   // 스카이뷰(지형을 보려고 켠다)와 위치를 찍는 동안에는 걷는다
-  const dimOn = views.dim && !!route && !skyview && !picking;
-  const mpp = view?.mpp;
+  const dimOn = views.dim && !!route && !sky && !picking;
+  const mpp = view ? view.mpp * ratio : undefined;
   useEffect(() => {
     const kakao = window.kakao;
     const map = mapRef.current;
@@ -403,6 +440,17 @@ export default function KakaoMap({
     });
     return () => polygons.forEach((p) => p.setMap(null));
   }, [mapReady, dimOn, route, parcels, origin, mpp]);
+
+  // 스카이뷰 인쇄: 지도 전체에 흰 막을 고르게 덮어 잉크를 아끼고 경로가 보이게 한다 (선 · 번호는 막 위에)
+  const washOn = isPaper && sky;
+  useEffect(() => {
+    const kakao = window.kakao;
+    const map = mapRef.current;
+    if (!mapReady || !kakao || !map || !washOn) return;
+    const wash = new kakao.maps.Polygon({ path: [PAPER_WASH_AREA.map((c) => new kakao.maps.LatLng(c.lat, c.lng))], strokeWeight: 0, fillColor: "#ffffff", fillOpacity: PAPER_WASH_OPACITY, zIndex: 0 });
+    wash.setMap(map);
+    return () => wash.setMap(null);
+  }, [mapReady, washOn]);
 
   // 날짜 구역: 날마다 그날 필지를 감싸는 아주 연한 면과 얇은 점선
   useEffect(() => {
@@ -424,12 +472,14 @@ export default function KakaoMap({
     const map = mapRef.current;
     if (!mapReady || !kakao || !map || !views.parking || !route) return;
     const overlays = route.parking.map((spot) => {
-      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content: parkingElement(spot.meters, spot.rise), xAnchor: 0.5, yAnchor: 13 / 48, zIndex: 3 });
+      // 인쇄는 작은 P만 둔다(걷는 거리는 순서표에). P의 가운데가 도로 끝에 온다
+      const content = isPaper ? printParkingElement(ratio) : parkingElement(spot.meters, spot.rise);
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content, xAnchor: 0.5, yAnchor: isPaper ? 0.5 : 13 / 48, zIndex: 3 });
       overlay.setMap(map);
       return overlay;
     });
     return () => overlays.forEach((o) => o.setMap(null));
-  }, [mapReady, views.parking, route]);
+  }, [mapReady, views.parking, route, isPaper, ratio]);
 
   // 걸어서 오르는 구간의 높이 칩
   useEffect(() => {
@@ -452,7 +502,7 @@ export default function KakaoMap({
     arrowsRef.current.forEach((a) => a.setMap(null));
     arrowsRef.current = [];
     if (!route || !showArrows || !view) return;
-    for (const arrow of routeArrows(route.lines.filter((l) => !l.fade), view.mpp, view.bounds)) {
+    for (const arrow of routeArrows(route.lines.filter((l) => !l.fade), view.mpp * ratio, view.bounds)) {
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(arrow.point.lat, arrow.point.lng),
         content: arrowElement(scale.arrow, arrow.angle, arrow.color, arrow.climb),
@@ -463,7 +513,7 @@ export default function KakaoMap({
       overlay.setMap(map);
       arrowsRef.current.push(overlay);
     }
-  }, [mapReady, route, showArrows, view, scale.arrow]);
+  }, [mapReady, route, showArrows, view, scale.arrow, ratio]);
 
   // 지도를 맞춘다: 동선의 범위가 바뀔 때만 (고른 날만 바꿀 때는 보던 위치를 지킨다)
   const fittedRef = useRef("");
@@ -471,12 +521,38 @@ export default function KakaoMap({
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !kakao || !map) return;
-    // 인쇄의 작은 지도가 있으면 필지에 맞추고 작은 지도 자리를 비운다
-    if (keymap) {
-      const bounds = new kakao.maps.LatLngBounds();
-      keymap.fit.forEach((c) => bounds.extend(new kakao.maps.LatLng(c.lat, c.lng)));
-      const { top, right, bottom, left } = keymap.padding;
-      map.setBounds(bounds, top, right, bottom, left);
+    // 인쇄 지도: 종이에 꽉 차게(플랜 24). 지도를 칸의 ratio배로 키워 한 단계 가까이 그린 뒤 CSS로 줄인다.
+    // 작은 지도가 있으면 필지에 맞추고 작은 지도 자리를 비운다
+    if (isPaper) {
+      const el = ref.current!;
+      const host = el.parentElement!;
+      const points = keymap ? keymap.fit : (route?.points ?? []);
+      if (points.length === 0) return;
+      const size = { width: host.clientWidth, height: host.clientHeight };
+      const zoom = paperZoom(points, size, keymap?.padding ?? PAPER_PADDING);
+      // 맞춤이 그대로면 타일도 준비 알림도 그대로 둔다
+      const shape = [size.width, size.height, zoom.level, zoom.ratio, zoom.center.lat, zoom.center.lng].join();
+      if (shape === paperFitRef.current) return;
+      paperFitRef.current = shape;
+      map.setDraggable(false);
+      map.setZoomable(false);
+      el.style.width = `${size.width * zoom.ratio}px`;
+      el.style.height = `${size.height * zoom.ratio}px`;
+      el.style.transformOrigin = "0 0";
+      el.style.transform = `scale(${1 / zoom.ratio})`;
+      ratioRef.current = zoom.ratio;
+      setRatio(zoom.ratio);
+      map.relayout();
+      map.setLevel(zoom.level);
+      map.setCenter(new kakao.maps.LatLng(zoom.center.lat, zoom.center.lng));
+      // 지난 축척 · 범위로 인쇄되지 않게 물리고, 타일을 다 받은 뒤 새 값을 알린다
+      onPaperStale?.();
+      stopSettleRef.current?.();
+      stopSettleRef.current = whenSettled(el, (missing) => {
+        const bounds = map.getBounds();
+        const [sw, ne] = [bounds.getSouthWest(), bounds.getNorthEast()];
+        onPaperReady?.(metersPerPixel(map.getLevel()) * zoom.ratio, { south: sw.getLat(), west: sw.getLng(), north: ne.getLat(), east: ne.getLng() }, missing);
+      });
       return;
     }
     // 날을 모두 꺼서 선이 없어도 남은 지점(출발지)에는 맞춘다
@@ -487,7 +563,7 @@ export default function KakaoMap({
     if (fittedRef.current === route.fitKey) return;
     fittedRef.current = route.fitKey;
     fitTo(map, route.points, bottomOf(route));
-  }, [mapReady, route, keymap]);
+  }, [mapReady, route, keymap, isPaper, cellWidth, cellHeight, onPaperReady, onPaperStale]);
 
   // 마커 그림과 자리: 동선에 들어 있으면 방문 순번 라벨(나눴으면 일차-순번), 아니면 선택 여부에 따른 핀. 꺼 둔 날의 필지는 숨긴다.
   // 라벨이 겹치면 라벨만 빈 자리로 옮기고 실제 위치의 점까지 선을 늘인다. 지도를 맞춘 뒤의 범위로 정해야 하므로 위의 '맞추기'보다 뒤에 둔다
@@ -495,21 +571,27 @@ export default function KakaoMap({
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !map || !kakao) return;
-    const mpp = metersPerPixel(map.getLevel());
-    const size = mapScale(mpp).marker * (paper?.labelScale ?? 1);
+    // 자리 계산은 모두 종이(화면 지도면 화면)의 px로 하고, 지도에 놓고 그릴 때만 ratio를 곱한다
+    const r = ratioRef.current;
+    const size = mapScale(metersPerPixel(map.getLevel()) * r).marker * (paper?.labelScale ?? 1);
+    const drawn = size * r;
     const latLng = (c: Coord) => new kakao.maps.LatLng(c.lat, c.lng);
     const selected = new Set(selectedIds);
     const hidden = new Set(route?.hiddenIds);
     leadersRef.current.forEach((l) => l.setMap(null));
     leadersRef.current = [];
-    originMarkerRef.current?.setImage(markerImage(`origin@${size}`, () => originMarker(size)));
+    originMarkerRef.current?.setImage(markerImage(`origin@${drawn}`, () => originMarker(drawn)));
     originMarkerRef.current?.setZIndex(20);
 
     const items = parcels.flatMap((p) => (p.coord && route?.labels[p.id] ? [{ id: p.id, point: p.coord, text: route.labels[p.id].text, elevation: route.labels[p.id].elevation }] : []));
     // 라벨 자리는 지도의 화면 좌표(px)로 정한다. 카카오 지도는 위경도에 대해 조금 기울어 있어 위경도로 어림하면 가장자리가 어긋난다
     const projection = map.getProjection();
-    const box = ref.current!;
-    const screen = (c: Coord) => projection.containerPointFromCoords(latLng(c));
+    const box = { width: ref.current!.clientWidth / r, height: ref.current!.clientHeight / r };
+    const screen = (c: Coord) => {
+      const at = projection.containerPointFromCoords(latLng(c));
+      return { x: at.x / r, y: at.y / r };
+    };
+    const mapAt = (x: number, y: number) => projection.coordsFromContainerPoint(new kakao.maps.Point(x * r, y * r));
     const boxes = items.map((item) => ({ id: item.id, ...screen(item.point), ...labelSize(item.text, size, item.elevation) }));
     const fixed = [];
     if (origin) {
@@ -518,11 +600,16 @@ export default function KakaoMap({
       fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half });
     }
     for (const button of [mapTypeRef.current, togglesRef.current]) {
-      if (button) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
+      if (button && !isPaper) fixed.push({ left: button.offsetLeft, top: button.offsetTop, right: button.offsetLeft + button.offsetWidth, bottom: button.offsetTop + button.offsetHeight });
     }
     // 차 세우는 곳 표시도 라벨이 덮지 않게 비워 둔다
     for (const spot of views.parking ? (route?.parking ?? []) : []) {
       const { x, y } = screen(spot.coord);
+      if (isPaper) {
+        const half = PRINT_PARKING_PX / 2;
+        fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half });
+        continue;
+      }
       const tag = spot.rise === undefined ? PARKING_TAG_PX : PARKING_TAG_RISE_PX;
       fixed.push({ left: x - 13, top: y - 13, right: x + 13, bottom: y + 13 }, { left: x - tag / 2, top: y + 13, right: x + tag / 2, bottom: y + 35 });
     }
@@ -533,27 +620,29 @@ export default function KakaoMap({
     }
     // 인쇄의 작은 지도는 라벨이 덮지 않는다. 첫 구간이 지도를 나가는 곳에 '출발지' 표시를 붙이고 라벨이 피하게 한다
     const blocked: Rect[] = [];
+    if (isPaper) {
+      // 카카오 로고 · 사진 출처 자리 (지도 안에 있어 함께 줄어든다)
+      blocked.push({ left: 0, top: box.height - MAP_LOGO.height / r, right: (sky ? MAP_LOGO.skyWidth : MAP_LOGO.width) / r, bottom: box.height });
+    }
     if (keymap) {
       const { left, top, width, height } = keymap.box;
-      blocked.push({ left: left * PX_PER_MM, top: top * PX_PER_MM, right: (left + width) * PX_PER_MM, bottom: (top + height) * PX_PER_MM });
-      const corners: Rect[] = [
-        { left: box.clientWidth - NORTH_BADGE.width, top: 0, right: box.clientWidth, bottom: NORTH_BADGE.height },
-        { left: 0, top: box.clientHeight - MAP_LOGO.height, right: MAP_LOGO.width, bottom: box.clientHeight },
-      ];
-      const sign = originSign((paper?.firstLeg ?? []).map(screen), { width: box.clientWidth, height: box.clientHeight }, ORIGIN_SIGN, [...blocked, ...corners]);
+      const band = KEYMAP_BAND_PX + 1; // 둘레의 검은 테와 흰 띠
+      blocked.push({ left: left * PX_PER_MM - band, top: top * PX_PER_MM - band, right: (left + width) * PX_PER_MM + band, bottom: (top + height) * PX_PER_MM + band });
+      const north: Rect = { left: box.width - NORTH_BADGE.width, top: 0, right: box.width, bottom: NORTH_BADGE.height };
+      const sign = originSign((paper?.firstLeg ?? []).map(screen), box, ORIGIN_SIGN, [...blocked, north]);
       if (sign) {
-        const at = projection.coordsFromContainerPoint(new kakao.maps.Point(sign.x, sign.y));
-        const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(at.getLat(), at.getLng()), content: originSignElement(sign.angle), xAnchor: 0.5, yAnchor: 0.5, zIndex: 110 });
+        const at = mapAt(sign.x, sign.y);
+        const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(at.getLat(), at.getLng()), content: originSignElement(sign.angle, r), xAnchor: 0.5, yAnchor: 0.5, zIndex: 110 });
         overlay.setMap(map);
         leadersRef.current.push(overlay);
         fixed.push({ left: sign.x - ORIGIN_SIGN.width / 2, top: sign.y - ORIGIN_SIGN.height / 2, right: sign.x + ORIGIN_SIGN.width / 2, bottom: sign.y + ORIGIN_SIGN.height / 2 });
       }
     }
-    const centers = spreadLabels(boxes, { fixed, blocked, view: { left: 0, top: 0, right: box.clientWidth, bottom: box.clientHeight } });
+    const centers = spreadLabels(boxes, { fixed, blocked, view: { left: 0, top: 0, right: box.width, bottom: box.height } });
     const placed = new Map(
       items.map((item) => {
         const { x, y } = centers.get(item.id)!;
-        const at = projection.coordsFromContainerPoint(new kakao.maps.Point(x, y));
+        const at = mapAt(x, y);
         return [item.id, { point: item.point, at: { lat: at.getLat(), lng: at.getLng() } }] as const;
       }),
     );
@@ -577,27 +666,30 @@ export default function KakaoMap({
       marker.setPosition(latLng(spot?.at ?? coords.get(id)!));
       marker.setImage(
         label
-          ? markerImage(`${label.text}:${label.color}:${label.elevation}:${id === focusId}@${size}`, () => orderLabel(label.text, label.color, size, label.elevation, id === focusId))
+          ? markerImage(`${label.text}:${label.color}:${label.elevation}:${id === focusId}@${drawn}`, () => orderLabel(label.text, label.color, drawn, label.elevation, id === focusId))
           : selected.has(id)
-            ? markerImage(`on@${size}`, () => parcelPin("#16a34a", true, size))
-            : markerImage(`off@${size}`, () => parcelPin("#2563eb", false, size)),
+            ? markerImage(`on@${drawn}`, () => parcelPin("#16a34a", true, drawn))
+            : markerImage(`off@${drawn}`, () => parcelPin("#2563eb", false, drawn)),
       );
       marker.setZIndex(label ? (id === focusId ? 30 : label.faded ? 6 : 10) : 0);
       marker.setOpacity(label?.faded ? FADED_LABEL : 1);
       marker.setMap(hidden.has(id) || hiddenRef.current.has(id) ? null : map);
       if (!label || !spot) return;
       const path = [latLng(spot.point), latLng(spot.at)];
-      for (const [strokeWeight, strokeColor, zIndex] of [[4, "#ffffff", 100], [2, label.color, 101]] as const) {
+      const [casing, core, dotColor, dotSize] = isPaper
+        ? [PAPER_LEADER.casing * r, PAPER_LEADER.line * r, PAPER_LEADER.color, drawn * PAPER_LEADER.dot]
+        : [4, 2, label.color, drawn];
+      for (const [strokeWeight, strokeColor, zIndex] of [[casing, "#ffffff", 100], [core, isPaper ? dotColor : label.color, 101]] as const) {
         const line = new kakao.maps.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: label.faded ? FADED_LABEL : 1, strokeStyle: "solid", zIndex });
         line.setMap(map);
         leadersRef.current.push(line);
       }
-      const dot = new kakao.maps.Marker({ position: latLng(spot.point), title: addresses.get(id), image: markerImage(`dot:${label.color}@${size}`, () => anchorDot(label.color, size)) });
+      const dot = new kakao.maps.Marker({ position: latLng(spot.point), title: addresses.get(id), image: markerImage(`dot:${dotColor}@${dotSize}`, () => anchorDot(dotColor, dotSize)) });
       dot.setZIndex(5);
       dot.setMap(map);
       leadersRef.current.push(dot);
     });
-  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale, paper?.firstLeg, keymap, focusId]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
+  }, [mapReady, markerVersion, selectedIds, route, parcels, origin, view, views.parking, paper?.labelScale, paper?.firstLeg, keymap, focusId, isPaper, ratio, sky]); // 확대 단계뿐 아니라 끌어서 보이는 범위가 바뀌어도 라벨 자리를 다시 정한다
 
   // 지도 상자 크기는 창 크기로만 바뀐다. 바뀌면 지도에 알리고 경로(없으면 모든 마커)가 다시 다 보이게 맞춘다
   const shownRef = useRef<readonly Coord[]>([]);
@@ -609,7 +701,7 @@ export default function KakaoMap({
   }, [route, parcels, origin]);
   useEffect(() => {
     const el = ref.current;
-    if (!mapReady || !el) return;
+    if (!mapReady || !el || isPaper) return;
     let last = `${el.clientWidth}×${el.clientHeight}`;
     const observer = new ResizeObserver(() => {
       const map = mapRef.current;
@@ -622,7 +714,7 @@ export default function KakaoMap({
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [mapReady]);
+  }, [mapReady, isPaper]);
 
   // 찍기 모드: 지도를 클릭한 위치를 알려 준다
   useEffect(() => {
@@ -662,7 +754,7 @@ export default function KakaoMap({
       {error ? (
         <div data-testid="map-error" role="alert" className="flex h-full items-center justify-center p-6 text-sm text-red-700">{error}</div>
       ) : (
-        <div className="relative h-full w-full">
+        <div className={`relative h-full w-full ${paper ? "overflow-hidden" : ""}`}>
           <div ref={ref} data-testid={paper ? "print-map" : "map-box"} className="h-full w-full select-none [-webkit-touch-callout:none]" aria-label="지도" />
           <div ref={dragLayerRef} data-testid="drag-layer" aria-hidden className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
           {menu && menuShown && (
