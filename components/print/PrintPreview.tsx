@@ -15,11 +15,13 @@ import { printKeymap } from "@/lib/core/printKeymap";
 import { A4, MARGIN_MM, printLayout, type Orientation } from "@/lib/core/printLayout";
 import { navDayFromPlan, paperNavLink } from "@/lib/core/navLink";
 import type { RoutePlan } from "@/lib/core/route";
-import { graphPoints, type Heights } from "@/lib/core/terrain";
+import { graphPoints, legClimbs, type Heights } from "@/lib/core/terrain";
 import type { SurveyRecords } from "@/lib/core/survey";
 import type { Parcel, RouteSettings } from "@/lib/core/types";
 
 const PX_PER_MM = 96 / 25.4;
+/** 인쇄 지도의 번호 · 출발지 크기 비율: 곳 수와 상관없이 (DESIGN 3.3) */
+const PAPER_LABEL_SCALE = 0.85;
 const NOTHING = () => {};
 const PAPER_VIEWS = { ...DEFAULT_VIEWS, zones: false };
 
@@ -114,6 +116,7 @@ export default function PrintPreview({
     const points = graphPoints(settings, plan, parcels, heights);
     return points.some((p) => p.id !== "origin" && p.height !== null) ? points : null;
   }, [settings, plan, parcels, heights]);
+  const climbs = useMemo(() => legClimbs(settings, plan, parcels, heights), [settings, plan, parcels, heights]);
   const layout = printLayout(plan.orderIds.length, orientation, qrLink !== null, elevation !== null);
   const paper = A4[orientation];
   // 출발지가 멀면 큰 지도는 필지에 맞추고 전체 동선은 작은 지도로 (지도 칸의 테두리 1mm를 뺀 크기로 정한다)
@@ -169,6 +172,7 @@ export default function PrintPreview({
               excludedCount={excludedCount}
               qrLink={qrLink}
               elevation={elevation}
+              climbs={climbs}
               mpp={mpp}
               keymapShown={keymap !== null}
               map={
@@ -187,7 +191,7 @@ export default function PrintPreview({
                     renderMenu={() => null}
                     views={PAPER_VIEWS}
                     toggles={null}
-                    paper={{ onReady, labelScale: dayParcels.length > 20 ? 0.85 : 1, keymap, firstLeg }}
+                    paper={{ onReady, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg }}
                   />
                   {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
                 </>

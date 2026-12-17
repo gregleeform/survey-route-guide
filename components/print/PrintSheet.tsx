@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import ElevationStrip from "@/components/print/ElevationStrip";
 import QrCode from "@/components/QrCode";
 import { legendItems, type DaysDrawing, type LegendItem } from "@/lib/core/mapDrawing";
-import { commonPrefix, fitAddress, PAPER, PRINT_QR_MM, scaleBar, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
+import { commonPrefix, fitAddress, PAPER, PRINT_QR_MM, scaleBar, textUnits, walkTag, type Orientation, type PrintLayout } from "@/lib/core/printLayout";
 import { formatClock, formatDuration, type RoutePlan } from "@/lib/core/route";
 import { END_MODE_LABELS, MODE_LABELS } from "@/lib/core/settings";
 import { planEndMinutes, planKm } from "@/lib/core/summary";
 import { getRecord, type SurveyRecords } from "@/lib/core/survey";
-import type { GraphPoint } from "@/lib/core/terrain";
+import type { GraphPoint, LegClimb } from "@/lib/core/terrain";
 import { legRideTexts } from "@/lib/core/transitText";
 import type { Leg, Parcel, RouteSettings } from "@/lib/core/types";
 
@@ -29,6 +29,7 @@ export default function PrintSheet({
   excludedCount,
   qrLink,
   elevation,
+  climbs,
   mpp,
   keymapShown,
   map,
@@ -47,6 +48,8 @@ export default function PrintSheet({
   qrLink: string | null;
   /** 아래의 고도 띠에 그릴 점. 해발을 모르면 null (layout.stripMm과 함께 정해진다) */
   elevation: GraphPoint[] | null;
+  /** plan.legs와 같은 순서의 오르내림 (순서표 '도보' 표시의 ▲) */
+  climbs: LegClimb[];
   /** 지도의 확대 수준 (축척 막대). 지도를 다 받기 전에는 null */
   mpp: number | null;
   /** 지도 왼쪽 위에 작은 전체 지도가 있다 (플랜 20) */
@@ -169,15 +172,17 @@ export default function PrintSheet({
               <td />
             </tr>
             {plan.orderIds.map((id, i) => {
-              const walk = plan.legs[i]?.roadEndWalk;
+              const climb = climbs[i];
+              // 걸어 들어가는 필지의 거리 · 오르막 (지도에는 작은 P만)
+              const walk = plan.legs[i]?.roadEndWalk ? walkTag(plan.legs[i].roadEndMeters, climb?.walked ? climb.rise : null) : "";
               const record = getRecord(records, id);
               const address = addresses[i].slice(prefix.length).trim();
               return (
                 <tr key={id} data-testid="print-row" style={{ height: mm(layout.rowMm) }}>
                   <td className="text-center font-bold">{i + 1}</td>
                   <td>
-                    {fitAddress(address, walk ? units - 3 : units)}
-                    {walk && <strong className="ml-1 border border-black px-0.5">도보</strong>}
+                    {fitAddress(address, walk ? units - textUnits(walk) - 1.5 : units)}
+                    {walk && <strong data-testid="print-walk" className="ml-1 border border-black px-0.5">{walk}</strong>}
                   </td>
                   <td className="text-center">{formatClock(plan.arrivalMinutes[i])}</td>
                   {legCells(plan.legs[i + 1])}
@@ -195,7 +200,7 @@ export default function PrintSheet({
       <footer className="shrink-0 overflow-hidden whitespace-nowrap" style={{ height: mm(layout.footerMm), fontSize: "7.5pt" }}>
         <p className="truncate">
           {END_MODE_LABELS[settings.endMode]} · 필지당 조사 {settings.inspectMinutes}분
-          {hasWalk && " · '도보': 차는 도로 끝까지만, 걷는 시간은 총 시간에 없음"}
+          {hasWalk && " · '도보 ○m': 도로 끝에서 직선거리, 걷는 시간은 빠짐"}
           {" · km · 분: 다음 지점까지"}
           {hasEstimate && " · *: 추정값(직선거리)"}
           {hasFarWalk && " · †: 걷기엔 멀어요(직선 2km 넘음)"}

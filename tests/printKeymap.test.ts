@@ -224,3 +224,18 @@ describe("spreadLabels — 작은 지도는 덮지 않는다", () => {
     }
   });
 });
+
+describe("printKeymap — 4배 판정은 실제 배율의 비로 한다 (플랜 24: 두 단계 사이로도 확대한다)", () => {
+  // 필지 범위의 배율이 카카오 확대 단계 사이에 걸리는 크기: 단계 차이로 셈하면 2.5배에도 '2단계'가 된다
+  const availW = MAP.width * PX_PER_MM - PAPER_PADDING.left - PAPER_PADDING.right;
+  const availH = MAP.height * PX_PER_MM - PAPER_PADDING.top - PAPER_PADDING.bottom;
+  const side = 3.2 * availH;
+  const near = [at(0, 0), at(side, 0), at(0, side), at(side, side)];
+  /** 필지에 맞춘 배율이 전체에 맞춘 배율의 ratio배가 되는 출발지 (필지보다 동쪽 멀리) */
+  const originFor = (ratio: number) => at((ratio * availW * side) / availH, side / 2);
+
+  it("4배에 못 미치면 넣지 않고, 4배를 넘으면 넣는다", () => {
+    for (const ratio of [2.2, 3, 3.8]) expect(printKeymap([...near, originFor(ratio)], near, MAP), `${ratio}배`).toBeNull();
+    for (const ratio of [4.2, 5, 7]) expect(printKeymap([...near, originFor(ratio)], near, MAP), `${ratio}배`).not.toBeNull();
+  });
+});

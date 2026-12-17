@@ -1,5 +1,7 @@
 // Design Ref: §8.8 A4 한 장 인쇄 — 필지 수와 방향에서 지도 칸 · 표 줄 높이를 정하는 계산 (순수 계산, 단위 mm)
 
+import { CLIMB_MIN_M } from "./terrain";
+
 export type Orientation = "landscape" | "portrait";
 
 /** A4 종이와 인쇄 여백 (mm) */
@@ -71,6 +73,11 @@ export function printLayout(count: number, orientation: Orientation, qr = false,
 /** 글자 폭의 어림: 한글 · 한자는 1, 그 밖(숫자 · 공백 · 기호)은 0.55 */
 export function textUnits(text: string): number {
   return [...text].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 0x2e80 || ch === "…" ? 1 : 0.55), 0);
+}
+
+/** 순서표 주소 칸의 '도보' 표시: 도로 끝(P)에서 필지까지의 직선거리와, 10m 이상 걸어 오르면 높이 (DESIGN 3.3). 인쇄 지도의 P에는 글을 적지 않는다 */
+export function walkTag(meters: number | undefined, rise: number | null | undefined): string {
+  return ["도보", meters === undefined ? "" : `${meters}m`, rise && rise >= CLIMB_MIN_M ? `▲${rise}m` : ""].filter(Boolean).join(" ");
 }
 
 /** 모든 주소에 같은 앞부분 중 시 · 도 · 구 · 군까지(첫 마디는 "부산"처럼 줄여 써도 된다). 읍 · 면 · 동 · 리와 번지는 표에 남긴다. 하나뿐이면 없다 */

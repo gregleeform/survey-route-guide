@@ -332,9 +332,9 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false, heightAt } = {}) {
+async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false, heightAt, estimate = false } = {}) {
   const id = (name) => page.getByTestId(name);
-  const legs = { delay: 0, calls: 0, fail: false };
+  const legs = { delay: 0, calls: 0, fail: estimate }; // estimate: 시간표와 구간 값을 모두 추정값으로
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   // 대부분은 한 동네에 몰고 마지막 두 곳만 멀리 둔다: 한 화면에 맞추면 번호 라벨이 겹치기 쉬운 상황
   const spot = (n) => spread ? spread(n) : (n >= 19 ? { lat: 35.15 + (n - 18) * 0.05, lng: 129.04 + (n - 18) * 0.06 } : { lat: 35.15 + (n % 5) * 0.007, lng: 129.04 + Math.floor(n / 5) * 0.008 });
@@ -344,7 +344,7 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     const grid = (f) => points.map((_, i) => points.map((__, j) => f(i, j)));
     // roadEndAt번 지점은 도로 끝(필지에서 남서쪽 300m쯤)에서 걸어야 하는 곳으로 만든다
     const roadEnds = roadEndAt ? [{ index: roadEndAt, lat: spot(roadEndAt).lat - 0.002, lng: spot(roadEndAt).lng - 0.002, meters: 300 }] : [];
-    return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid(() => false), roadEnds, noRoad: [] }));
+    return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid((i, j) => estimate && i !== j), roadEnds, noRoad: [] }));
   });
   // 해발: 북동쪽일수록 높아지게 해서(출발지 100m) 걸어 오르는 구간이 생기게 한다
   await page.route("**/api/elevation", (r) => r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(heightAt ? heightAt(p) : 100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) })));
@@ -1815,6 +1815,20 @@ async function checkViews(browser, view, folder) {
 }
 
 /** A4 인쇄: 미리보기에서 PDF로 뽑아 늘 한 장인지, 고른 날만 들어가는지 본다 (가짜 응답) */
+/** 꽉 차게 확대 (플랜 24): 줄이는 비율은 1~2, 마커가 지도 칸 안에 있고, 축척 막대가 두 필지의 실제 거리와 3% 안에서 맞는다 */
+function checkZoom(zoom, coordOf, label) {
+  run.check(zoom.ratio >= 1 && zoom.ratio < 2 && zoom.inside, `${label}: 지도를 칸의 1~2배로 그려 줄임, 마커는 모두 칸 안`, `비율 ${zoom.ratio.toFixed(2)} · 마커가 채운 정도 ${(zoom.fill * 100).toFixed(0)}%${zoom.inside ? "" : " · 칸 밖 마커 있음"}`);
+  const spots = zoom.dots.map((d) => ({ ...d, c: coordOf(Number(d.address.match(/\d+$/)[0])) }));
+  let far = null;
+  for (const a of spots) for (const b of spots) if (!far || Math.hypot(a.x - b.x, a.y - b.y) > far.px) far = { a, b, px: Math.hypot(a.x - b.x, a.y - b.y) };
+  if (spots.length < 2 || !zoom.bar) return;
+  const meters = Math.hypot((far.a.c.lat - far.b.c.lat) * 111_320, (far.a.c.lng - far.b.c.lng) * 111_320 * Math.cos((far.a.c.lat * Math.PI) / 180));
+  const [, value, unit] = /([\d.]+)(k?m)/.exec(zoom.bar.label);
+  const barMpp = (Number(value) * (unit === "km" ? 1000 : 1)) / zoom.bar.px;
+  const off = Math.abs(barMpp / (meters / far.px) - 1);
+  run.check(off < 0.03, `${label}: 축척 막대가 줄인 뒤의 실제 거리와 맞음`, `막대 ${zoom.bar.label} = ${zoom.bar.px}px · 두 필지 ${Math.round(meters)}m = ${far.px.toFixed(0)}px · 어긋남 ${(off * 100).toFixed(1)}%`);
+}
+
 async function checkPrint(browser, folder) {
   // 시 · 구 · 읍 · 리 · 산 번지를 모두 쓴 긴 지번 (끝의 숫자로 가짜 좌표를 정한다)
   const long = (n) => `부산광역시 기장군 ${["일광읍 횡계리", "장안읍 좌천리", "정관읍 두명리"][n % 3]} 산 ${1000 + n}-${n}`;
@@ -1877,7 +1891,21 @@ async function checkPrint(browser, folder) {
           scale: root.querySelector('[data-testid="print-scale"]')?.textContent ?? "",
         };
       }
+      // 꽉 차게 확대 (플랜 24): 지도를 칸의 1~2배로 그려 줄인다. 축척 막대는 줄인 뒤의 실제 거리와 맞아야 한다
+      const holder = root.querySelector('[data-testid="print-map-box"]');
+      const shrink = /scale\(([\d.]+)\)/.exec(map.style.transform)?.[1];
+      const holderBox = holder.getBoundingClientRect();
+      const preview = holderBox.width / holder.offsetWidth; // 미리보기가 종이를 줄여 보이는 비율
+      const union = marks.reduce((u, r) => ({ left: Math.min(u.left, r.left), right: Math.max(u.right, r.right), top: Math.min(u.top, r.top), bottom: Math.max(u.bottom, r.bottom) }), { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity });
+      // 필지 위치의 점(제목에 주소): 두 점의 종이 위 거리
+      const dots = images.filter((i) => i.title && decodeURIComponent(i.src).includes("r='4.5'")).map((i) => {
+        const r = i.getBoundingClientRect();
+        return { address: i.title, x: (r.left + r.width / 2) / preview, y: (r.top + r.height / 2) / preview };
+      });
+      const scaleEl = root.querySelector('[data-testid="print-scale"]');
+      const bar = scaleEl ? { px: scaleEl.firstElementChild.offsetWidth, label: scaleEl.textContent } : null;
       return {
+        zoom: { ratio: shrink ? 1 / Number(shrink) : 1, fill: Math.max((union.right - union.left) / holderBox.width, (union.bottom - union.top) / holderBox.height), inside: marks.every(inMap), dots, bar },
         keymap: small,
         qr: qr ? { mm: qrMm, cells: qrCells, module: qrMm / qrCells, inHeader: !!qr.closest("header") } : null,
         rows: rows.length,
@@ -1911,8 +1939,9 @@ async function checkPrint(browser, folder) {
       run.check(r.pages === 1 && r.fits, `${label}: 한 장`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄${r.fits ? "" : " · 표가 종이를 넘음"}`);
       run.check(r.rows === count + 1 && r.numbers === count && r.tiles > 0 && r.lines > 0, `${label}: 지도(바탕 · 선 · 번호)와 표`, `번호 ${r.numbers} · 타일 ${r.tiles} · 선 ${r.lines}`);
       // 주소가 하나뿐이면 머리로 올릴 공통 앞부분이 없다
-      if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
+      if (count > 1) run.check(r.addresses.every((a, i) => !a.startsWith("부산광역시") && new RegExp(`산 ${1001 + i}-${i + 1}(도보.*)?$`).test(a)), `${label}: 공통 앞부분은 머리에, 동 · 번지가 남음`, r.addresses[0]);
       run.check(r.paper, `${label}: 종이에 미리보기 배경이 남지 않음`);
+      checkZoom(r.zoom, grid, label);
       // 1곳은 출발지가 2km만 떨어져도 필지에 맞춘 것이 4배 넘게 확대되어 작은 지도가 맞게 나온다
       if (count > 1) run.check(r.keymap === null, `${label}: 출발지가 가까우면 작은 지도 없음`);
       // 왕복이라 출발 · 필지 · 복귀
@@ -1928,6 +1957,46 @@ async function checkPrint(browser, folder) {
     run.check(session.errors.length === 0 && (await session.id("print-sheet").count()) === 0, `[인쇄] ${count}곳: 닫기, 화면 오류 없음`, session.errors.join(" / "));
     await session.context.close();
   }
+  // 걷는 거리는 지도가 아니라 순서표에 (플랜 24). 걸어 들어가는 필지 · 추정값 · 뺀 필지 설명이 함께 있어도 한 장이고 꼬리가 잘리지 않는다
+  {
+    const session = await open({ count: 30, roadEndAt: 3, estimate: true });
+    const { page, id } = session;
+    await page.getByRole("tab", { name: "순서표" }).click();
+    await page.getByRole("checkbox", { name: `${long(30)} 조사 완료` }).check();
+    await id("step-2").click();
+    await id("route-submit").click();
+    await id("route-total").waitFor();
+    await id("print").click();
+    for (const orientation of ["landscape", "portrait"]) {
+      const r = await print(session, orientation, "print-walk");
+      const label = `[인쇄] 걷는 거리 · 추정값 · 뺀 필지 ${orientation === "landscape" ? "가로" : "세로"}`;
+      const seen = await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="print-sheet"]');
+        const map = root.querySelector('[data-testid="print-map"]');
+        const holder = root.querySelector('[data-testid="print-map-box"]');
+        const preview = holder.getBoundingClientRect().width / holder.offsetWidth;
+        const p = map.querySelector('[data-testid="parking"]');
+        const [first] = root.querySelectorAll("footer p");
+        return {
+          walkText: /걸어서/.test(map.textContent),
+          parking: p ? { text: p.textContent, width: p.getBoundingClientRect().width / preview } : null,
+          tags: [...root.querySelectorAll('[data-testid="print-walk"]')].map((t) => t.textContent),
+          heads: [...root.querySelectorAll("th")].map((t) => t.textContent),
+          footer: first.textContent,
+          cut: first.scrollWidth - first.clientWidth,
+        };
+      });
+      run.check(r.pages === 1 && r.fits && r.rows === 30, `${label}: 한 장 (29곳)`, `PDF ${r.pages}쪽 · 표 ${r.rows}줄`);
+      run.check(!seen.walkText && seen.parking?.text === "P" && Math.abs(seen.parking.width - 14) < 1.5, `${label}: 지도에는 "걸어서" 글 없이 14px P만`, `글 ${seen.walkText ? "있음" : "없음"} · P ${seen.parking ? `${seen.parking.width.toFixed(1)}px` : "없음"}`);
+      run.check(seen.tags.join() === "도보 300m ▲12m", `${label}: 순서표의 그 필지에 도보 거리 · 오르막`, seen.tags.join() || "표시 없음");
+      run.check(seen.heads.join() === "순번,지번 주소,도착,km,분,완료,메모", `${label}: 순서표의 열은 그대로`, seen.heads.join());
+      run.check(seen.cut <= 1 && ["'도보 ○m': 도로 끝에서 직선거리, 걷는 시간은 빠짐", "*: 추정값", "조사 완료로 뺀 필지 1곳"].every((t) => seen.footer.includes(t)), `${label}: 꼬리 첫 줄이 잘리지 않음`, `넘침 ${seen.cut}px · ${seen.footer}`);
+      await page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-walk-${orientation}.png`) });
+    }
+    run.check(session.errors.length === 0, "[인쇄] 걷는 거리: 화면 오류 없음", session.errors.join(" / "));
+    await session.context.close();
+  }
+
   // 긴 대중교통 노선이 섞인 30곳, 휴대폰에서 연 미리보기도 한 장
   for (const [label, options] of [["30곳 대중교통", { count: 30, transit: true }], ["18곳 휴대폰", { count: 18, viewport: { width: 390, height: 844 } }]]) {
     const other = await open(options);
@@ -1952,6 +2021,7 @@ async function checkPrint(browser, folder) {
       const r = await print(session, orientation, `print-far-${count}`);
       const label = `[인쇄] 먼 출발지(${name} ${count}곳) ${orientation === "landscape" ? "가로" : "세로"}`;
       run.check(r.pages === 1 && r.fits && r.numbers === count && r.tiles > 0, `${label}: 한 장, 지도(바탕 · 번호)와 표`, `PDF ${r.pages}쪽 · 번호 ${r.numbers}`);
+      checkZoom(r.zoom, farFrom(origin), label);
       const k = r.keymap;
       run.check(k && k.corner && k.tiles > 0 && k.paths >= 2 && k.footer && (wide === null || (wide ? k.ratio > 1.3 : k.ratio < 0.8)), `${label}: 왼쪽 위의 작은 지도(바탕 · 경로 · 네모, 경로를 따른 모양), 꼬리의 안내`, k ? `가로:세로 ${k.ratio.toFixed(2)} · 타일 ${k.tiles} · 선 ${k.paths} · 축척 ${k.scale}` : "작은 지도 없음");
       run.check(k && k.covered === 0, `${label}: 번호 · 점이 작은 지도에 가리지 않음`, k ? `가린 것 ${k.covered}` : "");
