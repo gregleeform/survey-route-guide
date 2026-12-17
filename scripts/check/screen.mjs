@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import ExcelJS from "exceljs";
 import { chromium, devices } from "playwright";
 import { SAMPLE_ORIGIN, SAMPLE_PARCELS, createRun, seconds, targetUrl } from "./common.mjs";
@@ -1904,7 +1905,20 @@ async function checkPrintWaiting(browser) {
       await id("print-run").and(page.locator(":enabled")).waitFor();
       const seconds = Math.round((Date.now() - started) / 1000);
       const missing = (await id("print-missing").count()) === 1 ? await id("print-missing").innerText() : "";
-      if (delayMs === null) run.check(seconds >= 29 && seconds <= 40 && missing.includes("지도 일부를 못 받았어요"), `[인쇄] ${label}: 30초 뒤에 알리고 [인쇄]를 켬`, `${seconds}초 · ${missing || "알림 없음"}`);
+      if (delayMs === null) {
+        run.check(seconds >= 29 && seconds <= 40 && missing.includes("지도 일부를 못 받았어요"), `[인쇄] ${label}: 30초 뒤에 알리고 [인쇄]를 켬`, `${seconds}초 · ${missing || "알림 없음"}`);
+        // 확인하라는 지도를 알림이 가리지 않는다 (PR #74 리뷰): 넓은 창과 휴대폰 폭
+        for (const size of [{ width: 1366, height: 768 }, { width: 360, height: 740 }]) {
+          await page.setViewportSize(size);
+          await page.waitForTimeout(300);
+          const seen = await page.evaluate(() => {
+            const note = document.querySelector('[data-testid="print-missing"]').getBoundingClientRect();
+            const scroll = document.querySelector(".print-preview .print-scroll").getBoundingClientRect();
+            return { overlap: Math.round(Math.max(0, Math.min(note.bottom, scroll.bottom) - Math.max(note.top, scroll.top))), inside: note.left >= -0.5 && note.right <= innerWidth + 0.5 };
+          });
+          run.check(seen.overlap === 0 && seen.inside, `[인쇄] ${label} ${size.width}px: 알림이 미리보기의 종이를 덮지 않음`, `겹친 높이 ${seen.overlap}px${seen.inside ? "" : " · 화면 밖"}`);
+        }
+      }
       else {
         const loaded = await page.evaluate(() => [...document.querySelectorAll('[data-testid="print-map"] img')].filter((i) => /skyview/.test(i.src)).every((i) => i.complete && i.naturalWidth > 0));
         run.check(loaded && missing === "", `[인쇄] ${label}: 다 받은 뒤에 눌리고 빠졌다는 알림 없음`, `${seconds}초 · ${loaded ? "다 받음" : "덜 받음"}${missing ? ` · ${missing}` : ""}`);
@@ -1913,6 +1927,146 @@ async function checkPrintWaiting(browser) {
     } finally {
       await context.close();
     }
+  }
+}
+
+/**
+ * PDF 첫 쪽의 내용이 종이 너비의 어디까지 가는지(0~1). Chrome이 넘치는 것 때문에 종이 전체를 줄여 찍으면 작아진다.
+ * 그림으로 바꾸는 pdftoppm(poppler)이 없으면 null (그때는 이 항목을 건너뛴다)
+ */
+function inkRight(pdfPath) {
+  let pgm;
+  try {
+    pgm = execFileSync("pdftoppm", ["-r", "20", "-f", "1", "-l", "1", "-gray", pdfPath], { maxBuffer: 1 << 24 });
+  } catch (e) {
+    if (e.code === "ENOENT") return null;
+    throw e;
+  }
+  const header = /^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(pgm.subarray(0, 40).toString("latin1"));
+  const [width, height] = [Number(header[1]), Number(header[2])];
+  const pixels = pgm.subarray(header[0].length);
+  for (let x = width - 1; x >= 0; x--) for (let y = 0; y < height; y++) if (pixels[y * width + x] < 200) return (x + 1) / width;
+  return 0;
+}
+
+/** 업무용 폰 QR 둘째 장 (플랜 25): 자차에서만 체크 칸, 켜면 두 장, 칸마다 번호 · 주소 · QR, 첫 장의 지도는 그대로 (가짜 응답) */
+async function checkPrintPhoneQr(browser, folder) {
+  const spread = (n) => ({ lat: 35.15 + (n % 6) * 0.012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.016 + (n % 2) * 0.003 });
+  const address = (n) => `부산광역시 기장군 ${["일광읍 횡계리", "장안읍 좌천리", "정관읍 두명리"][n % 3]} 산 ${1000 + n}-${n}`;
+  const open = async ({ viewport = { width: 1440, height: 1000 }, ...options }) => {
+    const context = await browser.newContext({ viewport, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await makeDays(page, { spread, address, split: false, ...options });
+    return { context, page, errors, id: (name) => page.getByTestId(name) };
+  };
+  const ready = (page, id) => id("print-run").and(page.locator(":enabled")).waitFor();
+  const pdfPages = async (page, name) => {
+    const path = join(folder, `${name}.pdf`);
+    const pdf = await page.pdf({ path, preferCSSPageSize: true, printBackground: true });
+    return { pages: (pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length, right: inkRight(path) };
+  };
+  const read = (page) => page.evaluate(() => {
+    const sheet = document.querySelector('[data-testid="print-qr-sheet"]');
+    if (!sheet) return null;
+    const px = sheet.getBoundingClientRect().width / sheet.offsetWidth; // 미리보기가 줄여 보이는 비율
+    const MM = (96 / 25.4) * px;
+    const box = sheet.getBoundingClientRect();
+    const cells = [...sheet.querySelectorAll('[data-testid="qr-cell"]')].map((c) => {
+      const svg = c.querySelector("svg");
+      const r = svg.getBoundingClientRect();
+      const inside = [...c.querySelectorAll("*")].every((e) => e.getBoundingClientRect().right <= box.right + 1 && e.getBoundingClientRect().bottom <= box.bottom + 1);
+      return { order: c.querySelector('[data-testid="qr-order"]').textContent, address: c.querySelector('[data-testid="qr-address"]').textContent, walk: c.querySelector('[data-testid="qr-walk"]')?.textContent ?? "", label: svg.getAttribute("aria-label"), link: c.getAttribute("data-link"), left: r.left / MM, top: r.top / MM, size: r.width / MM, inside };
+    });
+    let gap = Infinity;
+    for (const [i, a] of cells.entries()) for (const b of cells.slice(i + 1)) gap = Math.min(gap, Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top)) - a.size);
+    // 'P' 표시가 자기 번호에 붙어 있어 옆 칸 번호의 것으로 읽히지 않는지 (PR #74 리뷰)
+    const nodes = [...sheet.querySelectorAll('[data-testid="qr-cell"]')];
+    const badges = nodes.flatMap((c, i) => {
+      const badge = c.querySelector('[data-testid="qr-walk"]')?.getBoundingClientRect();
+      if (!badge) return [];
+      const own = c.querySelector('[data-testid="qr-order"]').getBoundingClientRect();
+      const next = nodes[i + 1]?.querySelector('[data-testid="qr-order"]').getBoundingClientRect();
+      const sameRow = next && Math.abs(next.top - own.top) < 2;
+      return [{ own: (badge.left - own.right) / MM, next: sameRow ? (next.left - badge.right) / MM : null }];
+    });
+    return { cells, gap, badges, header: sheet.querySelector("header").textContent, footer: sheet.querySelector("footer").textContent };
+  });
+
+  for (const [count, size] of [[1, 32], [12, 32], [18, 32], [30, 22]]) {
+    const walkAt = count === 30 ? 3 : 1;
+    const { context, page, errors, id } = await open({ count, roadEndAt: walkAt });
+    try {
+      await id("print").click();
+      await ready(page, id);
+      const box = id("print-qr-phone");
+      const off = !(await box.isChecked()) && (await read(page)) === null;
+      for (const orientation of ["landscape", "portrait"]) {
+        const label = `[업무용 폰 QR] ${count}곳 ${orientation === "landscape" ? "가로" : "세로"}`;
+        await id(`print-${orientation}`).click();
+        await ready(page, id);
+        if (await box.isChecked()) await box.uncheck();
+        const one = await pdfPages(page, `qr-off-${count}-${orientation}`);
+        await page.evaluate(() => (document.querySelector('[data-testid="print-map"]').dataset.same = "1"));
+        await box.check();
+        const stays = await id("print-run").isEnabled();
+        const sameMap = await page.evaluate(() => document.querySelector('[data-testid="print-map"]').dataset.same === "1");
+        const two = await pdfPages(page, `qr-on-${count}-${orientation}`);
+        run.check(off && one.pages === 1 && two.pages === 2 && stays && sameMap, `${label}: 처음엔 꺼짐 · 끄면 한 장, 켜면 두 장, 첫 장 지도는 그대로`, `끔 ${one.pages}쪽 · 켬 ${two.pages}쪽 · 인쇄 ${stays ? "켜짐" : "꺼짐"} · 지도 ${sameMap ? "그대로" : "다시 만듦"}`);
+        if (one.right === null) run.note(`${label}: pdftoppm이 없어 '줄지 않음'은 보지 못함`);
+        else run.check(one.right > 0.93 && Math.abs(two.right - one.right) < 0.02, `${label}: 두 장으로 찍어도 종이에 줄지 않음 (QR 크기 · 글자 그대로)`, `내용의 오른쪽 끝: 끔 ${(one.right * 100).toFixed(0)}% · 켬 ${(two.right * 100).toFixed(0)}%`);
+        const seen = await read(page);
+        const numbers = seen.cells.map((c) => c.order).join();
+        const wanted = Array.from({ length: count }, (_, i) => String(i + 1)).join();
+        run.check(numbers === wanted && seen.cells.every((c) => c.label === `${c.order}번 네이버 지도 QR` && c.inside && /산 \d+-\d+$/.test(c.address)), `${label}: 순서표와 같은 번호 · 주소(동 · 번지) · QR, 종이 안`, `번호 ${numbers.slice(0, 40)} · ${seen.cells[0].address}`);
+        run.check(seen.cells.every((c) => Math.abs(c.size - size) < 0.6) && (count === 1 || seen.gap >= 11.9), `${label}: QR ${size}mm, 옆 QR과 12mm 이상`, `QR ${seen.cells[0].size.toFixed(1)}mm · 가장 좁은 간격 ${count === 1 ? "-" : `${seen.gap.toFixed(1)}mm`}`);
+        const bad = seen.cells.filter((c) => {
+          const q = new URL(c.link.replace("nmap://", "https://x/")).searchParams;
+          return !c.link.startsWith("nmap://navigation?") || !q.get("dname").startsWith(`${c.order}번 `) || [...q.keys()].sort().join() !== "appname,dlat,dlng,dname";
+        });
+        // 걸어 들어가는 필지는 입력 번호(번지 끝)로 찾는다: 방문 순번과는 다를 수 있다
+        const walks = seen.cells.filter((c) => c.walk);
+        const walk = walks[0] ?? { walk: "", address: "", link: "nmap://x" };
+        run.check(bad.length === 0 && walks.length === 1 && walk.walk === "P 도보 300m" && walk.address.endsWith(`-${walkAt}`) && new URL(walk.link.replace("nmap://", "https://x/")).searchParams.get("dname")?.endsWith("차 세우는 곳"), `${label}: QR은 네이버 지도 앱 주소, 걸어 들어가는 필지는 'P 도보'와 차 세우는 곳`, `어긋난 칸 ${bad.length} · ${walk.walk}`);
+        run.check(seen.badges.length === 1 && seen.badges.every((b) => b.own >= 0 && b.own <= 3 && (b.next === null || b.next > b.own * 2)), `${label}: 'P' 표시가 자기 번호에 붙고 옆 칸 번호와는 떨어짐`, seen.badges.map((b) => `자기 번호와 ${b.own.toFixed(1)}mm · 다음 번호와 ${b.next === null ? "-(줄 끝)" : `${b.next.toFixed(1)}mm`}`).join() || "표시 없음");
+        run.check(seen.header.includes("업무용 폰 QR (네이버 지도 앱)") && seen.header.includes(`${count}필지`) && seen.header.includes("옆 QR이 잡히면 손으로 가려요") && (count === 1 || seen.header.includes("주소의 앞부분: 부산광역시 기장군")) && seen.footer.includes("번호는 순서표와 같아요"), `${label}: 머리 · 꼬리 글`, seen.header);
+        await page.locator('[data-testid="print-qr-sheet"]').screenshot({ path: join(folder, `qr-sheet-${count}-${orientation}.png`) });
+      }
+      await id("print-close").click();
+      await id("print").click();
+      await ready(page, id);
+      run.check(!(await id("print-qr-phone").isChecked()) && (await read(page)) === null, `[업무용 폰 QR] ${count}곳: 닫았다 열면 다시 꺼짐`);
+      run.check(errors.length === 0, `[업무용 폰 QR] ${count}곳: 화면 오류 없음`, errors.join(" / "));
+    } finally {
+      await context.close();
+    }
+  }
+
+  // 대중교통에는 없고, 나눈 동선은 고른 일차만, 휴대폰 폭 360px에서도 체크 칸의 글이 잘리지 않는다
+  {
+    const { context, page, id } = await open({ count: 6, transit: true });
+    await id("print").click();
+    await ready(page, id);
+    run.check((await id("print-qr-phone").count()) === 0, "[업무용 폰 QR] 대중교통: 체크 칸 없음");
+    await context.close();
+  }
+  {
+    const { context, page, id } = await open({ count: 20, split: true, viewport: { width: 360, height: 800 } });
+    await page.getByRole("tab", { name: /2일차/ }).click();
+    await id("print").click();
+    await ready(page, id);
+    await id("print-qr-phone").check();
+    const seen = await read(page);
+    run.check(seen.cells.map((c) => c.order).join() === "1,2" && seen.header.includes("2일차"), "[업무용 폰 QR] 2일차: 그날의 필지만", `${seen.cells.length}칸 · ${seen.header.slice(0, 40)}`);
+    const row = await page.evaluate(() => {
+      const el = document.querySelector('[data-testid="print-qr-option"]');
+      return { cut: [el, ...el.querySelectorAll("*")].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== "visible").length, inside: el.getBoundingClientRect().right <= innerWidth + 0.5, sideways: el.scrollWidth - el.clientWidth };
+    });
+    run.check(row.inside && row.cut === 0 && row.sideways <= 1, "[업무용 폰 QR] 360px: 체크 칸의 글이 잘리지 않음", JSON.stringify(row));
+    await page.screenshot({ path: join(folder, "qr-option-mobile.png") });
+    await context.close();
   }
 }
 
@@ -2627,6 +2781,7 @@ await run.main(async () => {
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
     await checkPrintWaiting(browser).catch((e) => run.check(false, "[인쇄 기다림]", e instanceof Error ? e.message : String(e)));
     await checkPrintLogo(browser, folder).catch((e) => run.check(false, "[인쇄 로고]", e instanceof Error ? e.message : String(e)));
+    await checkPrintPhoneQr(browser, folder).catch((e) => run.check(false, "[업무용 폰 QR]", e instanceof Error ? e.message : String(e)));
     await checkNavSend(browser, folder).catch((e) => run.check(false, "[내비로 보내기]", e instanceof Error ? e.message : String(e)));
     await checkOg(browser).catch((e) => run.check(false, "[링크 미리보기]", e instanceof Error ? e.message : String(e)));
     await checkGo(browser, folder).catch((e) => run.check(false, "[내비 목록]", e instanceof Error ? e.message : String(e)));

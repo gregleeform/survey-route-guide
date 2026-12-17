@@ -243,6 +243,10 @@ body {
     background: #fff !important;
     box-shadow: none !important;
   }
+  /* 업무용 폰 QR 둘째 장은 새 쪽에서 시작한다 */
+  .print-preview .print-second {
+    break-before: page;
+  }
   .print-preview .print-scale {
     transform: none !important;
     width: auto !important;

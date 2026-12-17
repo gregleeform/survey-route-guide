@@ -48,6 +48,7 @@ export const GUIDE_CHAPTERS: GuideChapter[] = [
       { id: "field-print", title: "인쇄용 화면" },
       { id: "field-excel", title: "엑셀 내려받기" },
       { id: "field-navi", title: "내비로 보내기" },
+      { id: "field-phone-qr", title: "업무용 폰 QR" },
     ],
   },
   { id: "notes", no: 6, title: "알아 두세요", summary: "헷갈리기 쉬운 것" },

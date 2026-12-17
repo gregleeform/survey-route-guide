@@ -110,7 +110,8 @@ export default function PrintSheet({
 
       <div className={`flex min-h-0 ${landscape ? "flex-row" : "flex-col"}`} style={{ height: mm(layout.bodyMm), gap: landscape ? mm(layout.gapMm) : 0 }}>
         <div className="shrink-0" style={{ width: mm(layout.map.width), marginTop: mm(1) }}>
-          <div data-testid="print-map-box" className="relative overflow-hidden border border-black" style={{ width: mm(layout.map.width), height: mm(layout.map.height - 1) }}>
+          {/* contain: 지도 안의 넘치는 층(타일 · 확대해 줄인 지도)이 밖으로 새면, 두 장으로 찍을 때 Chrome이 그 폭까지 셈해 종이를 줄여 찍는다(플랜 25) */}
+          <div data-testid="print-map-box" className="relative overflow-hidden border border-black [contain:strict]" style={{ width: mm(layout.map.width), height: mm(layout.map.height - 1) }}>
             {map}
             <span className="absolute right-2 top-2 z-10 flex flex-col items-center rounded border border-black bg-white px-1 font-bold leading-none" style={{ fontSize: "9pt" }}>
               ▲<span>북</span>
@@ -209,7 +210,7 @@ export default function PrintSheet({
         <p className="truncate">
           {settings.mode === "car" ? "카카오 길찾기 기준(만든 때의 교통 상황)" : "카카오 길찾기 기준"} · 인쇄 {new Date().toLocaleDateString("ko-KR")}
           {keymapShown && " · 왼쪽 위 작은 지도: 전체 동선"}
-          {qrLink && " · QR: 출발지 · 주소는 담지 않음(번호는 이 표와 같음)"}
+          {qrLink && " · 머리의 QR: 출발지 · 주소는 담지 않음(번호는 이 표와 같음)"}
         </p>
       </footer>
     </div>
