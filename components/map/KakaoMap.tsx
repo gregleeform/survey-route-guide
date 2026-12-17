@@ -472,12 +472,12 @@ export default function KakaoMap({
     const map = mapRef.current;
     if (!mapReady || !kakao || !map || !route) return;
     const overlays = chipsOf(route, views.parking).map((chip) => {
-      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(chip.point.lat, chip.point.lng), content: climbElement(chip.rise, chip.color, ratio), xAnchor: 0.5, yAnchor: 0.5, zIndex: 4 });
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(chip.point.lat, chip.point.lng), content: climbElement(chip.rise, chip.color), xAnchor: 0.5, yAnchor: 0.5, zIndex: 4 });
       overlay.setMap(map);
       return overlay;
     });
     return () => overlays.forEach((o) => o.setMap(null));
-  }, [mapReady, route, views.parking, ratio]);
+  }, [mapReady, route, views.parking]);
 
   // 방향 화살표: 화면 안의 것만, 확대 단계에 맞춘 크기로
   useEffect(() => {

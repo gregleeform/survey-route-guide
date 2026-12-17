@@ -123,11 +123,10 @@ export function printParkingElement(ratio = 1): HTMLElement {
 export const CLIMB_CHIP = { width: 52, height: 20 };
 
 /** 걸어서 오르는 구간의 "▲60m" 칩 */
-export function climbElement(rise: number, color: string, ratio = 1): HTMLElement {
+export function climbElement(rise: number, color: string): HTMLElement {
   const el = document.createElement("div");
   el.dataset.testid = "climb-chip";
   el.textContent = `▲${rise}m`;
-  const px = (v: number) => `${v * ratio}px`; // 인쇄 지도는 ratio배로 그려 줄인다
-  el.style.cssText = `border:${px(2)} solid ${color};border-radius:${px(10)};background:#fff;color:#111827;padding:0 ${px(5)};font:700 ${px(11)}/${px(16)} sans-serif;white-space:nowrap;pointer-events:none`;
+  el.style.cssText = `border:2px solid ${color};border-radius:10px;background:#fff;color:#111827;padding:0 5px;font:700 11px/16px sans-serif;white-space:nowrap;pointer-events:none`;
   return el;
 }
