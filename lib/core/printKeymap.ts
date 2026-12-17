@@ -13,11 +13,12 @@ export const KEYMAP_RATIO = 4;
 export const KEYMAP_AREA_MM2 = 900;
 export const KEYMAP_LONG_MM = 42;
 export const KEYMAP_SHORT_MM = 18;
+/** 작은 지도 둘레의 흰 띠 (px). 번호 · '출발지' 표시는 띠도 덮지 않는다 */
+export const KEYMAP_BAND_PX = 4;
 /** 큰 지도의 왼쪽 위 모서리에서 띄우는 거리 (mm) */
 export const KEYMAP_INSET_MM = 2;
-/** 이름표 한 줄의 높이와, 긴 이름표("전체 동선 · 네모 = 큰 지도")가 들어가는 너비 (mm) */
+/** 작은 지도 그림 위의 제목("전체 동선") 한 줄의 높이 (mm) */
 const LABEL_LINE_MM = 3.5;
-const FULL_LABEL_MM = 36;
 /** 가운데에 맞췄을 때 작은 지도 둘레에 점 · 길이 이만큼은 떨어져 있어야 여백을 두지 않는다 (px) */
 const CLEAR_PX = 10;
 /** '출발지' 표시와 작은 지도 사이의 틈 (px) */
@@ -26,9 +27,7 @@ const SIGN_GAP_PX = 4;
 export type PrintKeymap = {
   /** 작은 지도(그림)의 크기 (mm) */
   size: Size;
-  /** 그림 위의 이름표를 길게 쓸 수 있는지 (좁으면 "전체 동선"만) */
-  fullLabel: boolean;
-  /** 이름표까지 담은 상자의 자리 (큰 지도 칸의 왼쪽 위에서, mm) */
+  /** 제목까지 담은 상자의 자리 (큰 지도 칸의 왼쪽 위에서, mm) */
   box: Size & { left: number; top: number };
   /** 큰 지도에서 비운 쪽(가릴 것이 없으면 비우지 않고 가운데에 맞춘다)과, 맞출 때의 여백 (px) */
   side: "none" | "top" | "left";
@@ -92,9 +91,8 @@ export function printKeymap(all: readonly Coord[], near: readonly Coord[], map: 
     width: Math.round(clamp(Math.sqrt(KEYMAP_AREA_MM2 * aspect), KEYMAP_SHORT_MM, KEYMAP_LONG_MM)),
     height: Math.round(clamp(Math.sqrt(KEYMAP_AREA_MM2 / aspect), KEYMAP_SHORT_MM, KEYMAP_LONG_MM)),
   };
-  const fullLabel = size.width >= FULL_LABEL_MM;
   const box = { left: KEYMAP_INSET_MM, top: KEYMAP_INSET_MM, width: size.width, height: size.height + LABEL_LINE_MM };
-  const keymap = { size, fullLabel, box, fit: close.fit };
+  const keymap = { size, box, fit: close.fit };
 
   // 가운데에 맞춰도 작은 지도가 덮는 것이 없으면 그대로 둔다 (한 쪽을 비우면 필지와 길이 치우친다)
   if (!hidden(close, view, box, [...near.map((p) => [p]), ...paths])) return { ...keymap, side: "none", padding: PAPER_PADDING };
@@ -173,4 +171,37 @@ function nearestFree(from: Point, area: Rect, free: (p: Point) => boolean): Poin
     if (found) return found;
   }
   return from;
+}
+
+/** 작은 지도의 이름표와 가리키는 것 사이의 틈 (px) */
+const TAG_GAP_PX = 2;
+
+export type TagSide = "above" | "below" | "right" | "left";
+
+/**
+ * 작은 지도 안의 이름표("큰 지도" · "출발지") 자리: sides 순서대로 anchor(가리키는 것) 옆을 보며, 상자(box) 안으로 당겨
+ * anchor · obstacles(다른 것과 카카오 로고)와 겹치지 않는 첫 자리. 그런 곳이 없으면 가장 덜 겹치는 자리.
+ */
+export function tagSpot(anchor: Rect, tag: Size, box: Size, obstacles: readonly Rect[], sides: readonly TagSide[]): Rect {
+  const middle = { x: (anchor.left + anchor.right) / 2, y: (anchor.top + anchor.bottom) / 2 };
+  const over = (a: Rect, b: Rect) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const place = (left: number, top: number): Rect => {
+    const x = clamp(left, 0, box.width - tag.width);
+    const y = clamp(top, 0, box.height - tag.height);
+    return { left: x, top: y, right: x + tag.width, bottom: y + tag.height };
+  };
+  let best: { rect: Rect; overlap: number } | null = null;
+  for (const side of sides) {
+    // 가운데 맞춤 → 한쪽 끝 맞춤 → 다른 쪽 끝 맞춤
+    const spots =
+      side === "above" || side === "below"
+        ? [middle.x - tag.width / 2, anchor.left, anchor.right - tag.width].map((x) => place(x, side === "below" ? anchor.bottom + TAG_GAP_PX : anchor.top - TAG_GAP_PX - tag.height))
+        : [middle.y - tag.height / 2, anchor.top, anchor.bottom - tag.height].map((y) => place(side === "right" ? anchor.right + TAG_GAP_PX : anchor.left - TAG_GAP_PX - tag.width, y));
+    for (const rect of spots) {
+      const overlap = [anchor, ...obstacles].reduce((sum, o) => sum + over(rect, o), 0);
+      if (overlap === 0) return rect;
+      if (!best || overlap < best.overlap) best = { rect, overlap };
+    }
+  }
+  return best!.rect;
 }

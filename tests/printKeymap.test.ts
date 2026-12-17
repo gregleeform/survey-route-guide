@@ -1,9 +1,9 @@
 // 플랜 20: 인쇄 지도의 필지 확대 + 작은 전체 지도 (지도 SDK와 무관한 순수 계산)
 
 import { describe, expect, it } from "vitest";
-import { spreadLabels } from "@/lib/core/mapLabels";
+import { spreadLabels, type Rect } from "@/lib/core/mapLabels";
 import { daysDrawing } from "@/lib/core/mapDrawing";
-import { KEYMAP_AREA_MM2, KEYMAP_LONG_MM, KEYMAP_SHORT_MM, originSign, PAPER_PADDING, printKeymap } from "@/lib/core/printKeymap";
+import { KEYMAP_AREA_MM2, KEYMAP_LONG_MM, KEYMAP_SHORT_MM, originSign, PAPER_PADDING, printKeymap, tagSpot } from "@/lib/core/printKeymap";
 import { offsetCoord } from "@/lib/core/roadEnd";
 import { planRoute } from "@/lib/core/route";
 import type { Coord, Parcel, RouteSettings } from "@/lib/core/types";
@@ -69,10 +69,9 @@ describe("printKeymap — 작은 지도의 모양", () => {
     }
   });
 
-  it("폭이 좁으면 이름표를 짧게 쓰고, 상자는 이름표 한 줄까지다", () => {
+  it("상자는 그림 위의 제목 한 줄까지다", () => {
     const narrow = printKeymap([...near, at(0, -200000)], near, MAP)!;
     const wide = printKeymap([...near, at(-200000, 0)], near, MAP)!;
-    expect([narrow.fullLabel, wide.fullLabel]).toEqual([false, true]);
     expect(narrow.box.height - narrow.size.height).toBe(wide.box.height - wide.size.height);
     expect(narrow.box.height).toBeGreaterThan(narrow.size.height);
     expect(narrow.box.width).toBe(narrow.size.width);
@@ -237,5 +236,44 @@ describe("printKeymap — 4배 판정은 실제 배율의 비로 한다 (플랜 
   it("4배에 못 미치면 넣지 않고, 4배를 넘으면 넣는다", () => {
     for (const ratio of [2.2, 3, 3.8]) expect(printKeymap([...near, originFor(ratio)], near, MAP), `${ratio}배`).toBeNull();
     for (const ratio of [4.2, 5, 7]) expect(printKeymap([...near, originFor(ratio)], near, MAP), `${ratio}배`).not.toBeNull();
+  });
+});
+
+describe("tagSpot — 작은 지도의 이름표 자리 (플랜 24: 네모 · 출발지 · 카카오 로고와 겹치지 않게)", () => {
+  const box = { width: 160, height: 68 };
+  const tag = { width: 38, height: 13 };
+  const overlaps = (a: Rect, b: Rect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0;
+  const inside = (r: Rect) => r.left >= 0 && r.top >= 0 && r.right <= box.width && r.bottom <= box.height;
+  const at = (x: number, y: number, w = 14, h = 14): Rect => ({ left: x - w / 2, top: y - h / 2, right: x + w / 2, bottom: y + h / 2 });
+
+  it("바라는 쪽이 비어 있으면 그쪽 가운데에 붙인다", () => {
+    const anchor = at(80, 20, 20, 20);
+    const below = tagSpot(anchor, tag, box, [], ["below", "above"]);
+    expect(below.top).toBeGreaterThanOrEqual(anchor.bottom);
+    expect((below.left + below.right) / 2).toBeCloseTo(80, 0);
+    const above = tagSpot(at(80, 40), tag, box, [], ["above", "below"]);
+    expect(above.bottom).toBeLessThanOrEqual(at(80, 40).top);
+  });
+
+  it("상자를 벗어나면 안으로 당기고, 가리키는 것은 덮지 않는다", () => {
+    const corner = at(8, 60);
+    const r = tagSpot(corner, tag, box, [], ["below", "above"]);
+    expect(inside(r)).toBe(true);
+    expect(overlaps(r, corner)).toBe(false);
+  });
+
+  it("네모 · 출발지 · 로고가 가로막으면 다른 쪽을 고른다 (가로로 긴 · 세로로 긴 · 정사각 작은 지도)", () => {
+    for (const size of [{ width: 159, height: 68 }, { width: 68, height: 159 }, { width: 113, height: 113 }]) {
+      const logo = { left: 0, top: size.height - 18, right: 40, bottom: size.height };
+      // 출발지가 왼쪽 아래(로고 옆), 네모가 그 위쪽 가까이
+      for (const [origin, frame] of [[at(20, size.height - 24), at(30, size.height - 46, 20, 20)], [at(size.width - 12, 12), at(size.width / 2, size.height / 2, 24, 24)], [at(12, 12), at(size.width - 20, size.height - 30, 20, 20)]]) {
+        const big = tagSpot(frame, tag, size, [origin, logo], ["below", "above", "right", "left"]);
+        const from = tagSpot(origin, tag, size, [frame, logo, big], ["above", "below", "right", "left"]);
+        for (const [a, others] of [[big, [frame, origin, logo]], [from, [origin, frame, logo, big]]] as const) {
+          expect(a.left >= 0 && a.top >= 0 && a.right <= size.width && a.bottom <= size.height).toBe(true);
+          for (const b of others) expect(overlaps(a, b), `${JSON.stringify(size)} ${JSON.stringify(a)} ${JSON.stringify(b)}`).toBe(false);
+        }
+      }
+    }
   });
 });

@@ -1890,6 +1890,18 @@ async function checkPrint(browser, folder) {
           footer: root.querySelector("footer").textContent.includes("작은 지도: 전체 동선"),
           scale: root.querySelector('[data-testid="print-scale"]')?.textContent ?? "",
         };
+        // 이름표 (플랜 24): 서로 · 네모 · 출발지 · 카카오 로고와 겹치지 않고 그림 안에
+        const holderMap = keymap.querySelector('[data-testid="print-keymap-map"]').getBoundingClientRect();
+        const rectOf = (el) => el?.getBoundingClientRect() ?? null;
+        const tags = [...keymap.querySelectorAll('[data-testid="keymap-tag"]')].map((t) => ({ text: t.textContent, rect: t.getBoundingClientRect() }));
+        const frame = rectOf([...keymap.querySelectorAll("svg path")].find((p) => p.style.stroke === "rgb(194, 65, 12)" || (p.getAttribute("stroke") ?? "").toLowerCase() === "#c2410c"));
+        const originMark = rectOf(inner.find((i) => decodeURIComponent(i.src).includes("rx='6' fill='#111827'")));
+        const logo = rectOf(keymap.querySelector('a[href*="kakao"]'));
+        const others = [frame, originMark, logo];
+        small.title = keymap.querySelector("p").textContent;
+        small.tags = tags.map((t) => t.text).join();
+        small.found = others.map((r) => r !== null && r.width > 0);
+        small.clear = tags.every((t, i) => others.every((r) => !r || !over(t.rect, r)) && tags.slice(i + 1).every((u) => !over(t.rect, u.rect)) && t.rect.left >= holderMap.left - 1 && t.rect.right <= holderMap.right + 1 && t.rect.top >= holderMap.top - 1 && t.rect.bottom <= holderMap.bottom + 1);
       }
       // 꽉 차게 확대 (플랜 24): 지도를 칸의 1~2배로 그려 줄인다. 축척 막대는 줄인 뒤의 실제 거리와 맞아야 한다
       const holder = root.querySelector('[data-testid="print-map-box"]');
@@ -2023,10 +2035,11 @@ async function checkPrint(browser, folder) {
       run.check(r.pages === 1 && r.fits && r.numbers === count && r.tiles > 0, `${label}: 한 장, 지도(바탕 · 번호)와 표`, `PDF ${r.pages}쪽 · 번호 ${r.numbers}`);
       checkZoom(r.zoom, farFrom(origin), label);
       const k = r.keymap;
-      run.check(k && k.corner && k.tiles > 0 && k.paths >= 2 && k.footer && (wide === null || (wide ? k.ratio > 1.3 : k.ratio < 0.8)), `${label}: 왼쪽 위의 작은 지도(바탕 · 경로 · 네모, 경로를 따른 모양), 꼬리의 안내`, k ? `가로:세로 ${k.ratio.toFixed(2)} · 타일 ${k.tiles} · 선 ${k.paths} · 축척 ${k.scale}` : "작은 지도 없음");
+      run.check(k && k.corner && k.tiles > 0 && k.paths >= 3 && k.footer && (wide === null || (wide ? k.ratio > 1.3 : k.ratio < 0.8)), `${label}: 왼쪽 위의 작은 지도(바탕 · 경로 · 네모, 경로를 따른 모양), 꼬리의 안내`, k ? `가로:세로 ${k.ratio.toFixed(2)} · 타일 ${k.tiles} · 선 ${k.paths} · 축척 ${k.scale}` : "작은 지도 없음");
       run.check(k && k.covered === 0, `${label}: 번호 · 점이 작은 지도에 가리지 않음`, k ? `가린 것 ${k.covered}` : "");
       run.check(k && k.sign === true, `${label}: '출발지' 표시가 지도 안에, 작은 지도 · 번호와 겹치지 않음`, k ? String(k.sign) : "");
       run.check(k && k.signText === "출발지", `${label}: 표시의 글자는 "출발지"`, k ? k.signText : "");
+      run.check(k && k.title === "전체 동선" && k.tags === "큰 지도,출발지" && k.found.every(Boolean) && k.clear, `${label}: 작은 지도의 이름표 "큰 지도" · "출발지"가 네모 · 출발지 · 로고와 겹치지 않음`, k ? `제목 ${k.title} · 이름표 ${k.tags} · 네모/출발지/로고 ${k.found.join("/")} · ${k.clear ? "겹침 없음" : "겹침"}` : "작은 지도 없음");
       await session.page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-far-${count}-${orientation}.png`) });
     }
     run.check(session.errors.length === 0, `[인쇄] 먼 출발지(${name}): 화면 오류 없음`, session.errors.join(" / "));

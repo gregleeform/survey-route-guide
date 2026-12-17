@@ -8,7 +8,7 @@ import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, ORIGIN_SIGN, orderLa
 import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels, type Rect } from "@/lib/core/mapLabels";
-import { originSign, type PrintKeymap } from "@/lib/core/printKeymap";
+import { KEYMAP_BAND_PX, originSign, type PrintKeymap } from "@/lib/core/printKeymap";
 import { PAPER_PADDING, paperZoom } from "@/lib/core/printScale";
 import { DEFAULT_AREA, markerArea } from "@/lib/core/mapArea";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
@@ -576,7 +576,8 @@ export default function KakaoMap({
     const blocked: Rect[] = [];
     if (keymap) {
       const { left, top, width, height } = keymap.box;
-      blocked.push({ left: left * PX_PER_MM, top: top * PX_PER_MM, right: (left + width) * PX_PER_MM, bottom: (top + height) * PX_PER_MM });
+      const band = KEYMAP_BAND_PX + 1; // 둘레의 검은 테와 흰 띠
+      blocked.push({ left: left * PX_PER_MM - band, top: top * PX_PER_MM - band, right: (left + width) * PX_PER_MM + band, bottom: (top + height) * PX_PER_MM + band });
       const corners: Rect[] = [
         { left: box.width - NORTH_BADGE.width, top: 0, right: box.width, bottom: NORTH_BADGE.height },
         { left: 0, top: box.height - MAP_LOGO.height / r, right: MAP_LOGO.width / r, bottom: box.height }, // 카카오 로고는 지도 안에 있어 함께 줄어든다
