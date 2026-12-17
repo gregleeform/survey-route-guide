@@ -56,8 +56,8 @@ export default function PrintPreview({
   /** 지도를 다시 만드는 조건 (방향 · 지도 종류): 이것이 바뀌면 타일을 다시 받는다 */
   const shape = `${orientation}-${sky ? "sky" : "road"}`;
   /** 지도를 다 받았을 때의 확대 수준 (화면 1px이 몇 m)과 보이는 범위 */
-  const [ready, setReady] = useState<{ shape: string; mpp: number; view: Bounds } | null>(null);
-  const [keymapReady, setKeymapReady] = useState<string | null>(null);
+  const [ready, setReady] = useState<{ shape: string; mpp: number; view: Bounds; missing: boolean } | null>(null);
+  const [keymapReady, setKeymapReady] = useState<{ shape: string; missing: boolean } | null>(null);
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => {
     const resize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
@@ -94,13 +94,13 @@ export default function PrintPreview({
 
   const dayParcels = useMemo(() => parcels.filter((p) => plan.orderIds.includes(p.id)), [parcels, plan]);
   const drawing = useMemo(() => daysDrawing(settings, [plan], dayParcels, { color, topDay: 0, hiddenDays: [] }), [settings, plan, dayParcels, color]);
-  // 같은 값을 다시 알리면 그대로 둔다 (작은 지도를 다시 만들지 않게)
-  const onReady = useCallback(
-    (mpp: number, view: Bounds) =>
-      setReady((r) => (r && r.shape === shape && r.mpp === mpp && JSON.stringify(r.view) === JSON.stringify(view) ? r : { shape, mpp, view })),
-    [shape],
-  );
-  const onKeymapReady = useCallback(() => setKeymapReady(shape), [shape]);
+  const onReady = useCallback((mpp: number, view: Bounds, missing: boolean) => setReady({ shape, mpp, view, missing }), [shape]);
+  const onKeymapReady = useCallback((missing: boolean) => setKeymapReady({ shape, missing }), [shape]);
+  /** 지도를 다시 맞추기 시작했다(지도 칸이 바뀜 등): 지난 축척 · 범위로는 인쇄하지 않는다 */
+  const onStale = useCallback(() => {
+    setReady(null);
+    setKeymapReady(null);
+  }, []);
   const big = ready?.shape === shape ? ready : null;
   const mpp = big?.mpp ?? null;
   // 첫 구간을 1번에서 출발지 쪽으로 (인쇄 지도의 '출발지' 표시)
@@ -125,20 +125,18 @@ export default function PrintPreview({
   // 출발지가 멀면 큰 지도는 필지에 맞추고 전체 동선은 작은 지도로 (지도 칸의 테두리 1mm를 뺀 크기로 정한다)
   const { width: mapWidth, height: mapHeight } = layout.map;
   const keymap = useMemo(() => printKeymap(drawing.points, drawing.near, { width: mapWidth, height: mapHeight - 1 }, drawing.between), [drawing, mapWidth, mapHeight]);
-  const prepared = mpp !== null && (!keymap || keymapReady === shape);
+  const prepared = mpp !== null && (!keymap || keymapReady?.shape === shape);
+  /** 30초가 지나도 타일을 다 못 받은 지도가 있다 */
+  const missing = prepared && (!!big?.missing || (!!keymap && !!keymapReady?.missing));
   /** 방향이나 지도 종류를 바꾸면 지도를 다시 만든다 */
-  const restart = () => {
-    setReady(null);
-    setKeymapReady(null);
-  };
   const choose = (o: Orientation) => {
     if (o === orientation) return;
-    restart();
+    onStale();
     setOrientation(o);
   };
   const chooseSky = (next: boolean) => {
     if (next === sky) return;
-    restart();
+    onStale();
     setSky(next);
   };
   // 미리보기는 여백까지 포함한 A4 종이를 창에 맞게 줄여 보여 준다 (인쇄할 때는 원래 크기이고 여백은 @page가 넣는다)
@@ -183,6 +181,11 @@ export default function PrintPreview({
           지도 준비 중… 끝나면 [인쇄]가 눌려요
         </p>
       )}
+      {missing && (
+        <p role="status" data-testid="print-missing" className="no-print pointer-events-none absolute left-1/2 top-16 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg border border-amber-600 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900 shadow-lg">
+          지도 일부를 못 받았어요. 빈 곳이 있는지 보고 인쇄해 주세요
+        </p>
+      )}
       <div className="print-scroll min-h-0 flex-1 overflow-auto p-3">
         <div className="print-frame mx-auto overflow-hidden bg-white shadow-xl" style={{ width: paper.width * PX_PER_MM * scale, height: paper.height * PX_PER_MM * scale }}>
           <div className="print-scale origin-top-left" style={{ transform: `scale(${scale})`, width: `${paper.width}mm`, height: `${paper.height}mm`, padding: `${MARGIN_MM}mm` }}>
@@ -218,7 +221,7 @@ export default function PrintPreview({
                     renderMenu={() => null}
                     views={PAPER_VIEWS}
                     toggles={null}
-                    paper={{ onReady, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg, sky }}
+                    paper={{ onReady, onStale, cell: layout.map, labelScale: PAPER_LABEL_SCALE, keymap, firstLeg, sky }}
                   />
                   {keymap && big && <PrintKeymap key={`keymap-${orientation}`} keymap={keymap} drawing={drawing} origin={settings.origin.coord} view={big.view} onReady={onKeymapReady} />}
                 </>

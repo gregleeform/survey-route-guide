@@ -332,7 +332,7 @@ const overlaps = (map) => map.evaluate((el) => {
 });
 
 /** 가짜 길찾기 응답으로 20곳을 두 날로 나눈 결과 화면을 만든다(실제 호출 없음). legs로 구간 조회를 늦추고 횟수를 센다 */
-async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false, heightAt, estimate = false } = {}) {
+async function makeDays(page, { roadEndAt, count = 20, split = true, address = (n) => `확인용 지점 ${n}`, spread, transit = false, noHeights = false, heightAt, estimate = false, heightGate } = {}) {
   const id = (name) => page.getByTestId(name);
   const legs = { delay: 0, calls: 0, fail: estimate }; // estimate: 시간표와 구간 값을 모두 추정값으로
   const json = (body, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
@@ -347,7 +347,10 @@ async function makeDays(page, { roadEndAt, count = 20, split = true, address = (
     return r.fulfill(json({ minutes: grid((i, j) => (i === j ? 0 : 3 + Math.abs(i - j))), km: grid((i, j) => (i === j ? 0 : 1)), estimated: grid((i, j) => estimate && i !== j), roadEnds, noRoad: [] }));
   });
   // 해발: 북동쪽일수록 높아지게 해서(출발지 100m) 걸어 오르는 구간이 생기게 한다
-  await page.route("**/api/elevation", (r) => r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(heightAt ? heightAt(p) : 100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) })));
+  await page.route("**/api/elevation", async (r) => {
+    await heightGate; // 있으면 열어 줄 때까지 해발을 늦게 보낸다
+    return r.fulfill(noHeights ? json({}, 500) : json({ heights: r.request().postDataJSON().points.map((p) => Math.round(heightAt ? heightAt(p) : 100 + (p.lat - 35.15) * 3000 + (p.lng - 129.04) * 3000)) }));
+  });
   // 구간 조회는 늦게 오게 할 수 있다(확인 중 검사)
   await page.route("**/api/route-legs", async (r) => {
     const { points } = r.request().postDataJSON();
@@ -1814,7 +1817,6 @@ async function checkViews(browser, view, folder) {
   }
 }
 
-/** A4 인쇄: 미리보기에서 PDF로 뽑아 늘 한 장인지, 고른 날만 들어가는지 본다 (가짜 응답) */
 /** 꽉 차게 확대 (플랜 24): 줄이는 비율은 1~2, 마커가 지도 칸 안에 있고, 축척 막대가 두 필지의 실제 거리와 3% 안에서 맞는다 */
 function checkZoom(zoom, coordOf, label) {
   run.check(zoom.ratio >= 1 && zoom.ratio < 2 && zoom.inside, `${label}: 지도를 칸의 1~2배로 그려 줄임, 마커는 모두 칸 안`, `비율 ${zoom.ratio.toFixed(2)} · 마커가 채운 정도 ${(zoom.fill * 100).toFixed(0)}%${zoom.inside ? "" : " · 칸 밖 마커 있음"}`);
@@ -1829,6 +1831,124 @@ function checkZoom(zoom, coordOf, label) {
   run.check(off < 0.03, `${label}: 축척 막대가 줄인 뒤의 실제 거리와 맞음`, `막대 ${zoom.bar.label} = ${zoom.bar.px}px · 두 필지 ${Math.round(meters)}m = ${far.px.toFixed(0)}px · 어긋남 ${(off * 100).toFixed(1)}%`);
 }
 
+/** 인쇄 준비의 기다림 (PR #72 리뷰): 지도 칸이 늦게 바뀌면 축척이 따라 바뀌고, 사진 타일을 다 받기 전에는 [인쇄]가 눌리지 않는다 */
+async function checkPrintWaiting(browser) {
+  const spread = (n) => ({ lat: 35.15 + (n % 6) * 0.012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.016 + (n % 2) * 0.003 });
+  const open = async (options) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await makeDays(page, { split: false, spread, ...options });
+    return { context, page, errors, id: (name) => page.getByTestId(name) };
+  };
+
+  // 해발이 미리보기가 준비된 뒤에 오면 아래에 고도 띠가 생겨 지도 칸이 줄어든다
+  for (const [count, orientation] of [[18, "landscape"], [30, "portrait"]]) {
+    const label = `[인쇄] 늦은 해발 ${count}곳 ${orientation === "landscape" ? "가로" : "세로"}`;
+    let openGate;
+    const heightGate = new Promise((resolve) => (openGate = resolve));
+    const { context, page, errors, id } = await open({ count, heightGate });
+    try {
+      await id("print").click();
+      await id(`print-${orientation}`).click();
+      await id("print-run").and(page.locator(":enabled")).waitFor();
+      await page.waitForTimeout(1500);
+      openGate();
+      await id("print-elevation").waitFor();
+      await page.waitForTimeout(100);
+      await id("print-run").and(page.locator(":enabled")).waitFor(); // [인쇄]가 눌리는 순간의 축척을 본다
+      const seen = await page.evaluate(() => {
+        const root = document.querySelector('[data-testid="print-sheet"]');
+        const map = root.querySelector('[data-testid="print-map"]');
+        const holder = root.querySelector('[data-testid="print-map-box"]');
+        const preview = holder.getBoundingClientRect().width / holder.offsetWidth;
+        const images = [...map.querySelectorAll("img")];
+        const dots = images.filter((i) => i.title && decodeURIComponent(i.src).includes("r='4.5'")).map((i) => {
+          const r = i.getBoundingClientRect();
+          return { address: i.title, x: (r.left + r.width / 2) / preview, y: (r.top + r.height / 2) / preview };
+        });
+        const scaleEl = root.querySelector('[data-testid="print-scale"]');
+        const box = holder.getBoundingClientRect();
+        const inside = images.filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => i.getBoundingClientRect()).filter((r) => r.width > 0).every((r) => r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+        const shrink = /scale\(([\d.]+)\)/.exec(map.style.transform)?.[1];
+        return { ratio: shrink ? 1 / Number(shrink) : 1, fill: 1, inside, dots, bar: scaleEl ? { px: scaleEl.firstElementChild.offsetWidth, label: scaleEl.textContent } : null };
+      });
+      checkZoom(seen, spread, label);
+      run.check(errors.length === 0, `${label}: 화면 오류 없음`, errors.join(" / "));
+    } finally {
+      openGate();
+      await context.close();
+    }
+  }
+
+  // 사진 타일이 늦게 오면 다 받을 때까지 기다리고, 30초가 지나도 안 오면 알리고 [인쇄]를 켠다
+  for (const [label, delayMs] of [["8초 늦은 사진", 8000], ["오지 않는 사진", null]]) {
+    const { context, page, errors, id } = await open({ count: 6 });
+    try {
+      await id("print").click();
+      await id("print-run").and(page.locator(":enabled")).waitFor();
+      let held = 0;
+      await page.route(/skyview/, async (r) => {
+        held += 1;
+        if (delayMs === null) return; // 끝내 답하지 않는다
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        return r.continue().catch(() => {});
+      });
+      const started = Date.now();
+      await id("print-sky").click();
+      await page.waitForTimeout(7000);
+      const early = await id("print-run").isEnabled();
+      run.check(held > 0 && !early, `[인쇄] ${label}: 7초에는 [인쇄]가 눌리지 않음`, `붙잡은 타일 ${held} · 7초에 ${early ? "켜짐" : "꺼짐"}`);
+      await id("print-run").and(page.locator(":enabled")).waitFor();
+      const seconds = Math.round((Date.now() - started) / 1000);
+      const missing = (await id("print-missing").count()) === 1 ? await id("print-missing").innerText() : "";
+      if (delayMs === null) run.check(seconds >= 29 && seconds <= 40 && missing.includes("지도 일부를 못 받았어요"), `[인쇄] ${label}: 30초 뒤에 알리고 [인쇄]를 켬`, `${seconds}초 · ${missing || "알림 없음"}`);
+      else {
+        const loaded = await page.evaluate(() => [...document.querySelectorAll('[data-testid="print-map"] img')].filter((i) => /skyview/.test(i.src)).every((i) => i.complete && i.naturalWidth > 0));
+        run.check(loaded && missing === "", `[인쇄] ${label}: 다 받은 뒤에 눌리고 빠졌다는 알림 없음`, `${seconds}초 · ${loaded ? "다 받음" : "덜 받음"}${missing ? ` · ${missing}` : ""}`);
+      }
+      run.check(errors.length === 0, `[인쇄] ${label}: 화면 오류 없음`, errors.join(" / "));
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/** 왼쪽 아래에 필지가 몰려도 번호 · 점이 카카오 로고 · 사진 출처를 가리지 않는다 (PR #72 리뷰) */
+async function checkPrintLogo(browser, folder) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR" });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    // 맨 아래 가장자리의 왼쪽에 열한 곳이 촘촘히 늘어서고(번호가 아래로도 밀린다), 한 곳만 오른쪽 위에 있다
+    await makeDays(page, { split: false, count: 12, spread: (n) => (n === 0 || n === 12 ? { lat: 35.16, lng: 129.052 } : { lat: 35.15, lng: 129.04 + (n - 1) * 0.00022 }) });
+    await id("print").click();
+    for (const [which, name] of [["print-road", "지도"], ["print-sky", "스카이뷰"]]) {
+      for (const orientation of ["landscape", "portrait"]) {
+        await id(`print-${orientation}`).click();
+        await id(which).click();
+        await id("print-run").and(page.locator(":enabled")).waitFor();
+        await page.waitForTimeout(1200);
+        const seen = await page.evaluate(() => {
+          const map = document.querySelector('[data-testid="print-map"]');
+          const logo = map.querySelector('a[href*="kakao"]').parentElement.getBoundingClientRect(); // 로고 + 사진 출처
+          const marks = [...map.querySelectorAll('img[src^="data:image/svg+xml"]')].map((i) => i.getBoundingClientRect()).filter((r) => r.width > 0);
+          return { marks: marks.length, width: Math.round(logo.width), covered: marks.filter((r) => Math.min(r.right, logo.right) - Math.max(r.left, logo.left) > 0.5 && Math.min(r.bottom, logo.bottom) - Math.max(r.top, logo.top) > 0.5).length };
+        });
+        const label = `[인쇄] 왼쪽 아래에 몰린 필지 ${name} ${orientation === "landscape" ? "가로" : "세로"}`;
+        run.check(seen.marks > 0 && seen.covered === 0, `${label}: 번호 · 점이 카카오 로고 · 사진 출처를 가리지 않음`, `가린 것 ${seen.covered} (마커 ${seen.marks})`);
+        await page.locator('[data-testid="print-map-box"]').screenshot({ path: join(folder, `logo-${which}-${orientation}.png`) });
+      }
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** A4 인쇄: 미리보기에서 PDF로 뽑아 늘 한 장인지, 고른 날만 들어가는지 본다 (가짜 응답) */
 async function checkPrint(browser, folder) {
   // 시 · 구 · 읍 · 리 · 산 번지를 모두 쓴 긴 지번 (끝의 숫자로 가짜 좌표를 정한다)
   const long = (n) => `부산광역시 기장군 ${["일광읍 횡계리", "장안읍 좌천리", "정관읍 두명리"][n % 3]} 산 ${1000 + n}-${n}`;
@@ -1847,6 +1967,8 @@ async function checkPrint(browser, folder) {
     await id(`print-${orientation}`).click();
     await id("print-run").and(page.locator(":enabled")).waitFor();
     await page.waitForTimeout(800);
+    // 정상이면 타일을 다 받아 '못 받았어요' 알림이 없다 (있으면 30초를 기다린 것이다)
+    if ((await id("print-missing").count()) > 0) run.check(false, `[인쇄] ${name} ${orientation}: 타일을 다 받지 못했다는 알림이 뜸`);
     await page.emulateMedia({ media: "print" });
     const paper = await page.evaluate(() => {
       const preview = document.querySelector(".print-preview");
@@ -2002,7 +2124,7 @@ async function checkPrint(browser, folder) {
       run.check(!seen.walkText && seen.parking?.text === "P" && Math.abs(seen.parking.width - 14) < 1.5, `${label}: 지도에는 "걸어서" 글 없이 14px P만`, `글 ${seen.walkText ? "있음" : "없음"} · P ${seen.parking ? `${seen.parking.width.toFixed(1)}px` : "없음"}`);
       run.check(seen.tags.join() === "도보 300m ▲12m", `${label}: 순서표의 그 필지에 도보 거리 · 오르막`, seen.tags.join() || "표시 없음");
       run.check(seen.heads.join() === "순번,지번 주소,도착,km,분,완료,메모", `${label}: 순서표의 열은 그대로`, seen.heads.join());
-      run.check(seen.cut <= 1 && ["'도보 ○m': 도로 끝에서 직선거리, 걷는 시간은 빠짐", "*: 추정값", "조사 완료로 뺀 필지 1곳"].every((t) => seen.footer.includes(t)), `${label}: 꼬리 첫 줄이 잘리지 않음`, `넘침 ${seen.cut}px · ${seen.footer}`);
+      run.check(seen.cut <= 1 && ["'도보': 차로 못 감(○m는 직선거리), 걷는 시간은 빠짐", "*: 추정값", "조사 완료로 뺀 필지 1곳"].every((t) => seen.footer.includes(t)), `${label}: 꼬리 첫 줄이 잘리지 않음`, `넘침 ${seen.cut}px · ${seen.footer}`);
       await page.locator('[data-testid="print-sheet"]').screenshot({ path: join(folder, `sheet-walk-${orientation}.png`) });
     }
     run.check(session.errors.length === 0, "[인쇄] 걷는 거리: 화면 오류 없음", session.errors.join(" / "));
@@ -2503,6 +2625,8 @@ await run.main(async () => {
     }
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
+    await checkPrintWaiting(browser).catch((e) => run.check(false, "[인쇄 기다림]", e instanceof Error ? e.message : String(e)));
+    await checkPrintLogo(browser, folder).catch((e) => run.check(false, "[인쇄 로고]", e instanceof Error ? e.message : String(e)));
     await checkNavSend(browser, folder).catch((e) => run.check(false, "[내비로 보내기]", e instanceof Error ? e.message : String(e)));
     await checkOg(browser).catch((e) => run.check(false, "[링크 미리보기]", e instanceof Error ? e.message : String(e)));
     await checkGo(browser, folder).catch((e) => run.check(false, "[내비 목록]", e instanceof Error ? e.message : String(e)));

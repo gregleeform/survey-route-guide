@@ -121,8 +121,8 @@ describe("walkTag — 순서표 주소 칸의 '도보' 표시 (플랜 24: 거리
     for (const rise of [9, 0, -40, null, undefined]) expect(walkTag(130, rise)).toBe("도보 130m");
   });
 
-  it("거리를 모르면 '도보'만 적는다", () => {
+  it("거리를 모르면 '도보'만 적는다 (오르막을 알아도)", () => {
     expect(walkTag(undefined, null)).toBe("도보");
-    expect(walkTag(undefined, 25)).toBe("도보 ▲25m");
+    expect(walkTag(undefined, 25)).toBe("도보");
   });
 });

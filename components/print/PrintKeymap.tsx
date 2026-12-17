@@ -33,7 +33,7 @@ function makeTag(host: HTMLElement, text: string, background: string): HTMLEleme
   return tag;
 }
 
-export default function PrintKeymap({ keymap, drawing, origin, view, onReady }: { keymap: Keymap; drawing: DaysDrawing; origin: Coord; view: Bounds; onReady: () => void }) {
+export default function PrintKeymap({ keymap, drawing, origin, view, onReady }: { keymap: Keymap; drawing: DaysDrawing; origin: Coord; view: Bounds; onReady: (missing: boolean) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const kakao = window.kakao;
@@ -87,7 +87,7 @@ export default function PrintKeymap({ keymap, drawing, origin, view, onReady }: 
     const big = put("큰 지도", FRAME_COLOR, frameRect, [originRect, logoRect], ["below", "above", "right", "left"]);
     put("출발지", "#111827", originRect, [frameRect, logoRect, big], ["above", "below", "right", "left"]);
 
-    const stop = whenSettled(map, onReady);
+    const stop = whenSettled(el, onReady);
     return () => {
       stop();
       el.remove();

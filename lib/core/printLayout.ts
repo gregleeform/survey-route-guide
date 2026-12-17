@@ -77,7 +77,8 @@ export function textUnits(text: string): number {
 
 /** 순서표 주소 칸의 '도보' 표시: 도로 끝(P)에서 필지까지의 직선거리와, 10m 이상 걸어 오르면 높이 (DESIGN 3.3). 인쇄 지도의 P에는 글을 적지 않는다 */
 export function walkTag(meters: number | undefined, rise: number | null | undefined): string {
-  return ["도보", meters === undefined ? "" : `${meters}m`, rise && rise >= CLIMB_MIN_M ? `▲${rise}m` : ""].filter(Boolean).join(" ");
+  if (meters === undefined) return "도보"; // 거리를 모르면 오르막도 적지 않는다
+  return [`도보 ${meters}m`, rise && rise >= CLIMB_MIN_M ? `▲${rise}m` : ""].filter(Boolean).join(" ");
 }
 
 /** 모든 주소에 같은 앞부분 중 시 · 도 · 구 · 군까지(첫 마디는 "부산"처럼 줄여 써도 된다). 읍 · 면 · 동 · 리와 번지는 표에 남긴다. 하나뿐이면 없다 */

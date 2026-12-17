@@ -200,7 +200,7 @@ export default function PrintSheet({
       <footer className="shrink-0 overflow-hidden whitespace-nowrap" style={{ height: mm(layout.footerMm), fontSize: "7.5pt" }}>
         <p className="truncate">
           {END_MODE_LABELS[settings.endMode]} · 필지당 조사 {settings.inspectMinutes}분
-          {hasWalk && " · '도보 ○m': 도로 끝에서 직선거리, 걷는 시간은 빠짐"}
+          {hasWalk && " · '도보': 차로 못 감(○m는 직선거리), 걷는 시간은 빠짐"}
           {" · km · 분: 다음 지점까지"}
           {hasEstimate && " · *: 추정값(직선거리)"}
           {hasFarWalk && " · †: 걷기엔 멀어요(직선 2km 넘음)"}
