@@ -198,14 +198,15 @@ export default function PrintPreview({
           </p>
         </div>
       )}
+      {/* 확인하라는 지도를 가리지 않게, 겹쳐 띄우지 않고 한 줄을 차지한다 (지도 칸은 mm라 다시 만들지 않는다) */}
+      {missing && (
+        <p role="status" data-testid="print-missing" className="no-print shrink-0 border-t border-amber-600 bg-amber-100 px-3 py-1.5 text-center text-sm text-amber-900">
+          지도 일부를 못 받았어요. 빈 곳이 있는지 보고 인쇄해 주세요
+        </p>
+      )}
       {!prepared && (
         <p role="status" data-testid="print-busy" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg bg-ink px-4 py-2 text-center text-sm text-white shadow-lg">
           지도 준비 중… 끝나면 [인쇄]가 눌려요
-        </p>
-      )}
-      {missing && (
-        <p role="status" data-testid="print-missing" className="no-print pointer-events-none absolute left-1/2 top-1/3 z-10 w-max max-w-[90%] -translate-x-1/2 rounded-lg border border-amber-600 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900 shadow-lg">
-          지도 일부를 못 받았어요. 빈 곳이 있는지 보고 인쇄해 주세요
         </p>
       )}
       <div className="print-scroll min-h-0 flex-1 overflow-auto p-3">

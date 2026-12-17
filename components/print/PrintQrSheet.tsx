@@ -50,7 +50,8 @@ export default function PrintQrSheet({
           const walk = qrWalkLabel(stop);
           return (
             <div key={stop.order} data-testid="qr-cell" data-link={link} className="flex flex-col items-center justify-center overflow-hidden" style={{ gap: mm(0.5) }}>
-              <div className="flex items-center justify-between whitespace-nowrap" style={{ width: mm(layout.textMm) }}>
+              {/* 'P' 표시는 자기 번호 바로 옆에: 오른쪽 끝으로 밀면 옆 칸 번호의 것으로 읽힌다 */}
+              <div className="flex items-center gap-[2mm] whitespace-nowrap" style={{ width: mm(layout.textMm) }}>
                 <strong data-testid="qr-order" style={{ fontSize: "15pt", lineHeight: 1.1 }}>
                   {stop.order}
                 </strong>
