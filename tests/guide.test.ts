@@ -57,6 +57,17 @@ describe("플랜 14: 사용법과 README가 같은 말을 한다", () => {
     }
   });
 
+  it("뒤로 가기와 묶음 쓰는 법(플랜 27)이 둘 다 있고, 없어진 단추 이름이 남아 있지 않다", () => {
+    for (const word of ["바로 앞 단계로 가요. 브라우저의 뒤로 가기도 같아요", "[묶음으로 저장]", "[← 뒤로] → [동선 만들기]"]) {
+      expect(sources.includes(word), `사용법: ${word}`).toBe(true);
+      expect(readme.includes(word), `README: ${word}`).toBe(true);
+    }
+    for (const gone of ["설정 바꾸기", "[불러오기]", "[선택 삭제]"]) {
+      expect(sources.includes(gone), `사용법: ${gone}`).toBe(false);
+      expect(readme.includes(gone), `README: ${gone}`).toBe(false);
+    }
+  });
+
   it("네이버 [안내 시작] 안내가 둘 다 있다", () => {
     expect(sources.includes(NAVER)).toBe(true);
     expect(readme.includes(NAVER)).toBe(true);
