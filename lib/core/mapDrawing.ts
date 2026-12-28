@@ -2,6 +2,7 @@
 // 지도 SDK를 모르는 순수 계산이다(위경도와 숫자만 주고받는다). 카카오 지도 코드는 이 결과를 그리기만 한다.
 
 import { straightDistanceKm } from "./distance";
+import type { Crossing } from "./mapLanes";
 import { legPoints, type RoutePlan } from "./route";
 import { stepInfo } from "./stepView";
 import { CLIMB_MIN_M, heightKey, legClimbs, type Heights } from "./terrain";
@@ -11,6 +12,8 @@ export type DrawnLine = {
   /** road: 길찾기 결과 구간(경로 좌표가 있으면 도로를 따라간다), estimated: 추정값 구간, pending: 길찾기로 확인 중, walk: 도로 끝에서 필지까지 걸어서 */
   kind: "road" | "estimated" | "pending" | "walk";
   points: Coord[];
+  /** 길찾기로 받은 도로 좌표를 따라간 선 (지점끼리 직선인 road와 가른다) */
+  onRoad?: true;
 };
 
 export type RouteDrawing = {
@@ -69,7 +72,7 @@ export function routeDrawing(settings: RouteSettings, plan: RoutePlan, parcels: 
     const direct = [stops[i], stops[i + 1]];
     const line = leg.estimated
       ? { kind: leg.pending ? ("pending" as const) : ("estimated" as const), points: direct, leg: i }
-      : { kind: "road" as const, points: leg.path ?? direct, leg: i };
+      : { kind: "road" as const, points: leg.path ?? direct, leg: i, ...(leg.path ? { onRoad: true as const } : {}) };
     // 차가 필지까지 못 가는 경우: 도로 끝(경로의 마지막 점, 길 좌표가 없으면 구간에 남은 도로 끝)에서 필지까지 걷는 선을 따로 그린다.
     // 둘 다 모르면 지어내지 않는다
     const roadEnd = (leg.estimated ? undefined : leg.path?.at(-1)) ?? leg.roadEndCoord;
@@ -102,12 +105,12 @@ export type MapScale = {
   marker: number;
 };
 
-/** 화면 1px이 몇 미터인지(작을수록 가까이 본 것)에 따른 크기. 가까이서는 도로가 넓게 그려지므로 굵게, 멀리서는 겹치지 않게 가늘고 작게 */
+/** 화면 1px이 몇 미터인지(작을수록 가까이 본 것)에 따른 크기. 가까이서는 도로가 넓게 그려지므로 굵게, 멀리서는 겹치지 않게 가늘고 작게. 오가는 길이 나란한 두 줄로 들어갈 만큼 가늘다(플랜 26) */
 const SCALES: readonly { upTo: number; scale: MapScale }[] = [
-  { upTo: 1.5, scale: { line: 8, casing: 12, walk: 6, arrow: 18, marker: 1.1 } },
-  { upTo: 12, scale: { line: 6, casing: 10, walk: 5, arrow: 16, marker: 1 } },
-  { upTo: 48, scale: { line: 5, casing: 9, walk: 4, arrow: 14, marker: 0.9 } },
-  { upTo: Infinity, scale: { line: 4, casing: 6, walk: 3, arrow: 11, marker: 0.8 } },
+  { upTo: 1.5, scale: { line: 7, casing: 11, walk: 6, arrow: 15, marker: 1.1 } },
+  { upTo: 12, scale: { line: 5, casing: 9, walk: 5, arrow: 13, marker: 1 } },
+  { upTo: 48, scale: { line: 4, casing: 8, walk: 4, arrow: 11, marker: 0.9 } },
+  { upTo: Infinity, scale: { line: 3.5, casing: 5.5, walk: 3, arrow: 9, marker: 0.8 } },
 ];
 
 export function mapScale(metersPerPixel: number): MapScale {
@@ -201,7 +204,7 @@ export function daysDrawing(
       const up = walking && climb.walked && climb.rise !== null && climb.rise >= CLIMB_MIN_M ? climb.rise : null;
       if (up !== null && settings.mode === "car") riseAtParking.set(d.plan.legs[s.leg].to, up);
       if (up !== null && !fade) climbs.push({ point: halfway(s.points), rise: up, color: d.color, ...(settings.mode === "car" ? { atParking: true as const } : {}) });
-      return { kind: s.kind, points: s.points, color: d.color, ...(fade ? { fade } : {}), ...(up !== null ? { climb: true as const } : {}) };
+      return { kind: s.kind, points: s.points, ...(s.onRoad ? { onRoad: true as const } : {}), color: d.color, ...(fade ? { fade } : {}), ...(up !== null ? { climb: true as const } : {}) };
     });
   });
   // 지금 구간을 맨 위에 그린다
@@ -266,38 +269,78 @@ export type Arrow = {
 };
 export type Bounds = { south: number; north: number; west: number; east: number };
 
-/** 선을 따라 화면 거리로 일정한 간격마다 화살표의 위치와 방향을 구한다. metersPerPixel은 지도의 확대 수준이다 */
-export function arrowsAlong(points: readonly Coord[], metersPerPixel: number): Arrow[] {
-  if (points.length < 2 || !(metersPerPixel > 0)) return [];
+/** 엇갈리는 곳에서 이보다 가까운 아래 선의 화살표는 뺀다(px): 화살표는 늘 선보다 위에 보여, 위로 가는 선에 다른 방향이 찍힌다 */
+const CROSSING_CLEAR_PX = 18;
+/** 하나뿐인 화살표를 옮길 때 살피는 간격(px) */
+const NUDGE_PX = 2;
+
+type Piece = { from: Coord; to: Coord; length: number; angle: number };
+
+/** 선을 이루는 조각마다의 화면 길이와 방향 */
+function piecesOf(points: readonly Coord[], metersPerPixel: number): Piece[] {
   const scaleX = METERS_PER_DEGREE * Math.cos((points[0].lat * Math.PI) / 180);
-  const pieces = points.slice(1).map((to, i) => {
+  return points.slice(1).map((to, i) => {
     const from = points[i];
     const east = (to.lng - from.lng) * scaleX;
     const north = (to.lat - from.lat) * METERS_PER_DEGREE;
     return { from, to, length: Math.hypot(east, north) / metersPerPixel, angle: (Math.atan2(-north, east) * 180) / Math.PI };
   });
-  const total = pieces.reduce((sum, p) => sum + p.length, 0);
-  if (total < MIN_ARROW_LINE_PX) return [];
+}
 
+/** 선의 처음에서 화면 거리 at에 놓을 화살표들 (at은 작은 것부터) */
+function arrowsAt(pieces: readonly Piece[], at: readonly number[]): Arrow[] {
   const arrows: Arrow[] = [];
-  // 선이 간격보다 짧으면 가운데에 하나, 길면 간격의 절반부터 간격마다
-  let next = total < ARROW_SPACING_PX ? total / 2 : ARROW_SPACING_PX / 2;
   let passed = 0;
+  let k = 0;
   for (const p of pieces) {
-    while (p.length > 0 && next <= passed + p.length && next < total) {
-      const t = (next - passed) / p.length;
+    for (; p.length > 0 && k < at.length && at[k] <= passed + p.length; k++) {
+      const t = (at[k] - passed) / p.length;
       arrows.push({ point: { lat: p.from.lat + (p.to.lat - p.from.lat) * t, lng: p.from.lng + (p.to.lng - p.from.lng) * t }, angle: p.angle });
-      next += ARROW_SPACING_PX;
     }
     passed += p.length;
   }
   return arrows;
 }
 
-/** 지도에 놓을 화살표: 길찾기 구간과 걸어 오르는 선에, 선의 색과 함께. bounds를 주면 그 안의 것만(가까이 확대했을 때 화면 밖까지 만들지 않는다) */
-export function routeArrows(lines: readonly MapLine[], metersPerPixel: number, bounds?: Bounds): (Arrow & { color: string; climb?: true })[] {
+/** 선을 따라 화면 거리로 일정한 간격마다 화살표의 위치와 방향을 구한다. metersPerPixel은 지도의 확대 수준이다 */
+export function arrowsAlong(points: readonly Coord[], metersPerPixel: number): Arrow[] {
+  if (points.length < 2 || !(metersPerPixel > 0)) return [];
+  const pieces = piecesOf(points, metersPerPixel);
+  const total = pieces.reduce((sum, p) => sum + p.length, 0);
+  if (total < MIN_ARROW_LINE_PX) return [];
+  // 선이 간격보다 짧으면 가운데에 하나, 길면 간격의 절반부터 간격마다
+  const at: number[] = [];
+  for (let next = total < ARROW_SPACING_PX ? total / 2 : ARROW_SPACING_PX / 2; next < total; next += ARROW_SPACING_PX) at.push(next);
+  return arrowsAt(pieces, at);
+}
+
+/** 엇갈리는 자리(spots)에 걸린 화살표를 뺀다. 모두 빠지면 하나를 가장 가까운 빈 자리(없으면 가장 덜 걸리는 자리)로 옮겨 남긴다 */
+function clearOf(arrows: readonly Arrow[], spots: readonly Coord[], points: readonly Coord[], metersPerPixel: number): readonly Arrow[] {
+  const px = (a: Coord, b: Coord) => (straightDistanceKm(a, b) * 1000) / metersPerPixel;
+  const room = (a: Arrow) => Math.min(...spots.map((s) => px(a.point, s)));
+  const kept = arrows.filter((a) => room(a) >= CROSSING_CLEAR_PX);
+  if (kept.length > 0 || arrows.length === 0) return kept;
+  const pieces = piecesOf(points, metersPerPixel);
+  const total = pieces.reduce((sum, p) => sum + p.length, 0);
+  const places = arrowsAt(pieces, Array.from({ length: Math.floor(total / NUDGE_PX) }, (_, i) => (i + 0.5) * NUDGE_PX));
+  const free = places.filter((a) => room(a) >= CROSSING_CLEAR_PX);
+  const home = arrows[Math.floor(arrows.length / 2)].point;
+  if (free.length > 0) return [free.reduce((best, a) => (px(a.point, home) < px(best.point, home) ? a : best))];
+  return [places.reduce((best, a) => (room(a) > room(best) ? a : best))];
+}
+
+/**
+ * 지도에 놓을 화살표: 길찾기 구간과 걸어 오르는 선에, 선의 색과 함께. bounds를 주면 그 안의 것만(가까이 확대했을 때 화면 밖까지 만들지 않는다).
+ * crossings를 주면 엇갈리는 자리에 걸린 아래 선의 화살표를 치운다(같은 lines로 찾은 것이어야 한다)
+ */
+export function routeArrows(lines: readonly MapLine[], metersPerPixel: number, bounds?: Bounds, crossings: readonly Crossing[] = []): (Arrow & { color: string; climb?: true })[] {
   const inside = (p: Coord) => !bounds || (p.lat >= bounds.south && p.lat <= bounds.north && p.lng >= bounds.west && p.lng <= bounds.east);
   return lines
     .filter((l) => l.kind === "road" || l.climb)
-    .flatMap((l) => arrowsAlong(l.points, metersPerPixel).filter((a) => inside(a.point)).map((a) => ({ ...a, color: l.color, ...(l.climb ? { climb: true as const } : {}) })));
+    .flatMap((l) => {
+      const all = arrowsAlong(l.points, metersPerPixel);
+      const spots = crossings.filter((c) => c.under === l).map((c) => c.at);
+      const arrows = spots.length > 0 ? clearOf(all, spots, l.points, metersPerPixel) : all;
+      return arrows.filter((a) => inside(a.point)).map((a) => ({ ...a, color: l.color, ...(l.climb ? { climb: true as const } : {}) }));
+    });
 }

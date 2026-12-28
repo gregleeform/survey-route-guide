@@ -91,17 +91,20 @@ export function originSignElement(angle: number, ratio = 1): HTMLElement {
   return el;
 }
 
-/** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리(10m 이상 오르면 높이도). P의 가운데가 도로 끝에 오게 놓는다 (높이 48px, 가운데 13px) */
+/** 차 세우는 곳 표시의 크기 (px): 경로보다 눈에 띄지 않게 P는 지시선 끝의 점만 하게, 글은 읽히는 가장 작은 크기로 (DESIGN 3.3). tagWidth는 글의 폭(오르막을 함께 적으면 riseWidth) */
+export const PARKING = { box: 12, gap: 1, tag: 10, tagWidth: 62, riseWidth: 94 };
+
+/** 차 세우는 곳: 'P' 네모와 그 아래의 걷는 거리(10m 이상 오르면 높이도). P의 가운데가 도로 끝에 오게 놓는다 */
 export function parkingElement(meters: number | undefined, rise?: number): HTMLElement {
   const root = document.createElement("div");
   root.dataset.testid = "parking";
-  root.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px;height:48px;pointer-events:none";
+  root.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:${PARKING.gap}px;height:${PARKING.box + PARKING.gap + PARKING.tag}px;pointer-events:none`;
   const box = document.createElement("span");
   box.textContent = "P";
-  box.style.cssText = "width:26px;height:26px;box-sizing:border-box;border:2.5px solid #111827;border-radius:7px;background:#fff;color:#111827;font:700 15px/21px sans-serif;text-align:center";
+  box.style.cssText = `width:${PARKING.box}px;height:${PARKING.box}px;box-sizing:border-box;border:1px solid #111827;border-radius:3px;background:#fff;color:#111827;font:700 9px/${PARKING.box - 2}px sans-serif;text-align:center`;
   const tag = document.createElement("span");
   tag.textContent = `${meters === undefined ? "걸어서" : `걸어서 약 ${meters}m`}${rise === undefined ? "" : ` · ▲${rise}m`}`;
-  tag.style.cssText = "border-radius:6px;background:#111827;color:#fff;padding:2px 6px;font:700 11px/16px sans-serif;white-space:nowrap";
+  tag.style.cssText = `color:#111827;font:600 8px/${PARKING.tag}px sans-serif;white-space:nowrap;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff,0 0 2px #fff`;
   root.append(box, tag);
   return root;
 }

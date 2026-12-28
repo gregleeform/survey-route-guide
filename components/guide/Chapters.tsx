@@ -101,7 +101,7 @@ function How() {
 function Read() {
   return (
     <Chapter id="read">
-      <Fig src="/guide/anatomy.svg" width={1200} height={560} alt="결과 지도 읽는 법 — 방문 순서 번호, 날짜 색, 가는 방향 화살표, 차 세우는 곳 P, 추정값 점선, 확인 중 점선, 출발지 검은 네모" />
+      <Fig src="/guide/anatomy.svg" width={1200} height={620} alt="결과 지도 읽는 법 — 방문 순서 번호, 날짜 색, 가는 방향 화살표, 되돌아오는 길의 나란한 두 줄, 차 세우는 곳 P, 추정값 점선, 확인 중 점선, 출발지 검은 네모" />
 
       <Sub id="read-map">지도</Sub>
       <List>
@@ -110,6 +110,9 @@ function Read() {
         </li>
         <li>
           <b>흰 화살표</b>는 가는 방향이에요(왼쪽 패널의 “진행 방향 화살표”로 끌 수 있어요).
+        </li>
+        <li>
+          <b>나란한 두 줄</b>은 갔다가 같은 길로 되돌아오는 곳이에요(자차). 길이 <b>엇갈리는 곳</b>에서는 나중에 가는 길이 그림자와 함께 위로 지나가요.
         </li>
         <li>
           <b>검은 네모</b>는 출발지예요.
