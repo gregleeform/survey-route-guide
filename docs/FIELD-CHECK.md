@@ -1,7 +1,7 @@
 # 실사용 점검표
 
 현장에서 실제로 쓰면서 체크하고 메모하는 한 장짜리 문서입니다. 적은 것은 다음 계획 세션의 재료가 됩니다.
-끝나면 결과를 해당 플랜의 진행 로그에도 더합니다: 1번(플랜 11의 남은 확인)은 [11 진행 로그](plans/done/11-navi-handoff.md), 3번(링크 미리보기)은 [16 진행 로그](plans/done/16-og-preview.md), 4번(지형 보기)은 [18 진행 로그](plans/done/18-terrain-view.md), 5번(높은 곳 먼저)은 [19 진행 로그](plans/done/19-high-first.md), 6번(인쇄의 작은 지도)의 1~3은 [20 진행 로그](plans/done/20-print-keymap.md)와 4~9는 [24 진행 로그](plans/done/24-print-polish.md), 7번(동선 설정)은 [22 진행 로그](plans/done/22-settings-compact.md), 8번(만드는 중 표시 · 로고)과 3번의 새 그림은 [23 진행 로그](plans/done/23-loading-logo.md), 9번(업무용 폰 QR)은 [25 진행 로그](plans/done/25-work-phone-qr.md), 10번(단추 · 뒤로 가기)은 [27 진행 로그](plans/27-simple-buttons.md). 문제가 있으면 새 수정 플랜으로 고칩니다.
+끝나면 결과를 해당 플랜의 진행 로그에도 더합니다: 1번(플랜 11의 남은 확인)은 [11 진행 로그](plans/done/11-navi-handoff.md), 3번(링크 미리보기)은 [16 진행 로그](plans/done/16-og-preview.md), 4번(지형 보기)은 [18 진행 로그](plans/done/18-terrain-view.md), 5번(높은 곳 먼저)은 [19 진행 로그](plans/done/19-high-first.md), 6번(인쇄의 작은 지도)의 1~3은 [20 진행 로그](plans/done/20-print-keymap.md)와 4~9는 [24 진행 로그](plans/done/24-print-polish.md), 7번(동선 설정)은 [22 진행 로그](plans/done/22-settings-compact.md), 8번(만드는 중 표시 · 로고)과 3번의 새 그림은 [23 진행 로그](plans/done/23-loading-logo.md), 9번(업무용 폰 QR)은 [25 진행 로그](plans/done/25-work-phone-qr.md), 10번(단추 · 뒤로 가기)은 [27 진행 로그](plans/done/27-simple-buttons.md). 문제가 있으면 새 수정 플랜으로 고칩니다.
 
 > **조사 대상 주소는 적지 않습니다**(개인정보). 필요하면 "○동 3번 필지"처럼 적습니다.
 
