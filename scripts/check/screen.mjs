@@ -1845,6 +1845,12 @@ async function checkViews(browser, view, folder) {
     const parking = id("parking");
     check(start.zones === 2, "나누면 날짜 구역을 연한 면으로", `면 ${start.zones}`);
     check((await parking.count()) === 1 && (await parking.innerText()).includes("걸어서 약 300m"), "차 세우는 곳과 걷는 거리", (await parking.allInnerTexts()).join().replace(/\s+/g, " "));
+    // 경로보다 눈에 띄지 않게: 점만 한 P, 바탕 없는 작은 글. 글은 번호 라벨이 비켜 갈 자리(오르막이 있으면 94px) 안에 든다
+    const mark = await parking.evaluate((el) => {
+      const [box, tag] = [...el.children].map((c) => c.getBoundingClientRect());
+      return { box: box.width, tag: tag.height, width: tag.width, filled: getComputedStyle(el.lastElementChild).backgroundColor !== "rgba(0, 0, 0, 0)" };
+    });
+    check(mark.box === 12 && mark.tag === 10 && mark.width <= 94 && !mark.filled, "차 세우는 곳 표시는 작게 (P 12px, 글 높이 10px, 바탕 없음)", `P ${mark.box}px · 글 ${mark.width.toFixed(0)}×${mark.tag}px`);
     check((await id("legend").innerText()).includes("차 세우는 곳") && (await id("legend").innerText()).includes("연한 면"), "범례에 구역과 차 세우는 곳");
     // 보기 단추는 지도를 조금만 가리고, 번호 라벨이 걷는 거리 글을 덮지 않는다
     const toggles = await id("view-toggles").boundingBox();

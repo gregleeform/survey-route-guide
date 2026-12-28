@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Script from "next/script";
 import type { ReactNode } from "react";
 import { useLabelDrag, type PlacedLabel } from "@/components/map/labelDrag";
-import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, ORIGIN_SIGN, orderLabel, originMarker, originSignElement, parcelPin, parkingElement, PRINT_PARKING_PX, printParkingElement, type MarkerArt } from "@/components/map/markers";
+import { anchorDot, arrowElement, CLIMB_CHIP, climbElement, ORIGIN_SIGN, orderLabel, originMarker, originSignElement, parcelPin, PARKING, parkingElement, PRINT_PARKING_PX, printParkingElement, type MarkerArt } from "@/components/map/markers";
 import { dayZone, dimPolygons, type MapViews } from "@/lib/core/mapFocus";
 import { labelUnder } from "@/lib/core/mapDrag";
 import { labelSize, spreadLabels, type Rect } from "@/lib/core/mapLabels";
@@ -157,9 +157,6 @@ const DAY_LAYER = 1000;
 const CROSSING_LAYER = 10;
 const LEADER_LAYER = 100_000;
 
-/** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px). 오르는 높이까지 적으면 더 넓다 */
-const PARKING_TAG_PX = 104;
-const PARKING_TAG_RISE_PX = 150;
 /** 따로 칩으로 그릴 오르막: 자차의 것은 P가 보이면 P의 글에 적는다 */
 const chipsOf = (route: DaysDrawing | null, parking: boolean) => (route?.climbs ?? []).filter((c) => !(c.atParking && parking));
 /** 인쇄용 지도: 타일이 다 받아진 채 이만큼 그대로면 준비됨, 덜 받아도 이만큼 뒤에는 알리고 끝냄, 살피는 간격 (ms) */
@@ -506,7 +503,7 @@ export default function KakaoMap({
     const overlays = route.parking.map((spot) => {
       // 인쇄는 작은 P만 둔다(걷는 거리는 순서표에). P의 가운데가 도로 끝에 온다
       const content = isPaper ? printParkingElement(ratio) : parkingElement(spot.meters, spot.rise);
-      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content, xAnchor: 0.5, yAnchor: isPaper ? 0.5 : 13 / 48, zIndex: 3 });
+      const overlay = new kakao.maps.CustomOverlay({ position: new kakao.maps.LatLng(spot.coord.lat, spot.coord.lng), content, xAnchor: 0.5, yAnchor: isPaper ? 0.5 : PARKING.box / 2 / (PARKING.box + PARKING.gap + PARKING.tag), zIndex: 3 });
       overlay.setMap(map);
       return overlay;
     });
@@ -642,8 +639,8 @@ export default function KakaoMap({
         fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half });
         continue;
       }
-      const tag = spot.rise === undefined ? PARKING_TAG_PX : PARKING_TAG_RISE_PX;
-      fixed.push({ left: x - 13, top: y - 13, right: x + 13, bottom: y + 13 }, { left: x - tag / 2, top: y + 13, right: x + tag / 2, bottom: y + 35 });
+      const [half, tag] = [PARKING.box / 2, spot.rise === undefined ? PARKING.tagWidth : PARKING.riseWidth];
+      fixed.push({ left: x - half, top: y - half, right: x + half, bottom: y + half }, { left: x - tag / 2, top: y + half, right: x + tag / 2, bottom: y + half + PARKING.gap + PARKING.tag });
     }
     // 오르막 칩도 라벨이 덮지 않게 비워 둔다
     for (const chip of chipsOf(route, views.parking)) {
