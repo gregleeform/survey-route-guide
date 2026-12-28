@@ -50,6 +50,13 @@ describe("플랜 14: 사용법과 README가 같은 말을 한다", () => {
     }
   });
 
+  it("겹친 경로를 읽는 법(플랜 26)이 둘 다 있다", () => {
+    for (const word of ["나란한 두 줄", "갔다가 같은 길로 되돌아오는 곳", "나중에 가는 길이 그림자와 함께 위로"]) {
+      expect(sources.includes(word), `사용법: ${word}`).toBe(true);
+      expect(readme.includes(word), `README: ${word}`).toBe(true);
+    }
+  });
+
   it("네이버 [안내 시작] 안내가 둘 다 있다", () => {
     expect(sources.includes(NAVER)).toBe(true);
     expect(readme.includes(NAVER)).toBe(true);
