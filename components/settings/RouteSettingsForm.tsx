@@ -374,9 +374,6 @@ export default function RouteSettingsForm({
             form={FORM_ID}
             data-testid="route-submit"
             disabled={selectedCount === 0 || busy || lookingUp}
-            onClick={(e) => {
-              if (e.detail > 1) e.preventDefault(); // 빠르게 두 번 누르면 한 번으로 친다 (singleClick과 같은 까닭)
-            }}
             className="btn btn-primary btn-main"
           >
             {busy ? "계산 중…" : selectedCount === 0 || lookingUp ? "동선 만들기" : `동선 만들기 · ${selectedCount}곳`}

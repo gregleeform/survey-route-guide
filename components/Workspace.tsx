@@ -47,7 +47,6 @@ import ModeCompare, { type CompareCard } from "@/components/result/ModeCompare";
 import NavSendDialog from "@/components/result/NavSendDialog";
 import { navDayFromPlan, navLinkUrl, phonePlatform, type NavDay } from "@/lib/core/navLink";
 import StepNav from "@/components/StepNav";
-import { singleClick } from "@/lib/client/singleClick";
 import { resolveStep, STEPS, type Step } from "@/lib/core/steps";
 import { useStepHistory } from "@/lib/client/useStepHistory";
 import {
@@ -66,6 +65,8 @@ type Lookup = { working: boolean; done: number; total: number; error: string };
 
 /** 출발지 위치를 지도에서 찍는 중일 때 pickingId에 넣는 값 */
 const ORIGIN_PICK = "__origin__";
+/** 단계가 바뀐 뒤 이만큼은 두 번 누르기의 두 번째 누름을 무시한다(ms) */
+const DOUBLE_CLICK_MS = 600;
 /** 마지막으로 순서를 바꾼 뒤 이만큼 더 바꾸지 않으면 길찾기에 묻는다(ms) */
 const ASK_DELAY_MS = 500;
 /** 되돌리기 알림을 띄워 두는 시간(ms) */
@@ -291,8 +292,17 @@ export default function Workspace() {
   }
 
   function goToStep(next: Step) {
+    movedAt.current = performance.now();
     setWantedStep(next);
     panelRef.current?.scrollTo(0, 0);
+  }
+
+  /** 두 번 누르면 첫 누름에 단계가 바뀌고, 두 번째 누름은 같은 자리에 나온 다음 단계의 단추나 필지 체크 칸에 닿는다. 그 누름은 없던 일로 한다 */
+  const movedAt = useRef(0);
+  function ignoreSecondClick(e: React.MouseEvent) {
+    if (e.detail < 2 || performance.now() - movedAt.current > DOUBLE_CLICK_MS) return;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
   // 브라우저의 뒤로 가기도 '← 뒤로'와 같다. 창이 열려 있으면 그 창만 닫는다
@@ -810,11 +820,11 @@ export default function Workspace() {
 
       <div className="print-flow flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         {/* 왼쪽 패널: 단계마다 내용이 바뀐다. 입력한 값과 안내가 남도록 숨기기만 한다 */}
-        <aside data-testid="panel" className="no-print relative order-2 flex w-full flex-col md:order-1 md:w-96 md:shrink-0 md:border-r md:border-line">
+        <aside data-testid="panel" onClickCapture={ignoreSecondClick} className="no-print relative order-2 flex w-full flex-col md:order-1 md:w-96 md:shrink-0 md:border-r md:border-line">
           {/* 첫 줄: 탭 줄과 높이가 같다. 패널을 스크롤해도 그 자리에 있다 */}
           {step > 1 && (
             <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line bg-white px-3">
-              <button type="button" data-testid="step-back" onClick={singleClick(() => goToStep((step - 1) as Step))} className="btn">
+              <button type="button" data-testid="step-back" onClick={() => goToStep((step - 1) as Step)} className="btn">
                 <span aria-hidden>←</span> 뒤로
               </button>
               <h2 className="text-[15px] font-bold">{STEPS[step - 1].label}</h2>
@@ -960,7 +970,7 @@ export default function Workspace() {
           {/* 맨 아래에 붙은 단추: 패널을 스크롤하지 않아도 보인다. 휴대폰 폭에서는 패널이 보이는 동안 화면 맨 아래에 붙는다 */}
           <div data-testid="panel-foot" hidden={step === 3} className="sticky bottom-0 z-10 shrink-0 border-t border-line bg-white px-3 py-2.5">
             {step === 1 && (
-              <button type="button" data-testid="step-next" disabled={parcels.length === 0 || lookup.working} onClick={singleClick(() => goToStep(2))} className="btn btn-primary btn-main">
+              <button type="button" data-testid="step-next" disabled={parcels.length === 0 || lookup.working} onClick={() => goToStep(2)} className="btn btn-primary btn-main">
                 다음: 고르기 · 설정
               </button>
             )}

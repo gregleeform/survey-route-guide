@@ -1044,8 +1044,13 @@ async function checkLongLists(browser, view, folder) {
     await id("group-load").last().click({ trial: true });
     check(true, "맨 아래 묶음까지 내려가 누를 수 있음");
 
-    await id("group-load").first().click();
-    await id("selected-count").filter({ hasText: "30/30" }).waitFor();
+    // 이름을 두 번 눌러도 두 번째 누름이 ②의 필지 체크 칸에 닿지 않는다
+    if (!pc) await page.evaluate(() => scrollTo(0, 0));
+    await id("panel-body").evaluate((el) => el.scrollTo(0, 0));
+    await id("group-load").nth(pc ? 3 : 0).dblclick();
+    await id("selected-count").filter({ hasText: /\/30/ }).waitFor();
+    await page.waitForTimeout(200);
+    check((await id("selected-count").innerText()) === "30/30", "묶음 이름을 두 번 눌러도 필지가 빠지지 않음", await id("selected-count").innerText());
     check((await seen(id("route-submit"))) && (await seen(id("step-back"))), "②: 필지가 30곳이어도 '← 뒤로'와 [동선 만들기]가 스크롤 없이 보임");
     check((await id("route-summary").innerText()).includes("출발지를 아직 정하지 않았어요"), "[동선 만들기] 위에 지금 설정 한 줄 (출발지 없음)", await id("route-summary").innerText());
     await id("route-submit").click();
