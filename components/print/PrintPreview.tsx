@@ -173,7 +173,7 @@ export default function PrintPreview({
               data-testid={isSky ? "print-sky" : "print-road"}
               aria-pressed={sky === isSky}
               onClick={() => chooseSky(isSky)}
-              className={`min-h-[42px] min-w-11 px-3 max-sm:px-2 ${sky === isSky ? "bg-ink font-bold text-white" : "text-gray-700"}`}
+              className={`min-h-[calc(var(--tap)-2px)] min-w-(--tap) px-3 max-sm:px-2 ${sky === isSky ? "bg-ink font-bold text-white" : "text-gray-700"}`}
             >
               {isSky ? "스카이뷰" : "지도"}
             </button>
@@ -189,7 +189,7 @@ export default function PrintPreview({
       {/* 업무용 폰 QR: 단추 줄 아래의 따로 한 줄 (자차만) */}
       {nav && (
         <div data-testid="print-qr-option" className="no-print shrink-0 border-t border-line bg-white px-3 pb-2">
-          <label className="flex min-h-11 items-center gap-2 font-bold">
+          <label className="flex min-h-(--tap) items-center gap-2 font-bold">
             <input type="checkbox" data-testid="print-qr-phone" checked={phoneQr} onChange={(e) => setPhoneQr(e.target.checked)} aria-describedby="print-qr-help" />
             업무용 폰 QR도 인쇄 (네이버 지도 앱)
           </label>

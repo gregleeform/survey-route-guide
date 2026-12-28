@@ -263,7 +263,7 @@ export default function NavList() {
                 )}
                 {isSent && <span className="text-xs leading-5 text-[var(--muted)]">보냄 ✓</span>}
               </span>
-              {phone && naviButton(s, i, `btn shrink-0 ${isNext ? "btn-primary" : ""}`, "길안내", "go-navi")}
+              {phone && naviButton(s, i, `btn min-h-11 min-w-11 shrink-0 ${isNext ? "btn-primary" : ""}`, "길안내", "go-navi")}
             </li>
           );
         })}

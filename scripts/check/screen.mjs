@@ -200,8 +200,8 @@ async function checkView(browser, view, folder) {
     await measure("순서표 탭");
     await page.screenshot({ path: join(folder, `table-${view.id}.png`) });
     await id("tab-map").click();
-    await id("edit-settings").click();
-    check((await currentStep()) === "step-2", "설정 바꾸기를 누르면 ②", await currentStep());
+    await id("step-back").click();
+    check((await currentStep()) === "step-2", "'← 뒤로'를 누르면 ②", await currentStep());
     await measure("② 다시");
     await page.screenshot({ path: join(folder, `settings-${view.id}.png`) });
     await id("step-3").click();
@@ -483,7 +483,7 @@ async function checkCompare(browser, view, folder) {
     check((await status("transit")) === "saved", "다시 두 날로 나누면 같은 묶음이라 카드가 돌아옴", await status("transit"));
 
     // 설정을 바꾸면 비교한 결과는 버려진다. 설정 폼은 지금 결과의 수단을 가리킨다
-    await id("edit-settings").click();
+    await id("step-back").click();
     const picked = await page.locator('input[name="travel-mode"]:checked').locator("xpath=..").innerText();
     check(picked.trim() === "자차", "설정 폼의 이동 수단이 결과의 수단을 따라감", picked.trim());
     await page.locator('label:has(input[name="travel-mode"])', { hasText: "대중교통" }).click();
@@ -635,7 +635,7 @@ async function checkHighFirst(browser, view, folder) {
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT_MS);
     await makeDays(page, { count: 8, split: false, spread: hillSpot, heightAt: hillHeight, ...options });
-    await page.getByTestId("edit-settings").click();
+    await page.getByTestId("step-back").click();
     return { context, page, id: (name) => page.getByTestId(name) };
   };
   const pick = (page, mode) => page.locator('label:has(input[name="travel-mode"])', { hasText: mode }).click();
@@ -654,7 +654,7 @@ async function checkHighFirst(browser, view, folder) {
     await id("climb-total").waitFor();
     const without = await up(id);
     check((await id("high-first-note").count()) === 0 && (await id("order-compare").count()) === 0, "끄고 만들면 알림 · 순서 비교가 없음");
-    await id("edit-settings").click();
+    await id("step-back").click();
     await id("high-first").check();
     await page.screenshot({ path: join(folder, `high-first-form-${view.id}.png`) });
     await id("route-submit").click();
@@ -667,7 +667,7 @@ async function checkHighFirst(browser, view, folder) {
     check((await id("plain-line").count()) === 1 && highUp < plainUp && highUp === (await up(id)), "높낮이 카드에 점선과 표로 두 순서를 비교 (표의 ↑는 머리글과 같음)", table.slice(0, 90));
     await id("elevation-card").scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(folder, `high-first-result-${view.id}.png`) });
-    await id("edit-settings").click();
+    await id("step-back").click();
     await pick(page, "자차");
     check((await id("high-first").count()) === 0, "자차로 바꾸면 옵션이 사라짐");
     await id("route-submit").click();
@@ -835,13 +835,15 @@ async function checkGroups(browser, view, folder) {
     await id("step-next").and(page.locator(":enabled")).click();
     const saveInPick = await page.locator('section[aria-labelledby="sec-pick"] [data-testid="group-save"]').count();
     check(saveInPick === 1 && !(await shown("group-list")) && !(await shown("group-empty")), "②는 '필지 고르기' 카드 안에 저장 줄, 따로 있는 묶음 카드 없음", `저장 줄 ${saveInPick}`);
-    check((await id("group-save-button").isDisabled()) && (await text("group-save")).includes("필지를 고르면 저장할 수 있어요"), "고른 필지가 0곳이면 단추가 꺼지고 이유가 보임", await text("group-save"));
+    check((await id("group-save-open").isDisabled()) && (await text("group-save")).includes("필지를 고르면 묶음으로 저장할 수 있어요"), "고른 필지가 0곳이면 단추가 꺼지고 이유가 보임", await text("group-save"));
 
     await id("select-all").click();
-    check((await text("group-save")).includes("고른 3곳을 묶음으로 저장") && (await id("group-save-button").isEnabled()), "고르면 곳 수가 보이고 단추가 켜짐", await text("group-save"));
+    check((await text("group-save")).includes("고른 3곳을 다음에도 쓰려면") && (await id("group-save-open").isEnabled()) && (await id("group-name").count()) === 0, "고르면 곳 수가 보이고 단추가 켜짐, 이름 칸은 접혀 있음", await text("group-save"));
+    await id("group-save-open").click();
+    check((await text("group-save")).includes("고른 3곳을 묶음으로 저장") && (await id("group-name").evaluate((el) => el === document.activeElement)), "[묶음으로 저장]을 누르면 이름 칸이 나오고 바로 적을 수 있음", await text("group-save"));
     await id("group-name").fill("확인용 묶음");
     await id("group-save-button").click();
-    check((await text("group-save")).includes("'확인용 묶음' 묶음을 저장했어요") && (await id("group-name").inputValue()) === "", "저장 결과가 저장 줄에 보이고 이름 칸이 비워짐", await text("group-save"));
+    check((await text("group-save")).includes("'확인용 묶음' 묶음을 저장했어요") && (await id("group-name").count()) === 0, "저장 결과가 저장 줄에 보이고 이름 칸이 접힘", await text("group-save"));
     check((await sideways()) <= 1, "②: 옆으로 넘치지 않음");
     await id("group-save").scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(folder, `groups-${view.id}-2-save.png`) });
@@ -851,7 +853,10 @@ async function checkGroups(browser, view, folder) {
 
     // ① 새로 열면 목록은 비고 묶음은 남는다. 불러오면 ②로 가고 그 필지가 골라져 있다
     await page.reload();
-    await id("group-list").waitFor();
+    await id("source-groups").waitFor();
+    check(!(await shown("group-list")) && (await shown("paste-input")) && (await text("source-groups")) === "저장한 묶음 1", "①: 처음에는 '새 목록 올리기', 탭에 묶음 수", await text("source-groups"));
+    await id("source-groups").click();
+    check((await shown("group-list")) && !(await shown("paste-input")), "'저장한 묶음'을 누르면 목록만 보임");
     check((await currentStep()) === "step-1" && (await id("group-row").count()) === 1 && (await text("group-row")).includes("3곳"), "①의 목록에 저장한 묶음(이름 · 곳 수 · 날)", await text("group-row"));
     check((await id("group-rename").count()) === 0 && (await id("group-delete").count()) === 0 && (await id("group-list").locator("input").count()) === 0, "①: 저장 칸이 없고 이름 바꾸기 · 삭제는 접혀 있음");
     await id("group-list").scrollIntoViewIfNeeded();
@@ -880,8 +885,200 @@ async function checkGroups(browser, view, folder) {
     page.once("dialog", (d) => d.accept());
     await id("group-delete").click();
     await id("group-empty").waitFor();
-    check((await text("group-empty")).includes("저장한 묶음이 없어요") && (await text("group-notice")).includes("지웠어요"), "삭제하면 한 줄 안내로 돌아감", `${await text("group-empty")} · ${await text("group-notice")}`);
+    check((await shown("paste-input")) && (await id("source-groups").count()) === 0, "묶음이 없으면 탭도 없음");
+    check((await text("group-empty")).includes("저장한 묶음이 없어요") && (await text("group-notice")).includes("지웠어요"), "모두 삭제하면 올리기와 한 줄 안내로 돌아감", `${await text("group-empty")} · ${await text("group-notice")}`);
     check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 뒤로 가기 (플랜 27): '← 뒤로'와 브라우저의 뒤로 가기가 같은 일을 한다. 목록 · 결과 · 기록은 남는다. 길찾기는 가짜 응답이다 */
+async function checkBack(browser, view) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 뒤로 가기: ${label}`, detail);
+  const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = (name) => page.getByTestId(name);
+  const currentStep = () => page.locator("[aria-current=step]").getAttribute("data-testid");
+  /** 단계가 바뀌기를 잠깐 기다린 뒤, 기록까지 자리 잡았는지 본다 */
+  const at = async (step, label) => {
+    await page.locator(`[data-testid=step-${step}][aria-current=step]`).waitFor({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);
+    const now = await currentStep();
+    const depth = await page.evaluate(() => history.state?.step ?? 1);
+    check(now === `step-${step}` && depth === step, label, `${now} · 기록 ${depth}`);
+  };
+  try {
+    let asked = 0;
+    page.on("request", (r) => (asked += new URL(r.url()).pathname === "/api/matrix" ? 1 : 0));
+    await makeDays(page, { count: 5, split: false });
+    const [url, total] = [page.url(), await id("route-total").innerText()];
+    await id("tab-table").click();
+    const memo = id("route-row").nth(1).locator('input[type="text"]').last();
+    await memo.fill("확인용 메모");
+    await id("tab-map").click();
+    await at(3, "동선을 만들면 ③");
+
+    await id("step-back").click();
+    await at(2, "'← 뒤로': ③ → ②");
+    await id("step-back").click();
+    await at(1, "'← 뒤로': ② → ①");
+    check((await id("step-back").count()) === 0, "①에는 '← 뒤로'가 없음");
+
+    // 단계 표시로 ①에서 ③으로 건너뛰어도, 뒤로 가기는 바로 앞 단계다
+    await id("step-3").click();
+    await at(3, "단계 표시로 ① → ③");
+    await page.goBack();
+    await at(2, "브라우저 뒤로 가기: ③ → ②");
+    await page.goBack();
+    await at(1, "브라우저 뒤로 가기: ② → ①");
+    await page.goForward();
+    await at(2, "브라우저 앞으로 가기: ① → ②");
+    await id("step-3").click();
+    await at(3, "다시 ③");
+    await id("step-1").click();
+    await at(1, "단계 표시로 ③ → ①");
+    await id("step-next").click();
+    await at(2, "[다음]으로 ②");
+    await page.goBack();
+    await at(1, "③을 거쳤어도 ②에서 뒤로 가면 ①");
+    await id("step-3").click();
+    check((await id("route-total").innerText()) === total && (await memo.inputValue()) === "확인용 메모" && page.url() === url && asked === 1, "결과 · 조사 기록 · 주소가 그대로이고 길찾기를 다시 묻지 않음", `길찾기 ${asked}번`);
+
+    // 창이 열려 있으면 그 창만 닫는다
+    await id("print").click();
+    await id("print-close").waitFor();
+    await page.goBack();
+    await id("print-close").waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+    check((await id("print-close").count()) === 0, "인쇄 미리보기가 열려 있으면 미리보기만 닫음");
+    await at(3, "미리보기를 닫은 뒤에도 ③");
+    if (view.id === "pc") {
+      await id("nav-send").click();
+      await id("nav-send-dialog").waitFor();
+      await page.goBack();
+      await id("nav-send-dialog").waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+      check((await id("nav-send-dialog").count()) === 0, "[내비로 보내기] 창도 창만 닫음");
+      await at(3, "내비 창을 닫은 뒤에도 ③");
+    }
+
+    // 빠르게 두 번 눌러도 한 단계만. 붙어 있는 단추는 다음 단계의 단추와 같은 자리다
+    await id("step-back").dblclick();
+    await at(2, "'← 뒤로'를 두 번 눌러도 한 단계");
+    await id("step-back").click();
+    await at(1, "①로");
+    await id("step-next").dblclick();
+    await at(2, "[다음]을 두 번 눌러도 동선을 만들지 않고 ②");
+    check(asked === 1, "두 번 누르기로 길찾기를 부르지 않음", `길찾기 ${asked}번`);
+
+    // 결과를 버린 뒤: 앞으로 가기로 없는 결과에 가지 않고, 뒤로 가기는 바로 앞 단계
+    await id("step-3").click();
+    await id("step-back").click();
+    await at(2, "③ → ②");
+    await page.getByRole("button", { name: "선택 해제" }).click();
+    await page.goForward();
+    await at(2, "결과를 버렸으면 앞으로 가기를 눌러도 ②");
+    await page.goBack();
+    await at(1, "그 뒤의 뒤로 가기는 ①");
+
+    // 새로 열면 목록이 비어 ①이다. 남은 기록이 있어도 ①에 맞춘다
+    await id("step-next").click();
+    await at(2, "다시 ②");
+    await page.reload();
+    await id("paste-input").waitFor();
+    await at(1, "②에서 새로 열면 ①, 기록도 ①");
+    check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
+  } finally {
+    await context.close();
+  }
+}
+
+/** 긴 목록과 단추 크기 (플랜 27): 묶음 20개 · 필지 30곳에서도 붙어 있는 단추가 보인다. PC는 노트북 크기 창으로 본다. 길찾기를 쓰지 않는다 */
+async function checkLongLists(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] 긴 목록: ${label}`, detail);
+  const pc = view.id === "pc";
+  const context = await browser.newContext({ viewport: pc ? { width: 1366, height: 700 } : { width: view.width, height: view.height }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(WAIT_MS);
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const id = (name) => page.getByTestId(name);
+  /** 스크롤하지 않아도 화면 안에 있고 다른 것에 가리지 않는지 */
+  const seen = (locator) => locator.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top >= 0 && r.bottom <= innerHeight + 0.5 && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  });
+  const height = async (locator) => Math.round((await locator.boundingBox()).height);
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const groups = Array.from({ length: 20 }, (_, i) => ({
+    id: `g-${i}`,
+    name: i === 19 ? "이름을 서른 글자까지 길게 적은 확인용 묶음 스무 번째" : `확인용 묶음 ${i + 1}`,
+    savedAt: new Date(Date.UTC(2026, 0, 1 + i, 3)).toISOString(),
+    parcels: Array.from({ length: 30 }, (_, j) => ({ address: `확인용 지점 ${j + 1}`, lat: 35.1 + j * 0.002, lng: 129 + i * 0.002 })),
+  }));
+  try {
+    await page.route("**/api/geocode", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ results: r.request().postDataJSON().addresses.map((address, i) => ({ address, status: "found", coord: { lat: 35.1 + i * 0.002, lng: 129 } })) }) }));
+    await page.addInitScript((saved) => localStorage.setItem("survey-parcel-groups-v1", saved), JSON.stringify(groups));
+    await page.goto(`${base}/`);
+    await id("access-code").fill(run.accessCode);
+    await id("login-submit").click();
+    await id("source-groups").waitFor();
+    check(await seen(id("step-next")), "①: 묶음이 20개여도 [다음]이 스크롤 없이 보임");
+    await id("paste-input").fill(Array.from({ length: 30 }, (_, i) => `확인용 지점 ${i + 1}`).join("\n"));
+    await id("paste-add").click();
+    await id("step-next").and(page.locator(":enabled")).waitFor();
+    await id("source-groups").click();
+    const names = await id("group-row").allInnerTexts();
+    check(names.length === 20 && names[0].startsWith("이름을 서른 글자") && names[19].startsWith("확인용 묶음 1\n"), "묶음은 최근에 저장한 것부터", `${names[0].replace(/\s+/g, " ")} … ${names[19].replace(/\s+/g, " ")}`);
+    check((await seen(id("step-next"))) && (await sideways()) <= 1, "'저장한 묶음'에서도 [다음]이 보이고 옆으로 넘치지 않음");
+    if (!pc) await id("group-list").evaluate((el) => el.scrollIntoView());
+    const rows = await id("group-row").evaluateAll((els) => {
+      const foot = document.querySelector('[data-testid="panel-foot"]').getBoundingClientRect().top;
+      return { shown: els.filter((el) => el.getBoundingClientRect().bottom <= foot).length, height: Math.round(els[0].getBoundingClientRect().height), scroll: document.querySelector('[data-testid="panel-body"]').scrollHeight - document.querySelector('[data-testid="panel-body"]').clientHeight };
+    });
+    check(rows.height <= (pc ? 37 : 45) && rows.shown >= (pc ? 11 : 12) && (!pc || rows.scroll <= 0), "묶음 한 줄에 하나, 한눈에 열 개 넘게 보임 (PC는 목록 안에서만 스크롤)", `줄 ${rows.height}px · ${rows.shown}개`);
+    await page.screenshot({ path: join(folder, `long-${view.id}-1.png`) });
+    await id("group-row").last().scrollIntoViewIfNeeded();
+    await id("group-load").last().click({ trial: true });
+    check(true, "맨 아래 묶음까지 내려가 누를 수 있음");
+
+    // 이름을 두 번 눌러도 두 번째 누름이 ②의 필지 체크 칸에 닿지 않는다
+    if (!pc) await page.evaluate(() => scrollTo(0, 0));
+    await id("panel-body").evaluate((el) => el.scrollTo(0, 0));
+    await id("group-load").nth(pc ? 3 : 0).dblclick();
+    await id("selected-count").filter({ hasText: /\/30/ }).waitFor();
+    await page.waitForTimeout(200);
+    check((await id("selected-count").innerText()) === "30/30", "묶음 이름을 두 번 눌러도 필지가 빠지지 않음", await id("selected-count").innerText());
+    check((await seen(id("route-submit"))) && (await seen(id("step-back"))), "②: 필지가 30곳이어도 '← 뒤로'와 [동선 만들기]가 스크롤 없이 보임");
+    check((await id("route-summary").innerText()).includes("출발지를 아직 정하지 않았어요"), "[동선 만들기] 위에 지금 설정 한 줄 (출발지 없음)", await id("route-summary").innerText());
+    await id("route-submit").click();
+    await page.waitForTimeout(200);
+    const alert = page.locator('section[aria-labelledby="sec-settings"] [role="alert"]').first();
+    check(await seen(alert), "빠진 값이 있으면 그 칸이 보이게 스크롤", await alert.innerText());
+    await id("origin-input").fill("확인용 지점 0");
+    await id("origin-find").click();
+    await id("origin-found").waitFor();
+    const summary = await id("route-summary").textContent();
+    check(summary === "자차 · 확인용 지점 0에서 09:00 출발", "출발지를 정하면 한 줄도 바뀜", summary);
+    await id("panel-body").evaluate((el) => el.scrollTo(0, 0));
+    if (!pc) await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({ path: join(folder, `long-${view.id}-2.png`) });
+    const size = { button: await height(id("select-all")), field: await height(id("origin-input")), main: await height(id("route-submit")), row: await height(id("parcel-list").locator("li").first()) };
+    const tap = pc ? 34 : 40;
+    check(size.button === tap && size.field === tap && size.main === 44 && size.row <= tap + 2, "단추 크기: 보통 단추 · 입력 칸은 작게, [동선 만들기]만 44px", JSON.stringify(size));
+    check((await sideways()) <= 1, "②: 옆으로 넘치지 않음");
+    check(errors.length === 0, "화면 오류 없음", errors.join(" | "));
+    if (pc) {
+      // 폭이 넓어도 손가락으로 쓰는 태블릿은 휴대폰 크기를 쓴다
+      const tablet = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true, locale: "ko-KR" });
+      const login = await tablet.newPage();
+      await login.goto(`${base}/login`);
+      const value = await login.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--tap").trim());
+      check(value === "40px", "태블릿(손가락)은 폭이 넓어도 40px", value);
+      await tablet.close();
+    }
   } finally {
     await context.close();
   }
@@ -2897,6 +3094,8 @@ await run.main(async () => {
       await checkHighFirst(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 높은 곳 먼저`, e instanceof Error ? e.message : String(e)));
       await checkSamples(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 예시 파일`, e instanceof Error ? e.message : String(e)));
       await checkGroups(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 필지 묶음`, e instanceof Error ? e.message : String(e)));
+      await checkBack(browser, view).catch((e) => run.check(false, `[${view.name}] 뒤로 가기`, e instanceof Error ? e.message : String(e)));
+      await checkLongLists(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 긴 목록`, e instanceof Error ? e.message : String(e)));
       await checkSettingsCard(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 동선 설정`, e instanceof Error ? e.message : String(e)));
       await checkRouteLoading(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 만드는 중 표시`, e instanceof Error ? e.message : String(e)));
       await checkLogo(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 로고`, e instanceof Error ? e.message : String(e)));

@@ -69,7 +69,7 @@ export default function LoginPage() {
             {message}
           </p>
         )}
-        <button type="submit" data-testid="login-submit" disabled={busy || code.length === 0} className="btn btn-primary w-full">
+        <button type="submit" data-testid="login-submit" disabled={busy || code.length === 0} className="btn btn-primary btn-main">
           {busy ? "확인 중…" : "입장하기"}
         </button>
       </form>

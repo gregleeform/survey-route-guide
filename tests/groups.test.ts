@@ -8,6 +8,8 @@ import {
   parseStoredGroups,
   renameGroup,
   type ParcelGroup,
+  newestFirst,
+  savedDay,
 } from "@/lib/core/groups";
 import type { Parcel } from "@/lib/core/types";
 
@@ -172,5 +174,22 @@ describe("저장소에서 읽기", () => {
     const r = parseStoredGroups(text);
     expect(r).toHaveLength(20);
     expect(r[0].parcels).toHaveLength(30);
+  });
+});
+
+describe("newestFirst · savedDay — ①의 저장한 묶음 목록 (플랜 27)", () => {
+  const group = (id: string, savedAt: string) => ({ id, name: id, savedAt, parcels: [{ address: "확인용", lat: 35.1, lng: 129 }] });
+  it("최근에 저장한 것부터 보이고 원래 목록은 그대로 둔다", () => {
+    const groups = [group("가", "2026-10-05T03:00:00.000Z"), group("나", "2026-12-20T03:00:00.000Z"), group("다", "2026-11-01T03:00:00.000Z")];
+    expect(newestFirst(groups).map((g) => g.id)).toEqual(["나", "다", "가"]);
+    expect(groups.map((g) => g.id)).toEqual(["가", "나", "다"]);
+  });
+  it("올해면 월-일만, 다른 해면 해까지 적는다 (이 컴퓨터의 날짜로)", () => {
+    const now = new Date(2026, 11, 28);
+    expect(savedDay(new Date(2026, 11, 5, 8).toISOString(), now)).toBe("12-05");
+    expect(savedDay(new Date(2025, 11, 5, 8).toISOString(), now)).toBe("2025-12-05");
+  });
+  it("날짜로 읽을 수 없는 값은 빈 글로 둔다", () => {
+    expect(savedDay("모름", new Date(2026, 11, 28))).toBe("");
   });
 });

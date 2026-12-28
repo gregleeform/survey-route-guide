@@ -22,7 +22,6 @@ export default function ResultOverview({
   stale,
   unsaved,
   refreshing,
-  onEditSettings,
   onSelectDay,
   hiddenDays,
   onShowDay,
@@ -50,7 +49,6 @@ export default function ResultOverview({
   stale: boolean;
   unsaved: boolean;
   refreshing: boolean;
-  onEditSettings: () => void;
   onSelectDay: (index: number) => void;
   /** 지도에서 꺼 둔 일차 */
   hiddenDays: number[];
@@ -94,22 +92,10 @@ export default function ResultOverview({
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="chip border-ink! bg-ink! font-bold text-white">{MODE_LABELS[settings.mode]}</span>
-        <span className="chip">
-          출발 {settings.origin.address} {settings.departTime}
-        </span>
-        <span className="chip">{END_MODE_LABELS[settings.endMode]}</span>
-        <span className="chip">필지당 조사 {settings.inspectMinutes}분</span>
-        <button type="button" data-testid="edit-settings" onClick={onEditSettings} className="btn btn-link">
-          설정 바꾸기
-        </button>
-      </div>
-
       {stale && (
         <p role="status" className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
           ⚠ 설정을 바꿨어요. 아래 결과는 이전 설정({MODE_LABELS[settings.mode]} · {settings.date} · {settings.departTime} 출발 · 필지당 {settings.inspectMinutes}분)으로 만든 거예요.
-          &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
+          &apos;← 뒤로&apos;를 눌러 &apos;동선 만들기&apos;를 다시 눌러 주세요.
         </p>
       )}
 
@@ -148,11 +134,15 @@ export default function ResultOverview({
                 <span className="font-normal text-muted"> (직선거리 어림)</span>
               </p>
             )}
+            <p data-testid="settings-line" className="mt-2! border-t border-line pt-2 text-xs text-muted">
+              {settings.origin.address && `${settings.origin.address}에서 `}
+              {settings.departTime} 출발 · {END_MODE_LABELS[settings.endMode]} · 필지당 조사 {settings.inspectMinutes}분
+            </p>
           </section>
 
           {highFirst && "skipped" in highFirst && (
             <p data-testid="high-first-skipped" role="status" className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-              ⚠ 높이 자료를 받지 못해 &apos;높은 곳 먼저&apos; 없이 만들었어요. 잠시 뒤 &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
+              ⚠ 높이 자료를 받지 못해 &apos;높은 곳 먼저&apos; 없이 만들었어요. 잠시 뒤 &apos;← 뒤로&apos;를 눌러 &apos;동선 만들기&apos;를 다시 눌러 주세요.
             </p>
           )}
 
@@ -162,7 +152,7 @@ export default function ResultOverview({
               <div role="tablist" aria-label="일차 선택" className="space-y-2">
                 {days.map((d, i) => (
                   <div key={i} className="flex items-stretch gap-1">
-                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                    <label className="flex min-h-(--tap) min-w-(--tap) cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
                         data-testid={`day-visible-${i + 1}`}
@@ -228,7 +218,7 @@ export default function ResultOverview({
           <section className="card">
             <h2 className="section-title">지도 표시</h2>
             <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} zones={zonesShown} parking={parkingShown} heights={heightsShown} />
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
+            <label className="flex min-h-(--tap) cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
               진행 방향 화살표
             </label>

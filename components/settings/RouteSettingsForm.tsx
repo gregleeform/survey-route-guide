@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import {
   DEFAULT_DEPART_TIME,
   DEFAULT_DRAFT_VALUES,
@@ -30,6 +31,8 @@ export type OriginState = {
 
 const inputClass = "field mt-1 text-sm";
 const smallButton = "btn";
+/** 폼 밖(왼쪽 칸 맨 아래)에 그리는 [동선 만들기]를 이 폼에 잇는다 */
+const FORM_ID = "route-settings";
 
 const subscribeNothing = () => () => {};
 
@@ -54,6 +57,7 @@ export default function RouteSettingsForm({
   onSubmit,
   onChange,
   followMode,
+  footer,
 }: {
   origin: OriginState;
   onOriginAddressChange: (address: string) => void;
@@ -80,7 +84,10 @@ export default function RouteSettingsForm({
   onChange?: () => void;
   /** 결과의 이동 수단이 (이동 수단 비교에서) 바뀌면 이 폼의 고른 수단도 따라간다. 결과가 없으면 비워 둔다 */
   followMode?: TravelMode;
+  /** [동선 만들기]를 그릴 자리: 왼쪽 칸 맨 아래에 붙어 있다 */
+  footer: HTMLElement | null;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
   // 조사 날짜는 이 컴퓨터의 오늘 날짜를 기본으로 보여 준다. 사용자가 고르면 그 값을 쓴다.
   // (서버와 브라우저의 날짜가 달라 생기는 오류를 피하려고, 서버에서 그릴 때는 빈 값으로 둔다)
   const today = useSyncExternalStore(subscribeNothing, () => todayString(), () => "");
@@ -129,11 +136,13 @@ export default function RouteSettingsForm({
     } else {
       setErrors(result.errors);
       if (result.errors.inspectMinutes) setMore(true); // 접어 둔 칸의 오류는 펼쳐 보인다
+      // 단추는 늘 보이지만 빠진 칸은 스크롤 밖일 수 있다: 그 칸을 보여 준다
+      requestAnimationFrame(() => formRef.current?.querySelector('[role="alert"]')?.scrollIntoView({ block: "center" }));
     }
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 text-sm" noValidate>
+    <form id={FORM_ID} ref={formRef} onSubmit={submit} className="space-y-4 text-sm" noValidate>
       {/* 출발지 */}
       <div>
         <label htmlFor="origin-address" className="font-medium">출발지</label>
@@ -267,7 +276,7 @@ export default function RouteSettingsForm({
           {(Object.keys(MODE_LABELS) as TravelMode[]).map((value) => (
             <label
               key={value}
-              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 has-focus-visible:outline-2 ${
+              className={`flex min-h-(--tap) flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 has-focus-visible:outline-2 ${
                 mode === value ? "border-ink bg-ink font-bold text-white" : "border-line-strong bg-white"
               }`}
             >
@@ -283,7 +292,7 @@ export default function RouteSettingsForm({
 
       {/* 더 보기: 자주 바꾸지 않는 것. 접혀 있어도 지금 값을 한 줄로 보인다 */}
       <div className="rounded-lg border border-line-strong">
-        <button type="button" data-testid="more-toggle" aria-expanded={more} aria-controls="settings-more" onClick={() => setMore((v) => !v)} className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 px-3 py-1.5 text-left">
+        <button type="button" data-testid="more-toggle" aria-expanded={more} aria-controls="settings-more" onClick={() => setMore((v) => !v)} className="flex min-h-(--tap) w-full cursor-pointer flex-wrap items-center gap-x-2 px-3 py-1.5 text-left">
           <Chevron open={more} side />
           <strong>더 보기</strong>
           {!more && <span data-testid="more-summary" className="text-xs text-muted">{summary}</span>}
@@ -294,7 +303,7 @@ export default function RouteSettingsForm({
             <legend className="font-medium">동선 끝내는 곳</legend>
             <div className="mt-1">
               {(Object.keys(END_MODE_LABELS) as RouteSettings["endMode"][]).map((value) => (
-                <label key={value} className="flex min-h-11 items-center gap-2">
+                <label key={value} className="flex min-h-(--tap) items-center gap-2">
                   <input type="radio" name="end-mode" checked={endMode === value} onChange={() => {
                     setEndMode(value);
                     onChange?.();
@@ -330,7 +339,7 @@ export default function RouteSettingsForm({
           {/* 높은 곳 먼저: 걷는 구간이 있는 수단에만 보인다. 자차는 순서로 얻을 것이 없다 */}
           {mode !== "car" && (
             <div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+              <label className="flex min-h-(--tap) cursor-pointer items-center gap-2 font-medium">
                 <input type="checkbox" data-testid="high-first" checked={highFirst} onChange={(e) => {
                   setHighFirst(e.target.checked);
                   onChange?.();
@@ -343,21 +352,35 @@ export default function RouteSettingsForm({
         </div>
       </div>
 
-      <div>
-        <button
-          type="submit"
-          data-testid="route-submit"
-          disabled={selectedCount === 0 || busy || lookingUp}
-          className="btn btn-primary w-full text-sm!"
-        >
-          {busy ? "계산 중…" : selectedCount === 0 || lookingUp ? "동선 만들기" : `동선 만들기 · ${selectedCount}곳`}
-        </button>
-        {lookingUp ? (
-          <p className="mt-1 text-xs text-zinc-600">위치를 찾는 중이에요. 끝나면 만들 수 있어요.</p>
-        ) : (
-          selectedCount === 0 && <p className="mt-1 text-xs text-zinc-600">동선에 넣을 필지를 먼저 골라 주세요.</p>
-        )}
-      </div>
+      {footer && createPortal(
+        <>
+          <p data-testid="route-summary" className="mb-1.5 flex whitespace-pre text-xs text-muted">
+            {lookingUp ? (
+              "위치를 찾는 중이에요. 끝나면 만들 수 있어요."
+            ) : selectedCount === 0 ? (
+              "동선에 넣을 필지를 먼저 골라 주세요."
+            ) : origin.coord ? (
+              <>
+                {`${MODE_LABELS[mode]} · `}
+                <span className="truncate">{origin.address || "지도에서 찍은 곳"}</span>
+                {`에서 ${departTime} 출발`}
+              </>
+            ) : (
+              `${MODE_LABELS[mode]} · 출발지를 아직 정하지 않았어요`
+            )}
+          </p>
+          <button
+            type="submit"
+            form={FORM_ID}
+            data-testid="route-submit"
+            disabled={selectedCount === 0 || busy || lookingUp}
+            className="btn btn-primary btn-main"
+          >
+            {busy ? "계산 중…" : selectedCount === 0 || lookingUp ? "동선 만들기" : `동선 만들기 · ${selectedCount}곳`}
+          </button>
+        </>,
+        footer,
+      )}
     </form>
   );
 }

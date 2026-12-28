@@ -12,7 +12,7 @@ export default function LogoutButton() {
   }
 
   return (
-    <button type="button" onClick={logout} className="btn">
+    <button type="button" onClick={logout} className="btn btn-text">
       나가기
     </button>
   );
