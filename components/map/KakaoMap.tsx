@@ -146,9 +146,9 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
  * 토막의 색선은 덮는 것이라 비치지 않게 진하기가 1이다(화면 확인이 이 값으로 구간의 선과 가른다)
  */
 const SHADOW_COLOR = "#0b1b3a";
-const crossingStyles = (color: string, scale: MapScale) => [
-  { part: "shadow", strokeWeight: scale.casing + 5, strokeColor: SHADOW_COLOR, strokeOpacity: 0.14 },
-  { part: "shadow", strokeWeight: scale.casing + 2, strokeColor: SHADOW_COLOR, strokeOpacity: 0.32 },
+const crossingStyles = (color: string, scale: MapScale, shadowScale: number) => [
+  { part: "shadow", strokeWeight: scale.casing + 5 * shadowScale, strokeColor: SHADOW_COLOR, strokeOpacity: 0.14 },
+  { part: "shadow", strokeWeight: scale.casing + 2 * shadowScale, strokeColor: SHADOW_COLOR, strokeOpacity: 0.32 },
   { part: "casing", strokeWeight: scale.casing, strokeColor: "#ffffff", strokeOpacity: 1 },
   { part: "line", strokeWeight: scale.line, strokeColor: color, strokeOpacity: 1 },
 ] as const;
@@ -288,9 +288,12 @@ export default function KakaoMap({
     [isPaper, base, ratio],
   );
 
-  // 겹친 경로 풀기(플랜 26): 오가는 길은 나란히, 엇갈리는 곳은 위아래로. 간격이 화면에서 늘 같게 확대 단계마다 다시 계산한다
-  const lines = useMemo(() => (route ? (isPaper ? route.lines : laneLines(route.lines, paperMpp)) : []), [route, isPaper, paperMpp]);
-  const crossings = useMemo(() => (isPaper ? [] : lineCrossings(lines, paperMpp)), [lines, isPaper, paperMpp]);
+  // 겹친 경로 풀기(플랜 26): 오가는 길은 나란히, 엇갈리는 곳은 위아래로. 간격이 화면에서 늘 같게 확대 단계마다 다시 계산한다.
+  // 인쇄 지도는 선 굵기처럼 비킴 · 토막 · 그림자도 70%
+  const laneMpp = isPaper ? paperMpp * PAPER_LINE : paperMpp;
+  const lines = useMemo(() => (route ? laneLines(route.lines, laneMpp) : []), [route, laneMpp]);
+  const crossings = useMemo(() => lineCrossings(lines, laneMpp), [lines, laneMpp]);
+  const shadowScale = isPaper ? PAPER_LINE * ratio : 1;
 
   // 작은 창은 연 때의 번호 배치(어느 필지가 몇 번으로 보이는지) · 보던 범위가 그대로일 때만 보인다. 다른 필지의 순서나 날짜 표시가 바뀌어도
   // 라벨 자리가 달라질 수 있어 닫는다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
@@ -447,11 +450,11 @@ export default function KakaoMap({
     });
     // 엇갈리는 곳: 위로 가는 선의 토막을 그림자와 함께 덧그린다. 한 자리에서 셋이 만나면 나중 것이 위에 온다
     crossings.forEach((c, k) => {
-      crossingStyles(c.over.color, scale).forEach(({ part, ...style }, layer) => {
+      crossingStyles(c.over.color, scale, shadowScale).forEach(({ part, ...style }, layer) => {
         draw(c.pieces[part], { ...style, strokeStyle: "solid", zIndex: 20 + colors.indexOf(c.over.color) * DAY_LAYER + CROSSING_LAYER + k * 4 + layer });
       });
     });
-  }, [mapReady, lines, crossings, scale]);
+  }, [mapReady, lines, crossings, scale, shadowScale]);
 
   // 흐리게: 우리나라를 덮는 흰 면에서 경로 주변과 필지 · 출발지 둘레만 뚫는다. 확대 단계나 동선이 바뀔 때만 다시 만든다.
   // 스카이뷰(지형을 보려고 켠다)와 위치를 찍는 동안에는 걷는다

@@ -1453,21 +1453,35 @@ async function checkDays(browser, view, folder) {
   }
 }
 
+/** 지도 상자에 그려진 구간의 선 · 엇갈리는 곳의 토막을 읽는다. 덧그린 토막은 진하기가 1이라 구간의 선(0.95)과 갈린다 */
+const drawnLanes = (box) => box.evaluate((el) => {
+  const paths = [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke);
+  const points = (p) => [...p.getAttribute("d").matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const line = (p) => ["rgb(37, 99, 235)", "rgb(29, 78, 216)", "rgb(194, 65, 12)"].includes(p.style.stroke) && parseFloat(p.style.strokeWidth) >= 2.4;
+  return {
+    legs: paths.filter((p) => line(p) && p.style.strokeOpacity !== "1").map(points),
+    // 덧그린 토막: 그림자 두 겹 뒤에 흰 테두리와 색선이 온다
+    shadows: paths.filter((p) => p.style.stroke === "rgb(11, 27, 58)").length / 2,
+    over: paths.filter((p, i) => line(p) && p.style.strokeOpacity === "1" && paths.slice(0, i).some((q) => q.style.stroke === "rgb(11, 27, 58)")).length,
+  };
+});
+/** 동서로 갔다가 되돌아오는 두 선: 가운데에서 떨어진 거리(가운데가 든 조각을 직선으로 이어 잰다), 필지에서 이어지는지 */
+function laneGap([out, home]) {
+  const x = (out[0][0] + out.at(-1)[0]) / 2;
+  const yAt = (points) => {
+    const i = points.findIndex((p, k) => k > 0 && (points[k - 1][0] - x) * (p[0] - x) <= 0);
+    const [a, b] = [points[i - 1], points[i]];
+    return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+  };
+  const last = out.at(-1);
+  return { gap: yAt(out) - yAt(home), joint: Math.hypot(last[0] - home[0][0], last[1] - home[0][1]) };
+}
+
 /** 지도에서 번호를 끌어 교환하기: PC는 마우스, 휴대폰은 손가락으로 꾹 눌러 */
 // 겹친 경로 풀기(플랜 26): 오가는 길은 나란히, 엇갈리는 곳은 그림자. 응답을 가짜로 해 길찾기 호출은 없다
 async function checkLanes(browser, view, folder) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
-  const drawn = (page) => page.getByTestId("map-box").evaluate((el) => {
-    const paths = [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke);
-    const points = (p) => [...p.getAttribute("d").matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-    const line = (p) => ["rgb(37, 99, 235)", "rgb(29, 78, 216)", "rgb(194, 65, 12)"].includes(p.style.stroke) && parseFloat(p.style.strokeWidth) >= 3;
-    return {
-      legs: paths.filter((p) => line(p) && p.style.strokeOpacity !== "1").map(points),
-      // 덧그린 토막: 그림자 두 겹 뒤에 흰 테두리와 색선이 온다
-      shadows: paths.filter((p) => p.style.stroke === "rgb(11, 27, 58)").length / 2,
-      over: paths.filter((p, i) => line(p) && p.style.strokeOpacity === "1" && paths.slice(0, i).some((q) => q.style.stroke === "rgb(11, 27, 58)")).length,
-    };
-  });
+  const drawn = (page) => drawnLanes(page.getByTestId("map-box"));
   const settle = async (page) => {
     await page.waitForLoadState("networkidle");
     await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
@@ -1486,16 +1500,7 @@ async function checkLanes(browser, view, folder) {
   try {
     const measure = async () => {
       const { legs, shadows } = await drawn(line.page);
-      const [out, home] = legs;
-      // 가운데에서 두 선 사이의 거리 (가운데가 든 조각을 직선으로 이어 잰다)
-      const x = (out[0][0] + out.at(-1)[0]) / 2;
-      const yAt = (points) => {
-        const i = points.findIndex((p, k) => k > 0 && (points[k - 1][0] - x) * (p[0] - x) <= 0);
-        const [a, b] = [points[i - 1], points[i]];
-        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
-      };
-      const last = out.at(-1);
-      return { count: legs.length, gap: yAt(out) - yAt(home), joint: Math.hypot(last[0] - home[0][0], last[1] - home[0][1]), shadows };
+      return { count: legs.length, shadows, ...laneGap(legs) };
     };
     const whole = await measure();
     const box = await line.page.getByTestId("map-box").boundingBox();
@@ -2459,6 +2464,51 @@ async function checkPrint(browser, folder) {
   await session.context.close();
 }
 
+/** 인쇄 지도의 겹친 경로(플랜 26): 화면과 같은 규칙을 70% 크기로. 지도를 확대해 줄이므로 종이의 px로 잰다. 작은 지도에는 쓰지 않는다 (가짜 응답) */
+async function checkPrintLanes(browser, folder) {
+  async function each(options, look) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    const id = (name) => page.getByTestId(name);
+    try {
+      await makeDays(page, { split: false, ...options });
+      await id("print").click();
+      for (const [which, name] of [["print-road", "지도"], ["print-sky", "스카이뷰"]]) {
+        for (const orientation of ["landscape", "portrait"]) {
+          await id(`print-${orientation}`).click();
+          await id(which).click();
+          await id("print-run").and(page.locator(":enabled")).waitFor();
+          await page.waitForTimeout(800);
+          const shrink = await id("print-map").evaluate((el) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? 1));
+          await look({ id, shrink, label: `[인쇄] ${name} ${orientation === "landscape" ? "가로" : "세로"}`, file: `${which}-${orientation}`, ...(await drawnLanes(id("print-map"))) });
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  await Promise.all([
+    // 한 곳에 갔다가 같은 길로 되돌아온다
+    each({ count: 1, spread: (n) => ({ lat: 35.15, lng: 129.04 + n * 0.04 }) }, async ({ id, shrink, label, file, legs, shadows }) => {
+      const { gap, joint } = laneGap(legs);
+      run.check(legs.length === 2 && Math.abs(gap * shrink - 7) < 1, `${label}: 오가는 길이 종이에서 7px 떨어진 두 줄`, `${(gap * shrink).toFixed(1)}px`);
+      run.check(joint * shrink < 1 && shadows === 0, `${label}: 필지에서 이어지고, 나란한 길에는 그림자가 없음`, `${(joint * shrink).toFixed(1)}px · 그림자 ${shadows}곳`);
+      await id("print-map-box").screenshot({ path: join(folder, `lanes-${file}.png`) });
+    }),
+    // 엇갈리는 동선. 출발지가 멀어 작은 지도도 나온다
+    each({ count: 18, spread: (n) => (n === 0 ? { lat: 35.151, lng: 128.82 } : { lat: 35.15 + (n % 6) * 0.0012, lng: 129.04 + Math.floor((n - 1) / 6) * 0.0016 }) }, async ({ id, label, file, shadows, over }) => {
+      run.check(shadows > 0 && over === shadows, `${label}: 엇갈리는 곳에 그림자, 위로 가는 선이 그 위에`, `그림자 ${shadows}곳 · 덧그린 선 ${over}`);
+      const small = await id("print-keymap").evaluate((el) => {
+        const strokes = [...el.querySelectorAll("svg path")].map((p) => p.style.stroke);
+        return { lines: strokes.filter((c) => c === "rgb(37, 99, 235)").length, shadows: strokes.filter((c) => c === "rgb(11, 27, 58)").length };
+      });
+      run.check(small.lines > 0 && small.shadows === 0, `${label}: 작은 지도에는 그림자가 없음`, `선 ${small.lines} · 그림자 ${small.shadows}`);
+      await id("print-map-box").screenshot({ path: join(folder, `lanes-cross-${file}.png`) });
+    }),
+  ]);
+}
+
 /** 미리보기는 실제 인쇄물처럼 A4 종이와 8mm 여백을 보여 주고, 인쇄할 때는 여백을 두 번 넣지 않는다 */
 async function checkPaper({ page, id }) {
   const read = () => page.evaluate(() => {
@@ -2852,6 +2902,7 @@ await run.main(async () => {
     }
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));
     await checkPrint(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
+    await checkPrintLanes(browser, folder).catch((e) => run.check(false, "[인쇄]", e instanceof Error ? e.message : String(e)));
     await checkPrintWaiting(browser).catch((e) => run.check(false, "[인쇄 기다림]", e instanceof Error ? e.message : String(e)));
     await checkPrintLogo(browser, folder).catch((e) => run.check(false, "[인쇄 로고]", e instanceof Error ? e.message : String(e)));
     await checkPrintPhoneQr(browser, folder).catch((e) => run.check(false, "[업무용 폰 QR]", e instanceof Error ? e.message : String(e)));
