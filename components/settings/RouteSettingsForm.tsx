@@ -267,7 +267,7 @@ export default function RouteSettingsForm({
           {(Object.keys(MODE_LABELS) as TravelMode[]).map((value) => (
             <label
               key={value}
-              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 has-focus-visible:outline-2 ${
+              className={`flex min-h-(--tap) flex-1 cursor-pointer items-center justify-center rounded-lg border px-2 has-focus-visible:outline-2 ${
                 mode === value ? "border-ink bg-ink font-bold text-white" : "border-line-strong bg-white"
               }`}
             >
@@ -283,7 +283,7 @@ export default function RouteSettingsForm({
 
       {/* 더 보기: 자주 바꾸지 않는 것. 접혀 있어도 지금 값을 한 줄로 보인다 */}
       <div className="rounded-lg border border-line-strong">
-        <button type="button" data-testid="more-toggle" aria-expanded={more} aria-controls="settings-more" onClick={() => setMore((v) => !v)} className="flex min-h-11 w-full cursor-pointer flex-wrap items-center gap-x-2 px-3 py-1.5 text-left">
+        <button type="button" data-testid="more-toggle" aria-expanded={more} aria-controls="settings-more" onClick={() => setMore((v) => !v)} className="flex min-h-(--tap) w-full cursor-pointer flex-wrap items-center gap-x-2 px-3 py-1.5 text-left">
           <Chevron open={more} side />
           <strong>더 보기</strong>
           {!more && <span data-testid="more-summary" className="text-xs text-muted">{summary}</span>}
@@ -294,7 +294,7 @@ export default function RouteSettingsForm({
             <legend className="font-medium">동선 끝내는 곳</legend>
             <div className="mt-1">
               {(Object.keys(END_MODE_LABELS) as RouteSettings["endMode"][]).map((value) => (
-                <label key={value} className="flex min-h-11 items-center gap-2">
+                <label key={value} className="flex min-h-(--tap) items-center gap-2">
                   <input type="radio" name="end-mode" checked={endMode === value} onChange={() => {
                     setEndMode(value);
                     onChange?.();
@@ -330,7 +330,7 @@ export default function RouteSettingsForm({
           {/* 높은 곳 먼저: 걷는 구간이 있는 수단에만 보인다. 자차는 순서로 얻을 것이 없다 */}
           {mode !== "car" && (
             <div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+              <label className="flex min-h-(--tap) cursor-pointer items-center gap-2 font-medium">
                 <input type="checkbox" data-testid="high-first" checked={highFirst} onChange={(e) => {
                   setHighFirst(e.target.checked);
                   onChange?.();

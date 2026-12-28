@@ -162,7 +162,7 @@ export default function ResultOverview({
               <div role="tablist" aria-label="일차 선택" className="space-y-2">
                 {days.map((d, i) => (
                   <div key={i} className="flex items-stretch gap-1">
-                    <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+                    <label className="flex min-h-(--tap) min-w-(--tap) cursor-pointer items-center justify-center">
                       <input
                         type="checkbox"
                         data-testid={`day-visible-${i + 1}`}
@@ -228,7 +228,7 @@ export default function ResultOverview({
           <section className="card">
             <h2 className="section-title">지도 표시</h2>
             <MapLegend items={legend} color={days ? "#374151" : MODE_COLORS[settings.mode]} split={!!days} zones={zonesShown} parking={parkingShown} heights={heightsShown} />
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px]">
+            <label className="flex min-h-(--tap) cursor-pointer items-center gap-2 text-[13px]">
               <input type="checkbox" data-testid="show-arrows" checked={showArrows} onChange={(e) => onShowArrows(e.target.checked)} />
               진행 방향 화살표
             </label>

@@ -70,7 +70,7 @@ export default function ParcelList({
               checked={selected.has(p.id)}
               onChange={() => onToggle(p.id)}
             />
-            <label htmlFor={`sel-${p.id}`} className="flex min-h-11 flex-1 cursor-pointer flex-wrap items-center gap-x-1">
+            <label htmlFor={`sel-${p.id}`} className="flex min-h-(--tap) flex-1 cursor-pointer flex-wrap items-center gap-x-1">
               {p.address}{" "}
               <span className="text-zinc-600">
                 {p.rowNumbers.length > 0

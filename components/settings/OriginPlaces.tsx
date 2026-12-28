@@ -51,10 +51,10 @@ export default function OriginPlaces({
           <div className="flex flex-wrap gap-1" aria-label="즐겨찾기 출발지">
             {places.favorites.map((f) => (
               <span key={f.id} className="inline-flex items-center overflow-hidden rounded-full border border-ink text-[13px]">
-                <button type="button" onClick={() => onSelect(f)} title={f.address} className="min-h-11 px-3 font-medium">
+                <button type="button" onClick={() => onSelect(f)} title={f.address} className="min-h-(--tap) px-3 font-medium">
                   {f.name}
                 </button>
-                <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="min-h-11 min-w-11 border-l border-ink text-zinc-600">
+                <button type="button" onClick={() => onRemoveFavorite(f.id)} aria-label={`${f.name} 즐겨찾기 삭제`} className="min-h-(--tap) min-w-(--tap) border-l border-ink text-zinc-600">
                   ×
                 </button>
               </span>
@@ -69,10 +69,10 @@ export default function OriginPlaces({
           <ul className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong text-[13px]">
             {places.recents.map((r) => (
               <li key={`${r.coord.lat},${r.coord.lng}`} className="flex items-center">
-                <button type="button" onClick={() => onSelect(r)} className="min-h-11 min-w-0 flex-1 truncate px-2 text-left">
+                <button type="button" onClick={() => onSelect(r)} className="min-h-(--tap) min-w-0 flex-1 truncate px-2 text-left">
                   {r.address}
                 </button>
-                <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="min-h-11 min-w-11 text-zinc-600">
+                <button type="button" onClick={() => onRemoveRecent(r)} aria-label={`${r.address} 기록 삭제`} className="min-h-(--tap) min-w-(--tap) text-zinc-600">
                   ×
                 </button>
               </li>

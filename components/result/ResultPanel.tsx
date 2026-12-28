@@ -25,11 +25,11 @@ function RecordCells({
   record: SurveyRecord;
   onChange: (change: Partial<Omit<SurveyRecord, "parcelId">>) => void;
 }) {
-  const input = "field px-2!";
+  const input = "field field-cell";
   return (
     <>
       <td className="py-1 pr-2">
-        <label className="flex min-h-11 min-w-11 items-center">
+        <label className="flex min-h-(--tap-cell) min-w-(--tap-cell) items-center">
           <input
             type="checkbox"
             checked={record.done}
@@ -286,7 +286,7 @@ export default function ResultPanel({
                           onClick={() => onMove(row.order - 1, row.order - 2)}
                           disabled={row.order === 1}
                           aria-label={`${row.label} 한 칸 위로`}
-                          className="btn px-0!"
+                          className="btn btn-move"
                         >
                           ▲
                         </button>
@@ -295,7 +295,7 @@ export default function ResultPanel({
                           onClick={() => onMove(row.order - 1, row.order)}
                           disabled={row.order === parcelCount}
                           aria-label={`${row.label} 한 칸 아래로`}
-                          className="btn ml-1 px-0!"
+                          className="btn btn-move ml-1"
                         >
                           ▼
                         </button>
@@ -310,7 +310,7 @@ export default function ResultPanel({
                         target="_blank"
                         rel="noopener noreferrer"
                         title="카카오맵에서 이 필지까지 길찾기 열기"
-                        className="inline-flex min-h-11 items-center underline decoration-dotted underline-offset-2 hover:decoration-solid"
+                        className="inline-flex min-h-(--tap-cell) items-center underline decoration-dotted underline-offset-2 hover:decoration-solid"
                       >
                         {row.label}
                       </a>

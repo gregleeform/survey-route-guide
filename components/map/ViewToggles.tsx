@@ -25,9 +25,9 @@ export default function ViewToggles({
     ...(car ? [{ id: "parking", label: "차 세우는 곳", on: views.parking, toggle: () => onViews({ ...views, parking: !views.parking }) }] : []),
     { id: "step", label: "구간 보기", on: stepping, toggle: () => onStepping(!stepping) },
   ];
+  // PC는 가로 한 줄(좁으면 줄을 바꾼다). 휴대폰 폭의 지도는 화면 절반이라, 두 줄 두 칸으로 놓아 덜 가린다
   return (
-    // 휴대폰 폭의 지도는 화면 절반이라, 단추를 두 줄 두 칸으로 놓아 덜 가린다
-    <div className="grid grid-cols-2 items-start gap-1 md:flex md:flex-col">
+    <div className="grid grid-cols-2 items-start gap-1 md:flex md:flex-wrap">
       {items.map((item) => (
         <button
           key={item.id}
@@ -35,7 +35,7 @@ export default function ViewToggles({
           data-testid={`view-${item.id}`}
           aria-pressed={item.on}
           onClick={item.toggle}
-          className={`min-h-9 cursor-pointer rounded-lg border border-line-strong px-3 text-[12px] font-bold shadow ${item.on ? "bg-ink text-white" : "bg-white"}`}
+          className={`min-h-(--tap-map) cursor-pointer rounded-lg border border-line px-3 text-xs font-semibold shadow ${item.on ? "bg-ink text-white" : "bg-white"}`}
         >
           {item.label}
         </button>

@@ -781,8 +781,8 @@ export default function Workspace() {
         <div className="order-3 col-span-2 flex justify-center overflow-x-auto md:order-2 md:col-span-1">
           <StepNav current={step} facts={facts} onSelect={goToStep} />
         </div>
-        <div className="order-2 flex items-center gap-2 md:order-3">
-          <a href="/guide" target="_blank" rel="noopener" data-testid="guide-link" className="btn px-2.5 whitespace-nowrap">
+        <div className="order-2 flex items-center gap-1 md:order-3">
+          <a href="/guide" target="_blank" rel="noopener" data-testid="guide-link" className="btn btn-text whitespace-nowrap">
             사용법 ↗<span className="sr-only"> (새 탭)</span>
           </a>
           <LogoutButton />
@@ -935,7 +935,7 @@ export default function Workspace() {
             </div>
             <div className="flex gap-2">
               {canNavSend && (
-                <button type="button" data-testid="nav-send" aria-label="내비로 보내기" onClick={openNavSend} disabled={refreshing} className="btn border-2 border-[var(--day-1)] font-bold whitespace-nowrap text-[var(--day-1)] max-md:px-2.5">
+                <button type="button" data-testid="nav-send" aria-label="내비로 보내기" onClick={openNavSend} disabled={refreshing} className="btn whitespace-nowrap max-md:px-2.5">
                   <span className="md:hidden">내비</span>
                   <span className="max-md:hidden">내비로 보내기</span>
                 </button>

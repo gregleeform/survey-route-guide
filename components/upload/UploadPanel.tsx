@@ -85,7 +85,7 @@ export default function UploadPanel({
           accept=".xlsx,.csv"
           onChange={onFileChange}
           disabled={busy || disabled}
-          className="block min-h-11 w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-ink file:px-4 file:text-white"
+          className="block min-h-(--tap) w-full text-[13px] file:mr-3 file:min-h-(--tap) file:cursor-pointer file:rounded-lg file:border-0 file:bg-ink file:px-4 file:text-white"
         />
       </label>
 

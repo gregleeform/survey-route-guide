@@ -795,18 +795,18 @@ export default function KakaoMap({
             </div>
           )}
           {route && (
-            <div ref={togglesRef} data-testid="view-toggles" className="no-print absolute left-3 top-3 z-10">
+            <div ref={togglesRef} data-testid="view-toggles" className="no-print absolute left-3 top-3 z-10 md:max-w-[calc(100%-160px)]">
               {toggles}
             </div>
           )}
-          <div ref={mapTypeRef} data-testid={paper ? undefined : "map-type"} className={`${paper ? "hidden " : "flex "}absolute right-3 top-3 z-10 overflow-hidden rounded-lg border border-line-strong bg-white text-[13px] shadow`}>
+          <div ref={mapTypeRef} data-testid={paper ? undefined : "map-type"} className={`${paper ? "hidden " : "flex "}absolute right-3 top-3 z-10 overflow-hidden rounded-lg border border-line-strong bg-white text-xs shadow`}>
             {([false, true] as const).map((isSky) => (
               <button
                 key={String(isSky)}
                 type="button"
                 onClick={() => setSkyview(isSky)}
                 aria-pressed={skyview === isSky}
-                className={`min-h-11 px-3.5 ${skyview === isSky ? "bg-ink text-white" : "text-gray-700"}`}
+                className={`min-h-(--tap-map) px-3 ${skyview === isSky ? "bg-ink text-white" : "text-gray-700"}`}
               >
                 {isSky ? "스카이뷰" : "지도"}
               </button>
