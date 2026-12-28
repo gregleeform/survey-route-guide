@@ -66,6 +66,33 @@ describe("laneLines — 오가는 길을 나란히", () => {
     }
   });
 
+  /** 선이 제 선을 가로지르는 횟수 */
+  const selfCrossings = (line: MapLine) => {
+    const p = line.points.map((c) => px(c));
+    const side = (a: typeof p[0], b: typeof p[0], c: typeof p[0]) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    let count = 0;
+    for (let i = 1; i < p.length; i++) for (let j = i + 2; j < p.length; j++) if (side(p[i - 1], p[i], p[j - 1]) * side(p[i - 1], p[i], p[j]) < 0 && side(p[j - 1], p[j], p[i - 1]) * side(p[j - 1], p[j], p[i]) < 0) count++;
+    return count;
+  };
+
+  it("오른쪽으로 꺾는 모퉁이의 안쪽에 매듭이 생기지 않는다", () => {
+    const turns: [number, number][][] = [
+      [[0, 0], [100, 0], [100, 100]], // 직각
+      [[0, 0], [100, 0], [30, 70]], // 좁게 꺾어 되돌아옴
+      [[0, 0], [100, 0], [100, 12], [0, 12]], // 바로 옆길로 유턴
+      [[0, 0], [100, 0], [100, 60], [40, 60], [40, 140]], // 꺾임이 이어짐 (오른쪽 · 오른쪽 · 왼쪽)
+    ];
+    expect(turns.map((shape) => selfCrossings(laneLines([road(shape)], 1)[0]))).toEqual([0, 0, 0, 0]);
+    // 직각의 안쪽 모서리는 두 비킨 선이 만나는 자리다
+    const [corner] = laneLines([road(turns[0])], 1);
+    expect(corner.points.map((c) => px(c)).some((p) => Math.hypot(p.x - 95, p.y - 5) < 0.1)).toBe(true);
+  });
+
+  it("나들목처럼 실제로 도는 큰 고리는 자르지 않는다", () => {
+    const [line] = laneLines([road([[0, 0], [100, 0], [100, 50], [50, 50], [50, -100]])], 1);
+    expect(selfCrossings(line)).toBe(1);
+  });
+
   it("화면에서 한 점으로 줄어드는 구간 · 같은 점뿐인 구간 · 점 둘뿐인 짧은 구간에서 멈추지 않는다", () => {
     const dot = road([[0, 0], [0.2, 0.1], [0.1, 0.3]]);
     const same = road([[5, 5], [5, 5]]);

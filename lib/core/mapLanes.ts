@@ -10,6 +10,8 @@ const LANE_PX = 5;
 const SMOOTH_PX = 3.5;
 /** 처음과 끝에서 원래 자리로 모으는 길이 (px) */
 const TAPER_PX = 14;
+/** 비킨 선이 제 선을 가로질러 생긴 고리가 이보다 짧으면 잘라 낸다 (px). 더 긴 것은 나들목처럼 실제로 도는 길이다 */
+const KNOT_PX = 40;
 /**
  * 엇갈리는 곳에서 위로 가는 선을 덧그리는 토막의 반 길이 (px). 지도의 선은 끝이 둥글어 굵기의 반만큼 더 나간다.
  * 색선이 흰 테두리의 둥근 끝을 덮어야 선이 끊겨 보이지 않고, 그림자는 테두리보다 짧아야 옆으로만 보인다
@@ -68,13 +70,45 @@ function shifted(path: readonly Point[]): Point[] | null {
   });
 }
 
+/** 두 조각이 만나는 자리: 앞 조각의 t, 뒤 조각의 s (0~1). 나란하면 null */
+function meeting([p, q]: readonly [Point, Point], [u, v]: readonly [Point, Point]): { t: number; s: number } | null {
+  const [ax, ay, bx, by] = [q[0] - p[0], q[1] - p[1], v[0] - u[0], v[1] - u[1]];
+  const cross = ax * by - ay * bx;
+  if (cross === 0) return null;
+  return { t: ((u[0] - p[0]) * by - (u[1] - p[1]) * bx) / cross, s: ((u[0] - p[0]) * ay - (u[1] - p[1]) * ax) / cross };
+}
+
+/** 꺾는 모퉁이의 안쪽에서 제 선을 가로질러 생긴 작은 고리를, 가로지른 자리에서 잘라 잇는다. 속이 메워져 화살표처럼 보이기 때문이다 */
+function withoutKnots(path: readonly Point[]): Point[] {
+  const points = [...path];
+  // 자르고 나면 멀던 자리가 가까워져 새 고리가 생길 수 있어, 더 자를 것이 없을 때까지 본다 (자를 때마다 점이 준다)
+  for (let before = Infinity; points.length < before; ) {
+    before = points.length;
+    for (let i = 0; i + 3 < points.length; i++) {
+      // 고리가 될 수 있는 가장 먼 자리에서 자른다 (고리 안의 고리도 함께 사라진다)
+      let cut: { at: Point; to: number } | null = null;
+      let inside = gap(points[i + 1], points[i + 2]);
+      for (let j = i + 2; j + 1 < points.length && inside <= KNOT_PX; j++) {
+        const m = meeting([points[i], points[i + 1]], [points[j], points[j + 1]]);
+        if (m && m.t >= 0 && m.t <= 1 && m.s >= 0 && m.s <= 1) {
+          const at = between(points[i], points[i + 1], m.t);
+          if (inside + gap(at, points[i + 1]) + gap(points[j], at) <= KNOT_PX) cut = { at, to: j };
+        }
+        inside += gap(points[j], points[j + 1]);
+      }
+      if (cut) points.splice(i + 1, cut.to - i, cut.at);
+    }
+  }
+  return points;
+}
+
 /** 도로를 따라간 선을 가는 방향의 오른쪽으로 비킨다. 갔던 길을 되돌아오면 두 줄로 갈라진다. 지점끼리 직선인 선은 그대로 */
 export function laneLines(lines: readonly MapLine[], metersPerPixel: number): MapLine[] {
   return lines.map((line) => {
     if (!line.onRoad || line.points.length < 2) return line;
     const { flat, back } = plane(line.points[0], metersPerPixel);
     const moved = shifted(thinPath(line.points, SMOOTH_PX * metersPerPixel).map(flat));
-    return moved ? { ...line, points: [line.points[0], ...moved.slice(1, -1).map(back), line.points[line.points.length - 1]] } : line;
+    return moved ? { ...line, points: [line.points[0], ...withoutKnots(moved).slice(1, -1).map(back), line.points[line.points.length - 1]] } : line;
   });
 }
 
