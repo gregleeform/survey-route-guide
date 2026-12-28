@@ -162,9 +162,9 @@ async function checkView(browser, view, folder) {
         tiles: images.filter((i) => /^https?:\/\/mts\d*\./.test(i.src) && i.naturalWidth > 0).length,
         numbered: markers.filter((m) => m.number).length,
         outside: markers.filter((m) => !m.inside).map((m) => (m.number ? `${m.number}번` : "출발지")),
-        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개). 라벨까지 잇는 2px 선은 뺀다
+        // 앱이 자차 경로선에 쓰는 파랑(#2563eb). 선마다 꼭짓점 수를 센다 (직선은 2개). 라벨까지 잇는 2px 선과, 엇갈리는 곳에 덧그린 토막(진하기 1, 구간의 선은 0.95)은 뺀다
         lines: [...el.querySelectorAll("svg path")]
-          .filter((p) => p.style.stroke === "rgb(37, 99, 235)" && parseFloat(p.style.strokeWidth) >= 3)
+          .filter((p) => p.style.stroke === "rgb(37, 99, 235)" && parseFloat(p.style.strokeWidth) >= 3 && p.style.strokeOpacity !== "1")
           .map((p) => (p.getAttribute("d")?.match(/-?\d+(\.\d+)?/g)?.length ?? 0) / 2),
       };
     });
@@ -1321,7 +1321,7 @@ async function checkDays(browser, view, folder) {
     };
     const drawn = () => map.evaluate((el) => {
       const labels = [...el.querySelectorAll("img")].filter((i) => i.src.startsWith("data:image/svg+xml")).map((i) => decodeURIComponent(i.src).match(/>(\d-\d+)<\/text>/)?.[1]).filter(Boolean);
-      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color && parseFloat(p.style.strokeWidth) >= 3).length;
+      const lines = (color) => [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke === color && parseFloat(p.style.strokeWidth) >= 3 && p.style.strokeOpacity !== "1").length; // 진하기 1은 엇갈리는 곳에 덧그린 토막
       return { day1: labels.filter((l) => l.startsWith("1-")).length, day2: labels.filter((l) => l.startsWith("2-")).length, blue: lines("rgb(29, 78, 216)"), orange: lines("rgb(194, 65, 12)") };
     });
     await settle();
@@ -1454,6 +1454,78 @@ async function checkDays(browser, view, folder) {
 }
 
 /** 지도에서 번호를 끌어 교환하기: PC는 마우스, 휴대폰은 손가락으로 꾹 눌러 */
+// 겹친 경로 풀기(플랜 26): 오가는 길은 나란히, 엇갈리는 곳은 그림자. 응답을 가짜로 해 길찾기 호출은 없다
+async function checkLanes(browser, view, folder) {
+  const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
+  const drawn = (page) => page.getByTestId("map-box").evaluate((el) => {
+    const paths = [...el.querySelectorAll("svg path")].filter((p) => p.style.stroke);
+    const points = (p) => [...p.getAttribute("d").matchAll(/(-?[\d.]+)[ ,]+(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    const line = (p) => ["rgb(37, 99, 235)", "rgb(29, 78, 216)", "rgb(194, 65, 12)"].includes(p.style.stroke) && parseFloat(p.style.strokeWidth) >= 3;
+    return {
+      legs: paths.filter((p) => line(p) && p.style.strokeOpacity !== "1").map(points),
+      // 덧그린 토막: 그림자 두 겹 뒤에 흰 테두리와 색선이 온다
+      shadows: paths.filter((p) => p.style.stroke === "rgb(11, 27, 58)").length / 2,
+      over: paths.filter((p, i) => line(p) && p.style.strokeOpacity === "1" && paths.slice(0, i).some((q) => q.style.stroke === "rgb(11, 27, 58)")).length,
+    };
+  });
+  const settle = async (page) => {
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 800)));
+  };
+  const open = async (options) => {
+    const context = await browser.newContext({ viewport: { width: view.width, height: view.height }, locale: "ko-KR" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(WAIT_MS);
+    await makeDays(page, options);
+    await settle(page);
+    return { context, page };
+  };
+
+  // 한 곳에 갔다가 같은 길로 출발지에 되돌아온다
+  const line = await open({ count: 1, split: false, spread: (n) => ({ lat: 35.15, lng: 129.04 + n * 0.04 }) });
+  try {
+    const measure = async () => {
+      const { legs, shadows } = await drawn(line.page);
+      const [out, home] = legs;
+      // 가운데에서 두 선 사이의 거리 (가운데가 든 조각을 직선으로 이어 잰다)
+      const x = (out[0][0] + out.at(-1)[0]) / 2;
+      const yAt = (points) => {
+        const i = points.findIndex((p, k) => k > 0 && (points[k - 1][0] - x) * (p[0] - x) <= 0);
+        const [a, b] = [points[i - 1], points[i]];
+        return a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+      };
+      const last = out.at(-1);
+      return { count: legs.length, gap: yAt(out) - yAt(home), joint: Math.hypot(last[0] - home[0][0], last[1] - home[0][1]), shadows };
+    };
+    const whole = await measure();
+    const box = await line.page.getByTestId("map-box").boundingBox();
+    await line.page.screenshot({ path: join(folder, `lanes-${view.id}.png`) });
+    await line.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await line.page.mouse.wheel(0, 120);
+    await settle(line.page);
+    const wide = await measure();
+    // 동쪽으로 가는 선은 아래(오른쪽), 돌아오는 선은 위
+    check(whole.count === 2 && Math.abs(whole.gap - 10) < 1.5, "오가는 길이 10px 떨어진 두 줄, 각자 가는 방향의 오른쪽", `${whole.gap.toFixed(1)}px`);
+    check(Math.abs(wide.gap - 10) < 1.5, "축소해도 화면에서 같은 간격", `${wide.gap.toFixed(1)}px`);
+    check(whole.joint < 1.5, "되돌아 나오는 필지에서 두 선이 이어짐", `${whole.joint.toFixed(1)}px`);
+    check(whole.shadows === 0, "나란한 길에는 그림자가 없음", `${whole.shadows}곳`);
+  } finally {
+    await line.context.close();
+  }
+
+  const days = await open({});
+  try {
+    const both = await drawn(days.page);
+    check(both.shadows > 0 && both.over === both.shadows, "엇갈리는 곳에 그림자, 위로 가는 선이 그 위에", `그림자 ${both.shadows}곳 · 덧그린 선 ${both.over}`);
+    await days.page.getByTestId("view-step").click();
+    await settle(days.page);
+    const step = await drawn(days.page);
+    check(step.shadows === 0, "구간 하나씩 보기에는 그림자가 없음", `${step.shadows}곳`);
+  } finally {
+    await days.context.close();
+  }
+}
+
 async function checkDrag(browser, view) {
   const check = (ok, label, detail) => run.check(ok, `[${view.name}] ${label}`, detail);
   // 카카오 지도는 접속 환경(UA)이 휴대폰이어야 손가락 입력으로 지도를 움직인다. 휴대폰 폭은 실제 휴대폰 환경을 흉내 낸다
@@ -2775,6 +2847,7 @@ await run.main(async () => {
       await checkIntro(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 첫 화면 안내`, e instanceof Error ? e.message : String(e)));
       await checkGuide(browser, view).catch((e) => run.check(false, `[${view.name}] 사용법`, e instanceof Error ? e.message : String(e)));
       await checkDrag(browser, view).catch((e) => run.check(false, `[${view.name}] 끌어 교환`, e instanceof Error ? e.message : String(e)));
+      await checkLanes(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 겹친 경로`, e instanceof Error ? e.message : String(e)));
       await checkViews(browser, view, folder).catch((e) => run.check(false, `[${view.name}] 지도 보기`, e instanceof Error ? e.message : String(e)));
     }
     await checkTable(browser, folder).catch((e) => run.check(false, "[휴대폰] 순서표", e instanceof Error ? e.message : String(e)));

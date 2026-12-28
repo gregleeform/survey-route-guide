@@ -1,7 +1,7 @@
 // 플랜 26: 겹친 경로 풀기 — 오가는 길은 나란히, 엇갈리는 곳은 위아래로 (지도 SDK와 무관한 순수 계산)
 
 import { describe, expect, it } from "vitest";
-import { DAY_COLORS, daysDrawing, routeArrows, type MapLine } from "@/lib/core/mapDrawing";
+import { DAY_COLORS, daysDrawing, mapScale, routeArrows, type MapLine } from "@/lib/core/mapDrawing";
 import { laneLines, lineCrossings } from "@/lib/core/mapLanes";
 import { planRoute, repricePlan, type LegActual, type RoutePlan } from "@/lib/core/route";
 import type { Coord, Parcel, RouteSettings, TravelMode } from "@/lib/core/types";
@@ -86,14 +86,24 @@ describe("lineCrossings — 엇갈리는 곳", () => {
   const eastward = road([[0, 0], [200, 0]]);
   const southward = road([[100, -100], [100, 100]]);
 
-  it("엇갈리면 뒤에 그리는 선(나중에 가는 구간)이 위다. 토막은 앞뒤 13px이다", () => {
+  it("엇갈리면 뒤에 그리는 선(나중에 가는 구간)이 위다", () => {
     const [c, ...more] = lineCrossings([eastward, southward], 1);
     expect(more).toEqual([]);
     expect(c.over).toBe(southward);
     expect(c.under).toBe(eastward);
     expect(far(c.at, at(100, 0))).toBeLessThan(0.1);
-    expect(far(c.piece[0], c.piece.at(-1)!)).toBeCloseTo(26, 1);
     expect(lineCrossings([southward, eastward], 1)[0].over).toBe(eastward);
+  });
+
+  it("토막은 색선 > 흰 테두리 > 그림자 차례로 길다: 둥근 끝(테두리 굵기의 반)까지 색선이 덮어, 위로 가는 선이 끊겨 보이지 않는다", () => {
+    const [{ pieces }] = lineCrossings([eastward, southward], 1);
+    const reach = (piece: Coord[]) => far(piece[0], piece.at(-1)!) / 2;
+    expect([reach(pieces.shadow), reach(pieces.casing), reach(pieces.line)].map(Math.round)).toEqual([10, 13, 20]);
+    for (const mpp of [0.25, 4, 16, 64]) {
+      const { casing } = mapScale(mpp);
+      expect(reach(pieces.line)).toBeGreaterThanOrEqual(reach(pieces.casing) + casing / 2);
+      expect(reach(pieces.shadow) + (casing + 5) / 2).toBeLessThanOrEqual(reach(pieces.casing) + casing / 2);
+    }
   });
 
   it("대중교통 · 도보의 직선끼리도 엇갈림이다", () => {

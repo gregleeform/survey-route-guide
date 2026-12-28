@@ -12,6 +12,7 @@ import { KEYMAP_BAND_PX, originSign, type PrintKeymap } from "@/lib/core/printKe
 import { PAPER_PADDING, paperZoom } from "@/lib/core/printScale";
 import { DEFAULT_AREA, markerArea } from "@/lib/core/mapArea";
 import { mapScale, routeArrows, type Bounds, type DaysDrawing, type DrawnLine, type MapScale } from "@/lib/core/mapDrawing";
+import { laneLines, lineCrossings } from "@/lib/core/mapLanes";
 import type { Coord, Parcel } from "@/lib/core/types";
 
 // 카카오 지도 SDK의 필요한 부분만 최소로 선언 (전체 타입 패키지는 쓰지 않음)
@@ -139,6 +140,22 @@ function lineStyles(kind: DrawnLine["kind"], color: string, scale: MapScale) {
     { strokeWeight: scale.line, strokeColor: color, strokeOpacity: 0.95, strokeStyle: "solid", zIndex: 2 },
   ];
 }
+
+/**
+ * 엇갈리는 곳에서 위로 가는 선의 토막: 그림자 두 겹(옅고 넓게, 진하고 좁게) → 흰 테두리 → 색선. 카카오 선에는 그림자 옵션이 없어 반투명한 선으로 그린다.
+ * 토막의 색선은 덮는 것이라 비치지 않게 진하기가 1이다(화면 확인이 이 값으로 구간의 선과 가른다)
+ */
+const SHADOW_COLOR = "#0b1b3a";
+const crossingStyles = (color: string, scale: MapScale) => [
+  { part: "shadow", strokeWeight: scale.casing + 5, strokeColor: SHADOW_COLOR, strokeOpacity: 0.14 },
+  { part: "shadow", strokeWeight: scale.casing + 2, strokeColor: SHADOW_COLOR, strokeOpacity: 0.32 },
+  { part: "casing", strokeWeight: scale.casing, strokeColor: "#ffffff", strokeOpacity: 1 },
+  { part: "line", strokeWeight: scale.line, strokeColor: color, strokeOpacity: 1 },
+] as const;
+/** 선의 층: 날(색)마다 한 층을 통째로 쓴다. 엇갈리는 토막은 그 층의 선들 위, 번호를 잇는 선은 모든 층의 위 */
+const DAY_LAYER = 1000;
+const CROSSING_LAYER = 10;
+const LEADER_LAYER = 100_000;
 
 /** 차 세우는 곳의 걷는 거리 글이 차지하는 너비 (px). 오르는 높이까지 적으면 더 넓다 */
 const PARKING_TAG_PX = 104;
@@ -270,6 +287,10 @@ export default function KakaoMap({
     () => (isPaper ? { ...base, line: base.line * PAPER_LINE * ratio, casing: base.casing * PAPER_LINE * ratio, walk: base.walk * PAPER_LINE * ratio, arrow: base.arrow * PAPER_ARROW * ratio } : base),
     [isPaper, base, ratio],
   );
+
+  // 겹친 경로 풀기(플랜 26): 오가는 길은 나란히, 엇갈리는 곳은 위아래로. 간격이 화면에서 늘 같게 확대 단계마다 다시 계산한다
+  const lines = useMemo(() => (route ? (isPaper ? route.lines : laneLines(route.lines, paperMpp)) : []), [route, isPaper, paperMpp]);
+  const crossings = useMemo(() => (isPaper ? [] : lineCrossings(lines, paperMpp)), [lines, isPaper, paperMpp]);
 
   // 작은 창은 연 때의 번호 배치(어느 필지가 몇 번으로 보이는지) · 보던 범위가 그대로일 때만 보인다. 다른 필지의 순서나 날짜 표시가 바뀌어도
   // 라벨 자리가 달라질 수 있어 닫는다. 한 번 어긋나면 잊어, 나중에 같은 모양이 되어도 다시 뜨지 않는다
@@ -403,26 +424,34 @@ export default function KakaoMap({
     if (!isPaper) fitTo(map, markerArea(origin, located.map((p) => p.coord!))); // 인쇄 지도는 아래의 '맞추기'가 정한다
   }, [mapReady, parcels, origin, isPaper]);
 
-  // 경로선: 동선이나 확대 단계(굵기)가 바뀌면 다시 그린다
+  // 경로선: 동선이나 확대 단계가 바뀌면 다시 그린다
   useEffect(() => {
     const kakao = window.kakao;
     const map = mapRef.current;
     if (!mapReady || !kakao || !map) return;
     linesRef.current.forEach((l) => l.setMap(null));
     linesRef.current = [];
+    const draw = (points: readonly Coord[], style: Omit<ConstructorParameters<typeof kakao.maps.Polyline>[0], "path">) => {
+      const line = new kakao.maps.Polyline({ path: points.map((p) => new kakao.maps.LatLng(p.lat, p.lng)), ...style });
+      line.setMap(map);
+      linesRef.current.push(line);
+    };
     // 색(날짜)이 같은 선끼리는 테두리를 모두 아래에 둔다. 뒤에 오는 날(고른 날)은 테두리까지 통째로 위에 온다
-    const colors = [...new Set(route?.lines.map((l) => l.color))];
-    route?.lines.forEach((seg) => {
-      const path = seg.points.map((p) => new kakao.maps.LatLng(p.lat, p.lng));
+    const colors = [...new Set(lines.map((l) => l.color))];
+    lines.forEach((seg) => {
       for (const style of lineStyles(seg.kind, seg.color, scale)) {
         // 구간 하나씩 보기: 지난 구간은 회색으로, 남은 구간은 그날 색 그대로 흐리게. 지금 구간은 맨 위
         const faded = seg.fade === "done" ? { strokeColor: style.strokeColor === "#ffffff" ? "#ffffff" : "#6b7280", strokeOpacity: 0.45 } : seg.fade === "next" ? { strokeOpacity: 0.28 } : {};
-        const line = new kakao.maps.Polyline({ path, ...style, ...faded, zIndex: (seg.fade ? 0 : 20) + colors.indexOf(seg.color) * 4 + style.zIndex + 1 });
-        line.setMap(map);
-        linesRef.current.push(line);
+        draw(seg.points, { ...style, ...faded, zIndex: (seg.fade ? 0 : 20) + colors.indexOf(seg.color) * DAY_LAYER + style.zIndex + 1 });
       }
     });
-  }, [mapReady, route, scale]);
+    // 엇갈리는 곳: 위로 가는 선의 토막을 그림자와 함께 덧그린다. 한 자리에서 셋이 만나면 나중 것이 위에 온다
+    crossings.forEach((c, k) => {
+      crossingStyles(c.over.color, scale).forEach(({ part, ...style }, layer) => {
+        draw(c.pieces[part], { ...style, strokeStyle: "solid", zIndex: 20 + colors.indexOf(c.over.color) * DAY_LAYER + CROSSING_LAYER + k * 4 + layer });
+      });
+    });
+  }, [mapReady, lines, crossings, scale]);
 
   // 흐리게: 우리나라를 덮는 흰 면에서 경로 주변과 필지 · 출발지 둘레만 뚫는다. 확대 단계나 동선이 바뀔 때만 다시 만든다.
   // 스카이뷰(지형을 보려고 켠다)와 위치를 찍는 동안에는 걷는다
@@ -502,7 +531,7 @@ export default function KakaoMap({
     arrowsRef.current.forEach((a) => a.setMap(null));
     arrowsRef.current = [];
     if (!route || !showArrows || !view) return;
-    for (const arrow of routeArrows(route.lines.filter((l) => !l.fade), view.mpp * ratio, view.bounds)) {
+    for (const arrow of routeArrows(lines.filter((l) => !l.fade), view.mpp * ratio, view.bounds, crossings)) {
       const overlay = new kakao.maps.CustomOverlay({
         position: new kakao.maps.LatLng(arrow.point.lat, arrow.point.lng),
         content: arrowElement(scale.arrow, arrow.angle, arrow.color, arrow.climb),
@@ -513,7 +542,7 @@ export default function KakaoMap({
       overlay.setMap(map);
       arrowsRef.current.push(overlay);
     }
-  }, [mapReady, route, showArrows, view, scale.arrow, ratio]);
+  }, [mapReady, route, lines, crossings, showArrows, view, scale.arrow, ratio]);
 
   // 지도를 맞춘다: 동선의 범위가 바뀔 때만 (고른 날만 바꿀 때는 보던 위치를 지킨다)
   const fittedRef = useRef("");
@@ -679,7 +708,7 @@ export default function KakaoMap({
       const [casing, core, dotColor, dotSize] = isPaper
         ? [PAPER_LEADER.casing * r, PAPER_LEADER.line * r, PAPER_LEADER.color, drawn * PAPER_LEADER.dot]
         : [4, 2, label.color, drawn];
-      for (const [strokeWeight, strokeColor, zIndex] of [[casing, "#ffffff", 100], [core, isPaper ? dotColor : label.color, 101]] as const) {
+      for (const [strokeWeight, strokeColor, zIndex] of [[casing, "#ffffff", LEADER_LAYER], [core, isPaper ? dotColor : label.color, LEADER_LAYER + 1]] as const) {
         const line = new kakao.maps.Polyline({ path, strokeWeight, strokeColor, strokeOpacity: label.faded ? FADED_LABEL : 1, strokeStyle: "solid", zIndex });
         line.setMap(map);
         leadersRef.current.push(line);

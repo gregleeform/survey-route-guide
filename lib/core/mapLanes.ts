@@ -10,8 +10,11 @@ const LANE_PX = 5;
 const SMOOTH_PX = 3.5;
 /** 처음과 끝에서 원래 자리로 모으는 길이 (px) */
 const TAPER_PX = 14;
-/** 엇갈리는 곳에서 위로 가는 선을 덧그리는 토막의 반 길이 (px) */
-const PIECE_PX = 13;
+/**
+ * 엇갈리는 곳에서 위로 가는 선을 덧그리는 토막의 반 길이 (px). 지도의 선은 끝이 둥글어 굵기의 반만큼 더 나간다.
+ * 색선이 흰 테두리의 둥근 끝을 덮어야 선이 끊겨 보이지 않고, 그림자는 테두리보다 짧아야 옆으로만 보인다
+ */
+const PIECE_PX = { shadow: 10, casing: 13, line: 20 };
 /** 두 선이 함께 쓰는 끝점(필지 · 출발지) 둘레의 이만큼은 엇갈림으로 보지 않는다 (px) */
 const SHARED_END_PX = 20;
 /** 같은 두 선이 이보다 가까이서 또 엇갈리면 하나로 본다 (px) */
@@ -75,8 +78,8 @@ export function laneLines(lines: readonly MapLine[], metersPerPixel: number): Ma
   });
 }
 
-/** 두 선이 엇갈리는 곳: over가 위로 지나간다. piece는 덧그릴 over의 토막 */
-export type Crossing = { over: MapLine; under: MapLine; at: Coord; piece: Coord[] };
+/** 두 선이 엇갈리는 곳: over가 위로 지나간다. pieces는 덧그릴 over의 토막 (아래부터 그림자 · 흰 테두리 · 색선) */
+export type Crossing = { over: MapLine; under: MapLine; at: Coord; pieces: Record<keyof typeof PIECE_PX, Coord[]> };
 
 /** 선 위의 자리(i번째 조각의 t)에서 앞뒤로 reach만큼 잘라 낸 토막 */
 function pieceAround(points: readonly Point[], i: number, t: number, reach: number): Point[] {
@@ -130,7 +133,8 @@ export function lineCrossings(lines: readonly MapLine[], metersPerPixel: number)
           const at = between(u, v, t);
           if (shared.some((e) => gap(e, at) < SHARED_END_PX) || spots.some((e) => gap(e, at) < SAME_SPOT_PX)) continue;
           spots.push(at);
-          found.push({ over: over.line, under: under.line, at: back(at), piece: pieceAround(over.points, j - 1, t, PIECE_PX).map(back) });
+          const piece = (reach: number) => pieceAround(over.points, j - 1, t, reach).map(back);
+          found.push({ over: over.line, under: under.line, at: back(at), pieces: { shadow: piece(PIECE_PX.shadow), casing: piece(PIECE_PX.casing), line: piece(PIECE_PX.line) } });
         }
       }
     }
