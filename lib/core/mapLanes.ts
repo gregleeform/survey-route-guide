@@ -70,12 +70,14 @@ function shifted(path: readonly Point[]): Point[] | null {
   });
 }
 
-/** 두 조각이 만나는 자리: 앞 조각의 t, 뒤 조각의 s (0~1). 나란하면 null */
-function meeting([p, q]: readonly [Point, Point], [u, v]: readonly [Point, Point]): { t: number; s: number } | null {
+/** 두 조각이 서로 지나는 자리: 앞 조각에서의 비율 t (0~1)와 만나는 각의 사인. 지나지 않거나 나란하면 null */
+function meeting([p, q]: readonly [Point, Point], [u, v]: readonly [Point, Point]): { t: number; sin: number } | null {
   const [ax, ay, bx, by] = [q[0] - p[0], q[1] - p[1], v[0] - u[0], v[1] - u[1]];
   const cross = ax * by - ay * bx;
   if (cross === 0) return null;
-  return { t: ((u[0] - p[0]) * by - (u[1] - p[1]) * bx) / cross, s: ((u[0] - p[0]) * ay - (u[1] - p[1]) * ax) / cross };
+  const t = ((u[0] - p[0]) * by - (u[1] - p[1]) * bx) / cross;
+  const s = ((u[0] - p[0]) * ay - (u[1] - p[1]) * ax) / cross;
+  return t < 0 || t > 1 || s < 0 || s > 1 ? null : { t, sin: Math.abs(cross) / (Math.hypot(ax, ay) * Math.hypot(bx, by)) };
 }
 
 /** 꺾는 모퉁이의 안쪽에서 제 선을 가로질러 생긴 작은 고리를, 가로지른 자리에서 잘라 잇는다. 속이 메워져 화살표처럼 보이기 때문이다 */
@@ -90,7 +92,7 @@ function withoutKnots(path: readonly Point[]): Point[] {
       let inside = gap(points[i + 1], points[i + 2]);
       for (let j = i + 2; j + 1 < points.length && inside <= KNOT_PX; j++) {
         const m = meeting([points[i], points[i + 1]], [points[j], points[j + 1]]);
-        if (m && m.t >= 0 && m.t <= 1 && m.s >= 0 && m.s <= 1) {
+        if (m) {
           const at = between(points[i], points[i + 1], m.t);
           if (inside + gap(at, points[i + 1]) + gap(points[j], at) <= KNOT_PX) cut = { at, to: j };
         }
@@ -155,19 +157,13 @@ export function lineCrossings(lines: readonly MapLine[], metersPerPixel: number)
       for (let j = 1; j < over.points.length; j++) {
         const [u, v] = [over.points[j - 1], over.points[j]];
         if (Math.min(u[0], v[0]) > east || Math.max(u[0], v[0]) < west || Math.min(u[1], v[1]) > south || Math.max(u[1], v[1]) < north) continue;
-        const [bx, by] = [v[0] - u[0], v[1] - u[1]];
         for (let i = 1; i < under.points.length; i++) {
-          const [p, q] = [under.points[i - 1], under.points[i]];
-          const [ax, ay] = [q[0] - p[0], q[1] - p[1]];
-          const cross = bx * ay - by * ax;
-          if (Math.abs(cross) <= MIN_CROSS_SIN * Math.hypot(ax, ay) * Math.hypot(bx, by)) continue;
-          const t = ((p[0] - u[0]) * ay - (p[1] - u[1]) * ax) / cross;
-          const s = ((p[0] - u[0]) * by - (p[1] - u[1]) * bx) / cross;
-          if (t < 0 || t > 1 || s < 0 || s > 1) continue;
-          const at = between(u, v, t);
+          const m = meeting([u, v], [under.points[i - 1], under.points[i]]);
+          if (!m || m.sin <= MIN_CROSS_SIN) continue;
+          const at = between(u, v, m.t);
           if (shared.some((e) => gap(e, at) < SHARED_END_PX) || spots.some((e) => gap(e, at) < SAME_SPOT_PX)) continue;
           spots.push(at);
-          const piece = (reach: number) => pieceAround(over.points, j - 1, t, reach).map(back);
+          const piece = (reach: number) => pieceAround(over.points, j - 1, m.t, reach).map(back);
           found.push({ over: over.line, under: under.line, at: back(at), pieces: { shadow: piece(PIECE_PX.shadow), casing: piece(PIECE_PX.casing), line: piece(PIECE_PX.line) } });
         }
       }
