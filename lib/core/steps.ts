@@ -34,3 +34,18 @@ export function isStepDone(step: Step, facts: ScreenFacts): boolean {
   if (step === 2) return facts.hasResult;
   return false;
 }
+
+/** 브라우저 기록 한 칸에 적어 둔 단계. 적은 것이 없으면 ① (처음 연 화면) */
+export function depthOf(state: unknown): Step {
+  const step = typeof state === "object" && state !== null ? (state as { step?: unknown }).step : undefined;
+  return step === 2 || step === 3 ? step : 1;
+}
+
+/**
+ * 기록의 깊이(depth)를 화면의 단계(step)에 맞추려면 할 일. 기록은 늘 ① · ② · ③ 순서로 한 칸씩 쌓여 있어,
+ * 단계 표시로 건너뛰었거나 결과를 버려 밀려난 뒤에도 브라우저의 뒤로 가기가 바로 앞 단계로 간다
+ */
+export function historyMoves(depth: Step, step: Step): { push: Step[]; back: number } {
+  const push = STEPS.map((s) => s.step).filter((s) => s > depth && s <= step);
+  return { push, back: Math.max(0, depth - step) };
+}

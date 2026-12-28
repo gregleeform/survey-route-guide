@@ -47,7 +47,9 @@ import ModeCompare, { type CompareCard } from "@/components/result/ModeCompare";
 import NavSendDialog from "@/components/result/NavSendDialog";
 import { navDayFromPlan, navLinkUrl, phonePlatform, type NavDay } from "@/lib/core/navLink";
 import StepNav from "@/components/StepNav";
-import { resolveStep, type Step } from "@/lib/core/steps";
+import { singleClick } from "@/lib/client/singleClick";
+import { resolveStep, STEPS, type Step } from "@/lib/core/steps";
+import { useStepHistory } from "@/lib/client/useStepHistory";
 import {
   hasUnsavedRecords,
   snapshotRecords,
@@ -272,7 +274,12 @@ export default function Workspace() {
   /** 사용자가 고른 단계. 갈 수 없게 되면(결과를 버림 · 목록을 비움) 앞 단계를 보여 준다 */
   const [wantedStep, setWantedStep] = useState<Step>(1);
   const [wantedTab, setWantedTab] = useState<"map" | "table" | "compare">("map");
-  const panelRef = useRef<HTMLElement>(null);
+  /** ①에서 보고 있는 것: 새 목록 올리기 | 저장한 묶음. 저장한 묶음이 없으면 탭 없이 올리기만 있다 */
+  const [source, setSource] = useState<"upload" | "groups">("upload");
+  const showGroups = source === "groups" && groups.length > 0;
+  /** 왼쪽 칸 맨 아래에 붙은 자리: ②에서는 동선 설정 폼이 [동선 만들기]를 여기에 그린다 */
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const facts = { parcelCount: parcels.length, hasResult: result !== null, routing };
   const step = resolveStep(wantedStep, facts);
   const tab = result ? wantedTab : "map";
@@ -287,6 +294,18 @@ export default function Workspace() {
     setWantedStep(next);
     panelRef.current?.scrollTo(0, 0);
   }
+
+  // 브라우저의 뒤로 가기도 '← 뒤로'와 같다. 창이 열려 있으면 그 창만 닫는다
+  useStepHistory({
+    step,
+    onStep: goToStep,
+    closeDialog: () => {
+      if (!printing && !navSend) return false;
+      setPrinting(false);
+      setNavSend(null);
+      return true;
+    },
+  });
 
   /** 동선 계산(lib/client/calcPlan.ts). 높은 곳 먼저로 받은 해발은 지도 · 고도 그래프가 함께 쓰게 화면 상태에 더한다 */
   const calcPlan = (settings: RouteSettings, chosen: Parcel[], onStage?: (stage: StageId) => void) =>
@@ -791,7 +810,17 @@ export default function Workspace() {
 
       <div className="print-flow flex flex-col md:min-h-0 md:flex-1 md:flex-row">
         {/* 왼쪽 패널: 단계마다 내용이 바뀐다. 입력한 값과 안내가 남도록 숨기기만 한다 */}
-        <aside ref={panelRef} data-testid="panel" className="no-print relative order-2 w-full space-y-4 p-3 md:order-1 md:w-96 md:shrink-0 md:overflow-y-auto md:border-r md:border-line">
+        <aside data-testid="panel" className="no-print relative order-2 flex w-full flex-col md:order-1 md:w-96 md:shrink-0 md:border-r md:border-line">
+          {/* 첫 줄: 탭 줄과 높이가 같다. 패널을 스크롤해도 그 자리에 있다 */}
+          {step > 1 && (
+            <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-line bg-white px-3">
+              <button type="button" data-testid="step-back" onClick={singleClick(() => goToStep((step - 1) as Step))} className="btn">
+                <span aria-hidden>←</span> 뒤로
+              </button>
+              <h2 className="text-[15px] font-bold">{STEPS[step - 1].label}</h2>
+            </div>
+          )}
+          <div ref={panelRef} data-testid="panel-body" className="flex flex-col gap-4 p-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
           {step < 3 && lookup.working && (
             <p className="card" aria-live="polite">
               위치 찾는 중… {lookup.done}/{lookup.total}
@@ -803,7 +832,25 @@ export default function Workspace() {
             </p>
           )}
 
-          <section aria-labelledby="sec-upload" hidden={step !== 1} className="card">
+          {step === 1 && groups.length > 0 && (
+            <div role="group" aria-label="목록 가져오는 방법" className="grid shrink-0 grid-cols-2 overflow-hidden rounded-lg border border-line-strong bg-white text-[13px]">
+              {(["upload", "groups"] as const).map((from) => (
+                <button
+                  key={from}
+                  type="button"
+                  data-testid={`source-${from}`}
+                  aria-pressed={source === from}
+                  onClick={() => setSource(from)}
+                  className={`flex min-h-(--tap) cursor-pointer items-center justify-center gap-1.5 -outline-offset-2 ${source === from ? "bg-ink font-bold text-white" : ""}`}
+                >
+                  {from === "upload" ? "새 목록 올리기" : "저장한 묶음"}
+                  {from === "groups" && <span className="rounded-full bg-line px-2 text-[11px] leading-[18px] text-ink">{groups.length}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <section aria-labelledby="sec-upload" hidden={step !== 1 || showGroups} className="card">
             <h2 id="sec-upload" className="section-title">목록 올리기</h2>
             <UploadPanel
               onLoaded={findLocations}
@@ -820,7 +867,6 @@ export default function Workspace() {
           </section>
 
           <section aria-labelledby="sec-pick" hidden={step !== 2} className="card">
-            <h2 id="sec-pick" className="section-title">필지 고르기</h2>
             {noticeAt("loaded") && (
               <p data-testid="group-loaded" role="status" aria-live="polite" className="mb-2 text-xs font-medium">
                 {noticeAt("loaded")}
@@ -844,7 +890,8 @@ export default function Workspace() {
             <SaveGroupRow selectedCount={selectedIds.length} groupCount={groups.length} notice={noticeAt("save")} onSave={handleSaveGroup} />
           </section>
 
-          <div hidden={step !== 1}>
+          {/* 묶음이 많아도 목록 안에서만 스크롤한다 (PC) */}
+          <div hidden={step !== 1 || (groups.length > 0 && !showGroups)} className="md:flex md:min-h-60 md:flex-1 md:flex-col">
             <SavedGroups groups={groups} notice={noticeAt("list")} onLoad={handleLoadGroup} onRename={handleRenameGroup} onDelete={handleDeleteGroup} />
           </div>
 
@@ -873,14 +920,9 @@ export default function Workspace() {
                 resetCompare(); // 설정을 바꾸면 비교하려고 계산해 둔 결과는 맞지 않는다
               }}
               followMode={result?.settings.mode}
+              footer={footer}
             />
           </section>
-
-          {step === 1 && (
-            <button type="button" data-testid="step-next" disabled={parcels.length === 0 || lookup.working} onClick={() => goToStep(2)} className="btn btn-primary w-full">
-              다음: 고르기 · 설정
-            </button>
-          )}
 
           {step === 3 &&
             (routing ? (
@@ -897,7 +939,6 @@ export default function Workspace() {
                   stale={settingsChanged}
                   unsaved={unsaved}
                   refreshing={refreshing}
-                  onEditSettings={() => goToStep(2)}
                   onSelectDay={handleSelectDay}
                   hiddenDays={result.hiddenDays}
                   onShowDay={handleShowDay}
@@ -915,6 +956,17 @@ export default function Workspace() {
                 />
               )
             ))}
+          </div>
+          {/* 맨 아래에 붙은 단추: 패널을 스크롤하지 않아도 보인다. 휴대폰 폭에서는 패널이 보이는 동안 화면 맨 아래에 붙는다 */}
+          <div data-testid="panel-foot" hidden={step === 3} className="sticky bottom-0 z-10 shrink-0 border-t border-line bg-white px-3 py-2.5">
+            {step === 1 && (
+              <button type="button" data-testid="step-next" disabled={parcels.length === 0 || lookup.working} onClick={singleClick(() => goToStep(2))} className="btn btn-primary btn-main">
+                다음: 고르기 · 설정
+              </button>
+            )}
+            {/* ②의 [동선 만들기]는 동선 설정 폼이 여기에 그린다 */}
+            <div ref={setFooter} hidden={step !== 2} />
+          </div>
         </aside>
 
         {/* 휴대폰 폭의 순서표 탭에서는 이 칸을 풀어(contents), 탭 줄이 아래의 패널까지 화면 위에 남게 한다 */}

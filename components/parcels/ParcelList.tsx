@@ -27,41 +27,49 @@ export default function ParcelList({
   const selected = new Set(selectedIds);
 
   if (parcels.length === 0) {
-    return <p className="text-sm text-zinc-600">목록을 올리거나 저장한 묶음을 불러오면 필지가 여기에 나와요.</p>;
+    return (
+      <>
+        <h2 id="sec-pick" className="section-title">필지 고르기</h2>
+        <p className="text-sm text-zinc-600">목록을 올리거나 저장한 묶음을 불러오면 필지가 여기에 나와요.</p>
+      </>
+    );
   }
 
   return (
     <div className="space-y-2">
-      <div className="space-y-2">
-        <p className="text-sm">
-          위치를 찾은 필지 <strong data-testid="located-count">{located.length}곳</strong>
-          <span className="ml-2" aria-live="polite">
-            · 선택 <strong data-testid="selected-count">{selectedIds.length}/{MAX_PARCELS_PER_ROUTE}</strong>
-          </span>
-        </p>
-        <div className="flex flex-wrap gap-1">
-          <button type="button" data-testid="select-all" onClick={onSelectAll} disabled={located.length === 0} className="btn">
-            전체선택
-          </button>
-          <button type="button" onClick={onClearSelection} disabled={selectedIds.length === 0} className="btn">
-            선택 해제
-          </button>
-          <button
-            type="button"
-            onClick={onDeleteSelected}
-            disabled={selectedIds.length === 0 || pickingId !== null}
-            className="btn btn-danger"
-          >
-            선택 삭제
-          </button>
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <h2 id="sec-pick" className="text-[15px] font-bold">필지 고르기</h2>
+          <p className="text-xs text-muted">
+            <span aria-live="polite">
+              선택 <strong data-testid="selected-count">{selectedIds.length}/{MAX_PARCELS_PER_ROUTE}</strong>
+            </span>{" "}
+            · 모두 <strong data-testid="located-count">{located.length}곳</strong>
+          </p>
         </div>
+        <button type="button" data-testid="select-all" aria-label="전체선택" onClick={onSelectAll} disabled={located.length === 0} className="btn">
+          전체
+        </button>
+        <button type="button" aria-label="선택 해제" onClick={onClearSelection} disabled={selectedIds.length === 0} className="btn">
+          해제
+        </button>
+        <button
+          type="button"
+          aria-label="선택 삭제"
+          onClick={onDeleteSelected}
+          disabled={selectedIds.length === 0 || pickingId !== null}
+          className="btn btn-danger"
+        >
+          삭제
+        </button>
       </div>
 
       {notice && (
         <p role="alert" className="text-xs text-amber-800">{notice}</p>
       )}
 
-      <ul className="max-h-72 divide-y divide-line overflow-y-auto text-[13px]">
+      {/* PC에서는 동선 설정이 함께 보이고 남는 높이까지만 늘어난다 */}
+      <ul data-testid="parcel-list" className="max-h-[260px] divide-y divide-line overflow-y-auto text-[13px] md:max-h-[max(178px,calc(100dvh-735px))]">
         {located.map((p) => (
           <li key={p.id} className="flex items-center gap-2">
             <input

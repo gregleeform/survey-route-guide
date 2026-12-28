@@ -68,6 +68,20 @@ export function deleteGroup(groups: readonly ParcelGroup[], id: string): ParcelG
   return groups.filter((g) => g.id !== id);
 }
 
+/** 최근에 저장한 묶음부터 (①의 목록) */
+export function newestFirst(groups: readonly ParcelGroup[]): ParcelGroup[] {
+  return [...groups].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+}
+
+/** 목록에 적는 저장한 날: 올해면 월-일만, 다른 해면 해까지 */
+export function savedDay(savedAt: string, now: Date = new Date()): string {
+  const day = new Date(savedAt);
+  if (Number.isNaN(day.getTime())) return "";
+  const two = (n: number) => String(n).padStart(2, "0");
+  const short = `${two(day.getMonth() + 1)}-${two(day.getDate())}`;
+  return day.getFullYear() === now.getFullYear() ? short : `${day.getFullYear()}-${short}`;
+}
+
 export type ApplyResult = {
   /** 묶음의 필지가 더해진 필지 목록 */
   parcels: Parcel[];

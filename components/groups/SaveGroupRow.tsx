@@ -18,18 +18,40 @@ export default function SaveGroupRow({
   onSave: (name: string) => boolean;
 }) {
   const [name, setName] = useState("");
+  /** 이름 칸을 폈는지. 저장하면 다시 접는다 */
+  const [open, setOpen] = useState(false);
+
+  if (!open || selectedCount === 0) {
+    return (
+      <div data-testid="group-save" className="mt-2 border-t border-line pt-2 text-xs">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-muted">{selectedCount > 0 ? `고른 ${selectedCount}곳을 다음에도 쓰려면` : "필지를 고르면 묶음으로 저장할 수 있어요"}</p>
+          <button type="button" data-testid="group-save-open" disabled={selectedCount === 0} onClick={() => setOpen(true)} className="btn shrink-0">
+            묶음으로 저장
+          </button>
+        </div>
+        {notice && (
+          <p role="status" aria-live="polite" className="mt-1 font-medium">
+            {notice}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <form
       data-testid="group-save"
-      className="mt-3 space-y-1.5 border-t border-line pt-3 text-xs"
+      className="mt-2 space-y-1.5 border-t border-line pt-2 text-xs"
       onSubmit={(e) => {
         e.preventDefault();
-        if (onSave(name)) setName("");
+        if (!onSave(name)) return;
+        setName("");
+        setOpen(false);
       }}
     >
       <label htmlFor="group-name" className="block text-[13px] font-bold">
-        {selectedCount > 0 ? `고른 ${selectedCount}곳을 묶음으로 저장` : "고른 필지를 묶음으로 저장"}
+        고른 {selectedCount}곳을 묶음으로 저장
       </label>
       <div className="flex gap-1">
         <input
@@ -41,13 +63,17 @@ export default function SaveGroupRow({
           onChange={(e) => setName(e.target.value)}
           placeholder="예: ○○동 1차 조사"
           className="field min-w-0 flex-1"
+          autoFocus
         />
-        <button type="submit" data-testid="group-save-button" disabled={selectedCount === 0} className="btn shrink-0">
+        <button type="submit" data-testid="group-save-button" className="btn shrink-0">
           저장
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="btn shrink-0">
+          취소
         </button>
       </div>
       <p className="text-muted">
-        {selectedCount === 0 ? "필지를 고르면 저장할 수 있어요" : `이 컴퓨터의 브라우저에만, 주소와 위치만 저장해요. (${groupCount}/${MAX_GROUPS}개)`}
+        이 컴퓨터의 브라우저에만, 주소와 위치만 저장해요. ({groupCount}/{MAX_GROUPS}개)
       </p>
       {notice && (
         <p role="status" aria-live="polite" className="font-medium">

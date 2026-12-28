@@ -140,7 +140,7 @@ export default function ResultPanel({
       {stale && (
         <p role="status" className="rounded border border-amber-500 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
           ⚠ 설정을 바꿨어요. 아래 결과는 이전 설정({MODE_LABELS[settings.mode]} · {settings.date} · {settings.departTime} 출발 · 필지당 {settings.inspectMinutes}분)으로 만든 거예요.
-          바뀐 설정으로 보려면 &apos;설정 바꾸기&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
+          바뀐 설정으로 보려면 &apos;② 고르기 · 설정&apos;에서 &apos;동선 만들기&apos;를 다시 눌러 주세요.
         </p>
       )}
 
